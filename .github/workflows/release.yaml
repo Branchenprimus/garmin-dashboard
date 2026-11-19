@@ -52,16 +52,9 @@ jobs:
     permissions:
       contents: read
       packages: write
+    env:
+      HAS_GITOPS_TOKEN: ${{ secrets.GITOPS_TOKEN != '' }}
     steps:
-      - name: Check GitOps token
-        env:
-          GITOPS_TOKEN: ${{ secrets.GITOPS_TOKEN }}
-        run: |
-          if [ -z "$GITOPS_TOKEN" ]; then
-            echo "::error::Secret GITOPS_TOKEN fehlt: gh secret set GITOPS_TOKEN --repo ${{ github.repository }}"
-            exit 1
-          fi
-
       - name: Checkout app
         uses: actions/checkout@v4
 
@@ -105,7 +98,14 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+      # Without GITOPS_TOKEN the image is still published; the GitOps change is then manual.
+      - name: GitOps token missing
+        if: env.HAS_GITOPS_TOKEN != 'true'
+        run: |
+          echo "::warning::GITOPS_TOKEN fehlt: Image ${{ steps.app.outputs.image }}:${{ github.ref_name }} ist gebaut, apps/${{ steps.app.outputs.name }}.yaml muss manuell aktualisiert werden. Setzen mit: gh secret set GITOPS_TOKEN --repo ${{ github.repository }}"
+
       - name: Checkout GitOps repo
+        if: env.HAS_GITOPS_TOKEN == 'true'
         uses: actions/checkout@v4
         with:
           repository: ${{ env.GITOPS_REPO }}
@@ -114,6 +114,7 @@ jobs:
           path: gitops
 
       - name: Update app values
+        if: env.HAS_GITOPS_TOKEN == 'true'
         uses: mikefarah/yq@v4.44.3
         with:
           cmd: |
@@ -125,6 +126,7 @@ jobs:
 
       # Other apps push to the same GitOps branch: rebase and retry instead of failing.
       - name: Commit GitOps change
+        if: env.HAS_GITOPS_TOKEN == 'true'
         working-directory: gitops
         run: |
           git config user.name "github-actions[bot]"
