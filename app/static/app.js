@@ -106,6 +106,8 @@
     const zoomStyle = {
       filterMode: "none",
       realtime: true,
+      // Default 100 ms throttling lets the window fall behind the pointer and lose movement.
+      throttle: 0,
       brushSelect: false,
       backgroundColor: theme.surface2,
       borderColor: theme.border,
@@ -201,6 +203,19 @@
         },
       ],
     };
+  }
+
+  // Slider drags carry the new window in the event; only fall back to the (cloning) getOption.
+  function onDataZoom(params) {
+    let known = true;
+    for (const item of params.batch || [params]) {
+      if (item.start == null || item.end == null) known = false;
+      else if (item.dataZoomId === "dzX") state.xPct = [item.start, item.end];
+      else if (item.dataZoomId === "dzY") state.yPct = [item.start, item.end];
+      else known = false;
+    }
+    if (!known) readWindows();
+    scheduleRender();
   }
 
   function readWindows() {
@@ -311,7 +326,7 @@
   function createChart() {
     chart = echarts.init(el.chart, null, { renderer: "canvas" });
     chart.setOption(baseOption());
-    chart.on("datazoom", () => { readWindows(); scheduleRender(); });
+    chart.on("datazoom", onDataZoom);
 
     let narrow = isNarrow();
     new ResizeObserver(() => {
