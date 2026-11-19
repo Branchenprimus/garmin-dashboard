@@ -49,6 +49,7 @@ def read_api_key(settings: Settings) -> str | None:
     except OSError as exc:
         _LOGGER.warning("Garmin API key file is not readable (%s)", type(exc).__name__)
         return None
-    if os.name == "posix" and stat.S_IMODE(mode) & 0o077 and not path.is_symlink():
+    # Only files the app user owns are actionable; mounted k8s secrets belong to root (mode 0444).
+    if os.name == "posix" and stat.S_IMODE(mode) & 0o077 and path.stat().st_uid == os.getuid():
         _LOGGER.warning("Garmin API key file is readable by other users; use chmod 600")
     return key or None

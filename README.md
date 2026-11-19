@@ -99,6 +99,25 @@ read -rs GARMIN_KEY && printf '%s' "$GARMIN_KEY" | sudo k3s kubectl -n apps \
 
 Schlüssel rotieren: Secret ersetzen, Pod neu starten.
 
+## Pipeline
+
+- `release.yaml`: Tests (Python + JS) laufen bei PRs, manuellem Start und Tags.
+  Ein Tag `v*` baut danach das arm64-Image (Build-Cache über GitHub Actions),
+  pusht `:<tag>` und `:sha-<commit>` nach GHCR und schreibt
+  `apps/garmin-dashboard.yaml` ins GitOps-Repo (mit Rebase/Retry).
+  Ohne Secret `GITOPS_TOKEN` wird nur das Image veröffentlicht, mit Warnung.
+- `image-artifact.yaml` (manuell): Fallback, wenn der Cluster nicht aus GHCR
+  ziehen kann. Baut das Image eines Tags als Tarball-Artefakt (1 Tag Aufbewahrung):
+
+  ```sh
+  gh workflow run image-artifact.yaml -f tag=v0.1.0
+  # auf dem Pi:
+  gh run download <run-id> --repo Branchenprimus/garmin-dashboard -n image-v0.1.0 -D /tmp/img
+  sudo k3s ctr -n k8s.io images import --platform linux/arm64 /tmp/img/image.tar
+  ```
+
+  Funktioniert, weil `pullPolicy: IfNotPresent` das importierte Image nutzt.
+
 ## Prüfen
 
 ```sh
