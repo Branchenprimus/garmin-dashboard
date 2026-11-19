@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import json
 import logging
 from datetime import UTC, date, datetime, timedelta
 
@@ -37,6 +38,22 @@ def _fetch_pages(client: GarminClient, page_size: int, start_date: date | None, 
     raise GarminError("Abbruch: zu viele Seiten in der Aktivitätssuche")
 
 
+def _sync_hr_zones(client: GarminClient, db: Database, state: dict) -> bool:
+    """Store the running HR zones; failures keep the previous zones and never fail the sync."""
+    try:
+        zones = client.get_hr_zones()
+    except GarminError as exc:
+        _LOGGER.warning("Garmin HR zones not updated: %s", exc)
+        return False
+    if not zones:
+        return False
+    serialized = json.dumps(zones, sort_keys=True)
+    if serialized == state.get("hr_zones"):
+        return False
+    db.set_state(hr_zones=serialized)
+    return True
+
+
 def sync_once(client: GarminClient, db: Database, *, page_size: int, today: date | None = None) -> dict:
     """Run one sync. Records success or a sanitised error in sync_state and returns a summary."""
     state = db.get_state()
@@ -56,11 +73,12 @@ def sync_once(client: GarminClient, db: Database, *, page_size: int, today: date
         return {"ok": False, "error": str(exc)}
 
     rows = [row for row in (parse_activity(item) for item in items) if row]
+    zones_changed = _sync_hr_zones(client, db, state)
     changed = db.upsert_activities(rows)
     updates: dict[str, str | None] = {"last_success": _now_iso(), "last_error": None}
     if backfill:
         updates["backfill_complete"] = "1"
-    if changed:
+    if changed or zones_changed:
         updates["data_version"] = str(int(state.get("data_version", "0")) + 1)
     db.set_state(**updates)
     _LOGGER.info("Garmin sync ok: %d fetched, %d new or changed", len(rows), changed)

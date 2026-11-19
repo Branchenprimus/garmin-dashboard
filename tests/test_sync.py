@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from app.config import Settings
 from app.db import Database
-from app.garmin import TOKEN_PATH, GarminAuthError, GarminClient, parse_activity
+from app.garmin import HR_ZONES_PATH, TOKEN_PATH, GarminAuthError, GarminClient, parse_activity, parse_hr_zones
 from app.main import create_app
 from app.sync import sync_once
 
@@ -44,6 +44,13 @@ class FakeGarmin:
         self.search_params: list[dict] = []
         self.revoke_next = False
         self.token_status = 200
+        self.zones_status = 200
+        self.zones = [
+            {"sport": "DEFAULT", "trainingMethod": "HR_MAX", "zone1Floor": 90, "zone2Floor": 110, "zone3Floor": 130,
+             "zone4Floor": 150, "zone5Floor": 170, "maxHeartRateUsed": 190},
+            {"sport": "RUNNING", "trainingMethod": "HR_MAX", "zone1Floor": 95, "zone2Floor": 114, "zone3Floor": 133,
+             "zone4Floor": 152, "zone5Floor": 171, "maxHeartRateUsed": 190},
+        ]
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         if request.url.path == TOKEN_PATH:
@@ -57,6 +64,8 @@ class FakeGarmin:
         if self.revoke_next:
             self.revoke_next = False
             return httpx.Response(401)
+        if request.url.path == HR_ZONES_PATH:
+            return httpx.Response(self.zones_status, json=self.zones if self.zones_status == 200 else {})
         params = dict(request.url.params)
         self.search_params.append(params)
         assert params["activityType"] == "running"
@@ -188,3 +197,45 @@ def test_runs_api_serves_synced_runs_with_hr_only(tmp_path):
         }
     ]
     assert status == {"source": "garmin", "version": "1", "last_success": "2026-11-19T20:00:00Z", "error": None}
+
+
+def test_parse_hr_zones_prefers_running_and_validates():
+    zones = parse_hr_zones(FakeGarmin([]).zones)
+    assert zones == {"method": "HR_MAX", "floors": [95, 114, 133, 152, 171], "max": 190}
+    assert parse_hr_zones([{"sport": "DEFAULT", "zone1Floor": 90}]) is None
+    assert parse_hr_zones({"not": "a list"}) is None
+
+
+def test_sync_stores_hr_zones_and_bumps_version_when_they_change(db):
+    fake = FakeGarmin([activity(1, "2026-11-10")])
+    with fake.client() as client:
+        sync_once(client, db, page_size=10)
+        assert json.loads(db.get_state()["hr_zones"])["floors"] == [95, 114, 133, 152, 171]
+        assert db.get_state()["data_version"] == "1"
+        fake.zones[1]["zone3Floor"] = 135
+        sync_once(client, db, page_size=10)
+    assert json.loads(db.get_state()["hr_zones"])["floors"][2] == 135
+    assert db.get_state()["data_version"] == "2"
+
+
+def test_hr_zone_failure_keeps_old_zones_and_sync_succeeds(db):
+    fake = FakeGarmin([activity(1, "2026-11-10")])
+    with fake.client() as client:
+        sync_once(client, db, page_size=10)
+        fake.zones_status = 500
+        result = sync_once(client, db, page_size=10)
+    assert result["ok"] is True
+    assert db.get_state().get("last_error") is None
+    assert json.loads(db.get_state()["hr_zones"])["floors"][0] == 95
+
+
+def test_runs_api_includes_hr_zones(tmp_path):
+    settings = Settings(data_source="garmin", database_path=tmp_path / "g.sqlite3", sync_enabled=False)
+    database = Database(settings.database_path)
+    database.init()
+    database.set_state(hr_zones=json.dumps({"method": "HR_MAX", "floors": [95, 114, 133, 152, 171], "max": 190}))
+    with TestClient(create_app(settings)) as client:
+        body = client.get("/api/runs").json()
+        status = client.get("/api/status").json()
+    assert body["hr_zones"]["floors"] == [95, 114, 133, 152, 171]
+    assert "hr_zones" not in status

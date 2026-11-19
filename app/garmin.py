@@ -130,6 +130,31 @@ class GarminClient:
             raise GarminError("Unerwartetes Antwortformat der Aktivitätssuche")
         return [item for item in data if isinstance(item, dict)]
 
+    def get_hr_zones(self) -> dict | None:
+        return parse_hr_zones(self._get_json(HR_ZONES_PATH, {}))
+
+
+HR_ZONES_PATH = "/biometric-service/heartRateZones/v2"
+
+
+def parse_hr_zones(data: object) -> dict | None:
+    """Pick the running zones (fallback: default) as {"method", "floors": [z1..z5], "max"}."""
+    if not isinstance(data, list):
+        return None
+    by_sport = {d.get("sport"): d for d in data if isinstance(d, dict)}
+    entry = by_sport.get("RUNNING") or by_sport.get("DEFAULT")
+    if not entry:
+        return None
+    floors = [entry.get(f"zone{i}Floor") for i in range(1, 6)]
+    if not all(isinstance(f, int) and f > 0 for f in floors) or floors != sorted(floors):
+        return None
+    max_hr = entry.get("maxHeartRateUsed")
+    return {
+        "method": entry.get("trainingMethod") if isinstance(entry.get("trainingMethod"), str) else None,
+        "floors": floors,
+        "max": max_hr if isinstance(max_hr, int) and max_hr > floors[-1] else None,
+    }
+
 
 def _number(value: object) -> float | None:
     if isinstance(value, bool) or value is None:

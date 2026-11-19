@@ -52,7 +52,43 @@
     );
   }
 
-  const api = { clusterByTime, filterRuns };
+  // HR bands from the personal Garmin zones ({floors: [z1..z5]}); without zones fixed 10 bpm bands.
+  function hrBands(zones, hrMin, hrMax) {
+    const floors = zones && Array.isArray(zones.floors) && zones.floors.length === 5 ? zones.floors : null;
+    if (floors) {
+      const bands = [{ key: "z0", label: "unter Z1", lo: -Infinity, hi: floors[0] }];
+      floors.forEach((lo, i) => {
+        const hi = i < 4 ? floors[i + 1] : Infinity;
+        bands.push({ key: `z${i + 1}`, label: `Z${i + 1}`, lo, hi });
+      });
+      return bands;
+    }
+    const bands = [];
+    for (let lo = Math.floor(hrMin / 10) * 10; lo <= hrMax; lo += 10) {
+      bands.push({ key: `b${lo}`, label: `${lo}–${lo + 9}`, lo, hi: lo + 10 });
+    }
+    return bands;
+  }
+
+  function bandIndex(hr, bands) {
+    for (let i = 0; i < bands.length; i++) {
+      if (hr >= bands[i].lo && hr < bands[i].hi) return i;
+    }
+    return -1;
+  }
+
+  // Splits runs by HR band, then groups consecutive runs within each band.
+  // Returns per-band cluster lists (each chronological, ready to be connected by a line).
+  function clusterByBand(runs, bands, groupSize) {
+    const perBand = bands.map(() => []);
+    for (const run of runs) {
+      const i = bandIndex(run.hr, bands);
+      if (i >= 0) perBand[i].push(run);
+    }
+    return perBand.map((bandRuns) => clusterByTime(bandRuns, groupSize));
+  }
+
+  const api = { clusterByTime, filterRuns, hrBands, bandIndex, clusterByBand };
   if (typeof module === "object" && module.exports) {
     module.exports = api;
   } else {

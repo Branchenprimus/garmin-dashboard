@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
 import logging
 from contextlib import asynccontextmanager
 from functools import lru_cache
@@ -17,6 +18,7 @@ from app.demo_data import generate_runs
 from app.sync import sync_loop
 
 STATIC_DIR = Path(__file__).parent / "static"
+DEMO_HR_ZONES = {"method": "HR_MAX", "floors": [95, 114, 133, 152, 171], "max": 190}
 if not logging.getLogger().handlers:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s:     %(name)s %(message)s")
 logging.getLogger("httpx").setLevel(logging.WARNING)
@@ -65,16 +67,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             response.headers["Cache-Control"] = "no-store"
         return response
 
-    def status_payload() -> dict:
+    def status_payload(with_zones: bool = False) -> dict:
         if db is None:
-            return {"source": "demo", "version": "demo", "last_success": None, "error": None}
+            payload = {"source": "demo", "version": "demo", "last_success": None, "error": None}
+            if with_zones:
+                payload["hr_zones"] = DEMO_HR_ZONES
+            return payload
         state = db.get_state()
-        return {
+        payload = {
             "source": "garmin",
             "version": state.get("data_version", "0"),
             "last_success": state.get("last_success"),
             "error": state.get("last_error"),
         }
+        if with_zones:
+            payload["hr_zones"] = json.loads(state["hr_zones"]) if state.get("hr_zones") else None
+        return payload
 
     @app.get("/")
     def index() -> FileResponse:
@@ -87,11 +95,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/api/runs")
     async def runs() -> JSONResponse:
         if db is None:
-            return JSONResponse({**status_payload(), "runs": list(demo_runs())})
+            return JSONResponse({**status_payload(with_zones=True), "runs": list(demo_runs())})
 
         def load() -> dict:
             # Status first: a sync finishing in between only makes the client refetch once more.
-            return {**status_payload(), "runs": db.runs()}
+            return {**status_payload(with_zones=True), "runs": db.runs()}
 
         return JSONResponse(await asyncio.to_thread(load))
 

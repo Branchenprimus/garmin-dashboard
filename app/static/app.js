@@ -41,6 +41,8 @@
     xPct: [0, 100],
     yPct: [0, 100],
     hrRange: null, // selected HR filter [lo, hi]; null = everything
+    zones: null, // personal Garmin HR zones {floors: [z1..z5]}
+    bands: [], // HR bands (zones) used to split and connect points
     group: 1,
     dataFrame: 0,
     statsFrame: 0,
@@ -77,12 +79,16 @@
 
   function layout() {
     const narrow = isNarrow();
-    const top = 64;
+    const top = narrow ? 96 : 64;
     return {
       grid: { left: narrow ? 70 : 92, right: narrow ? 12 : 20, top, bottom: 72 },
       yZoom: { left: narrow ? 4 : 8, width: narrow ? 22 : 26, top, bottom: 72 },
       xZoom: { left: narrow ? 70 : 92, right: narrow ? 12 : 20, bottom: 12, height: narrow ? 30 : 28 },
       visualMap: { right: narrow ? 40 : 56, top: 14, itemHeight: narrow ? 150 : 260 },
+      // Phones show only the zone name; its bpm range is in the tooltip.
+      legend: narrow
+        ? { left: 8, right: 8, top: 54, formatter: (name) => name.split(" ")[0] }
+        : { left: 92, right: 420, top: 16, formatter: "{name}" },
       // On phones the slider sits where the axis title would be.
       yName: narrow ? "" : "Pace (min/km, höhenbereinigt)",
     };
@@ -94,22 +100,99 @@
   }
 
   function tooltip(params) {
-    if (params.seriesId !== "points") return "";
+    if (!String(params.seriesId).startsWith("pts-")) return "";
     const c = state.clusters[params.value[4]];
     if (!c) return "";
+    const zone = state.bands[c.band] ? `<span>${escapeHtml(bandName(state.bands[c.band]))}</span>` : "";
     if (c.n === 1) {
       const r = c.members[0];
       const real = Math.abs(r.realPace - r.pace) * 60 >= 2 ? ` <span>(real ${fmtPace(r.realPace)})</span>` : "";
       return `<div class="tt"><strong>${escapeHtml(dayFormat.format(r.t))}</strong>`
         + `<span>${escapeHtml(r.name)}</span>`
         + `<span>Pace <b>${fmtPace(r.pace)}</b> min/km${real}</span>`
-        + `<span>Ø HF <b>${Math.round(r.hr)}</b> bpm</span>`
+        + `<span>Ø HF <b>${Math.round(r.hr)}</b> bpm</span>${zone}`
         + `<span>${number1.format(r.distance)} km</span></div>`;
     }
     return `<div class="tt"><strong>${c.n} Läufe · ${shortDate.format(c.tMin)} – ${shortDate.format(c.tMax)}</strong>`
       + `<span>Ø Pace <b>${fmtPace(c.pace)}</b> min/km (${fmtPace(c.paceMin)}–${fmtPace(c.paceMax)})</span>`
-      + `<span>Ø HF <b>${Math.round(c.hr)}</b> bpm (${Math.round(c.hrMin)}–${Math.round(c.hrMax)})</span>`
+      + `<span>Ø HF <b>${Math.round(c.hr)}</b> bpm (${Math.round(c.hrMin)}–${Math.round(c.hrMax)})</span>${zone}`
       + `<span>Ø ${number1.format(c.distance)} km</span></div>`;
+  }
+
+  function bandName(band) {
+    if (band.lo === -Infinity) return `${band.label} (<${band.hi})`;
+    if (band.hi === Infinity) return `${band.label} (≥${band.lo})`;
+    return `${band.label} (${band.lo}–${band.hi - 1})`;
+  }
+
+  function hexToRgb(hex) {
+    const v = parseInt(hex.slice(1), 16);
+    return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
+  }
+
+  // Colour of an HR value on the same ramp the visualMap uses.
+  function rampColor(hr) {
+    const [lo, hi] = state.bounds.hr;
+    const x = Math.max(0, Math.min(1, (hr - lo) / (hi - lo))) * (theme.ramp.length - 1);
+    const i = Math.min(theme.ramp.length - 2, Math.floor(x));
+    const a = hexToRgb(theme.ramp[i]);
+    const b = hexToRgb(theme.ramp[i + 1]);
+    const f = x - i;
+    return `rgb(${a.map((v, k) => Math.round(v + (b[k] - v) * f)).join(",")})`;
+  }
+
+  function bandColor(band) {
+    const [lo, hi] = state.bounds.hr;
+    const a = Math.max(lo, band.lo);
+    const b = Math.min(hi, band.hi);
+    return rampColor((a + b) / 2);
+  }
+
+  // Series 0: faint single runs; then per HR band one scatter (points) and one line (trend).
+  function seriesDefs() {
+    const defs = [
+      {
+        id: "context",
+        type: "scatter",
+        data: [],
+        symbolSize: 5,
+        silent: true,
+        z: 1,
+        itemStyle: { color: theme.muted, opacity: 0.35 },
+      },
+    ];
+    state.bands.forEach((band) => {
+      const name = bandName(band);
+      const color = bandColor(band);
+      defs.push({
+        id: `pts-${band.key}`,
+        name,
+        type: "scatter",
+        data: [],
+        symbolSize,
+        z: 3,
+        color,
+        itemStyle: { opacity: 0.92, borderColor: theme.surface, borderWidth: 1 },
+        emphasis: { scale: 1.35, itemStyle: { borderColor: theme.text, borderWidth: 2 } },
+      });
+      defs.push({
+        id: `line-${band.key}`,
+        name,
+        type: "line",
+        data: [],
+        z: 2,
+        silent: true,
+        symbol: "none",
+        color,
+        lineStyle: { color, width: 2, opacity: 0.75 },
+        emphasis: { disabled: true },
+      });
+    });
+    return defs;
+  }
+
+  function scatterIndices() {
+    return state.bands.map((_, i) => 1 + i * 2);
   }
 
   function baseOption() {
@@ -224,7 +307,7 @@
         calculable: true,
         realtime: true,
         hoverLink: false,
-        seriesIndex: 1,
+        seriesIndex: scatterIndices(),
         dimension: 3,
         precision: 0,
         text: ["bpm", "Ø HF"],
@@ -236,6 +319,19 @@
         handleStyle: { color: theme.text, borderColor: theme.surface },
         formatter: (v) => Math.round(v),
       },
+      legend: Object.assign({
+        type: "scroll",
+        data: [],
+        icon: "roundRect",
+        itemWidth: 14,
+        itemHeight: 4,
+        itemGap: 14,
+        textStyle: { color: theme.text2, fontSize: 13 },
+        inactiveColor: theme.muted,
+        pageTextStyle: { color: theme.text2 },
+        pageIconColor: theme.text2,
+        pageIconInactiveColor: theme.border,
+      }, l.legend),
       tooltip: {
         trigger: "item",
         confine: true,
@@ -244,27 +340,7 @@
         textStyle: { color: theme.text, fontSize: 14 },
         formatter: tooltip,
       },
-      series: [
-        {
-          // Individual runs behind the groups, only shown while grouping.
-          id: "context",
-          type: "scatter",
-          data: [],
-          symbolSize: 5,
-          silent: true,
-          z: 1,
-          itemStyle: { color: theme.muted, opacity: 0.35 },
-        },
-        {
-          id: "points",
-          type: "scatter",
-          data: [],
-          symbolSize,
-          z: 2,
-          itemStyle: { opacity: 0.92, borderColor: theme.surface, borderWidth: 1 },
-          emphasis: { scale: 1.35, itemStyle: { borderColor: theme.text, borderWidth: 2 } },
-        },
-      ],
+      series: seriesDefs(),
     };
   }
 
@@ -311,16 +387,23 @@
     el.groupValue.textContent = String(state.group);
     el.group.setAttribute("aria-valuetext", state.group === 1 ? "1 Lauf je Punkt" : `${state.group} aufeinanderfolgende Läufe je Punkt`);
 
-    state.clusters = RunCluster.clusterByTime(state.filtered, state.group);
-    chart.setOption(
-      {
-        series: [
-          { id: "context", data: state.group > 1 ? state.filtered.map((r) => [r.t, r.pace]) : [] },
-          { id: "points", data: state.clusters.map((c, i) => [c.t, c.pace, c.n, c.hr, i]) },
-        ],
-      },
-      { silent: true },
-    );
+    const perBand = RunCluster.clusterByBand(state.filtered, state.bands, state.group);
+    state.clusters = [];
+    const series = [{ id: "context", data: state.group > 1 ? state.filtered.map((r) => [r.t, r.pace]) : [] }];
+    const legend = [];
+    perBand.forEach((clusters, b) => {
+      const band = state.bands[b];
+      const points = clusters.map((c) => {
+        c.band = b;
+        state.clusters.push(c);
+        return [c.t, c.pace, c.n, c.hr, state.clusters.length - 1];
+      });
+      series.push({ id: `pts-${band.key}`, data: points });
+      // A line needs at least two points; it connects the band's points in time.
+      series.push({ id: `line-${band.key}`, data: points.length > 1 ? points.map((v) => [v[0], v[1]]) : [] });
+      if (points.length) legend.push(bandName(band));
+    });
+    chart.setOption({ series, legend: { data: legend } }, { silent: true });
     updateStats();
   }
 
@@ -448,6 +531,7 @@
           yAxis: { name: l.yName },
           dataZoom: [Object.assign({ id: "dzX" }, l.xZoom), Object.assign({ id: "dzY" }, l.yZoom)],
           visualMap: Object.assign({ range: hrRange().slice() }, l.visualMap),
+          legend: l.legend,
         });
       }
     }).observe(el.chart);
@@ -480,9 +564,16 @@
     state.runs = runs;
     state.bounds = bounds;
     state.outliers = runs.filter((r) => r.pace > bounds.pace[1]).length;
+    state.zones = payload.hr_zones || null;
+    const bands = RunCluster.hrBands(state.zones, bounds.hr[0], bounds.hr[1]);
+    const bandsChanged = bands.map((b) => `${b.key}:${b.lo}:${b.hi}`).join() !== state.bands.map((b) => `${b.key}:${b.lo}:${b.hi}`).join();
+    state.bands = bands;
     if (!chart) {
       createChart();
     } else {
+      if (bandsChanged) {
+        chart.setOption({ series: seriesDefs(), visualMap: { seriesIndex: scatterIndices() } }, { replaceMerge: ["series"] });
+      }
       chart.setOption({
         xAxis: { min: bounds.t[0], max: bounds.t[1] },
         yAxis: { min: bounds.pace[0], max: bounds.pace[1] },

@@ -18,13 +18,23 @@ Punktdiagramm aller Laufeinheiten (Datum × Ø Herzfrequenz).
 
 | Bedienelement | Wirkung |
 | --- | --- |
-| Linker Slider | Herzfrequenz-Fenster: Griffe ändern die Größe, Ziehen der Fläche verschiebt es |
-| Unterer Slider | Datums-Fenster, gleiche Bedienung |
-| Rechter Slider | Clustering: Stufe *n* fasst je *n* nach Ø HF benachbarte Läufe zusammen (1 = jeder Lauf einzeln, max. 50) |
-| Farbe | Ø HF von niedrig (Indigo) bis hoch (Gelb), skaliert auf das sichtbare HF-Fenster |
+| Ziehen im Diagramm | verschiebt Datum und Pace 1:1 mit der Maus (wie Trading-Charts) |
+| Mausrad / Shift+Mausrad | zoomt die Zeit- bzw. Pace-Achse |
+| Linker / unterer Slider | Pace- bzw. Datumsfenster; Griffe ändern die Größe, Fläche verschiebt |
+| Farbbalken oben | Farbskala der Ø Herzfrequenz und zugleich HF-Filter (zwei Griffe) |
+| Legende | Garmin-HF-Zonen ein-/ausblenden |
+| Rechter Slider | Stufe *n* fasst je *n* zeitlich aufeinanderfolgende Läufe **innerhalb einer HF-Zone** zusammen |
 
-Geclustert werden nur die Läufe im sichtbaren Fenster. Ein Clusterpunkt liegt
-auf Ø Datum und Ø HF seiner Läufe; die Größe wächst mit der Anzahl.
+- y-Achse: höhenbereinigte Pace (Garmin Grade Adjusted Pace), schneller oben.
+- Jede HF-Zone (persönliche Garmin-Laufzonen, sonst 10-bpm-Bänder) hat eigene
+  Punkte und eine Trendlinie, die ihre Punkte zeitlich verbindet. Ab Stufe 2
+  bleiben die Einzelläufe blass im Hintergrund.
+- Ein Clusterpunkt liegt auf Ø Datum und Ø Pace seiner Läufe; die neueste Gruppe
+  ist immer vollständig, ein Rest fällt auf die ältesten Läufe.
+- Verschieben und Zoomen ändern nur die Ansicht; Daten werden nur bei HF-Filter
+  oder Clusterstufe neu berechnet. Deshalb laufen Punkte im selben Frame mit.
+- Die Pace-Achse endet kurz nach den langsamsten 2 % (Gehpausen, GPS-Fehler);
+  ausgeblendete Ausreißer werden in der Statuszeile gezählt.
 
 ## Lokal entwickeln
 
