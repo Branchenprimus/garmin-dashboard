@@ -1,0 +1,107 @@
+# Garmin Dashboard
+
+Private Single-Page-Auswertung der Garmin-Trainingsdaten. Erste Ansicht:
+Punktdiagramm aller Laufeinheiten (Datum × Ø Herzfrequenz).
+
+## Stack
+
+- **Backend:** Python 3.12+, FastAPI. Liefert die Seite und `GET /api/runs`.
+- **Frontend:** natives HTML/CSS/JS mit [Apache ECharts](https://echarts.apache.org/)
+  5.6.0, lokal unter `app/static/vendor/` abgelegt (keine CDN-Aufrufe).
+  Fenster-Filter, Clustering und Einfärbung laufen komplett im Browser, damit
+  Regler ohne Serverrundlauf in Echtzeit reagieren.
+- **Deployment:** AutoAppDeploy (`Branchenprimus/auto-app-deploy`): Tag `v*` →
+  GitHub Actions → GHCR (arm64) → `apps/garmin-dashboard.yaml` → Argo CD → k3s
+  auf dem Pi, Namespace `apps`, hinter Cloudflare Access.
+
+## Diagramm
+
+| Bedienelement | Wirkung |
+| --- | --- |
+| Linker Slider | Herzfrequenz-Fenster: Griffe ändern die Größe, Ziehen der Fläche verschiebt es |
+| Unterer Slider | Datums-Fenster, gleiche Bedienung |
+| Rechter Slider | Clustering: Stufe *n* fasst je *n* nach Ø HF benachbarte Läufe zusammen (1 = jeder Lauf einzeln, max. 50) |
+| Farbe | Ø HF von niedrig (Indigo) bis hoch (Gelb), skaliert auf das sichtbare HF-Fenster |
+
+Geclustert werden nur die Läufe im sichtbaren Fenster. Ein Clusterpunkt liegt
+auf Ø Datum und Ø HF seiner Läufe; die Größe wächst mit der Anzahl.
+
+## Lokal entwickeln
+
+```sh
+python3 -m venv .venv
+.venv/bin/pip install -e '.[dev]'
+.venv/bin/uvicorn app.main:app --reload --port 8000
+```
+
+Seite: http://127.0.0.1:8000
+
+`DATA_SOURCE=demo` (Standard) erzeugt einen reproduzierbaren Demo-Datensatz.
+
+### Mit echten Garmin-Daten
+
+1. Personal-API-Schlüssel in Garmin Connect erzeugen:
+   https://connect.garmin.com/app/settings/personalApiToken (Ablauf 30 Tage
+   bis 1 Jahr wählbar; der Schlüssel wird nur einmal angezeigt).
+2. Schlüssel lokal speichern (gleicher Standardpfad wie Garmins offizieller Client):
+
+   ```sh
+   mkdir -p ~/.config/garmin
+   install -m 600 /dev/null ~/.config/garmin/connect-personal-api-key
+   $EDITOR ~/.config/garmin/connect-personal-api-key
+   ```
+
+3. Feldnamen prüfen (gibt nur Namen und Typen aus, keine Werte), dann synchronisieren:
+
+   ```sh
+   .venv/bin/python -m app.sync --show-fields
+   .venv/bin/python -m app.sync --once
+   DATA_SOURCE=garmin .venv/bin/uvicorn app.main:app --reload --port 8000
+   ```
+
+## Garmin-Sync
+
+- Garmin Connect **Personal API** (seit Oktober 2026), nur Lesezugriff, nur Pull.
+  Endpunkte und Token-Ablauf wie in Garmins offiziellem Client
+  [`garmin/connect-personal-api-python`](https://github.com/garmin/connect-personal-api-python):
+  Schlüssel → `POST /personalapitoken-service/…/token` (JWT, 24 h, kein Refresh) →
+  `GET /activitylist-service/activities/search/activities?activityType=running`.
+- Läuft im App-Prozess alle `SYNC_INTERVAL_SECONDS` (Standard 900) und beim Start.
+  Erster Lauf: komplette Laufhistorie seitenweise; danach nur ab dem neuesten
+  gespeicherten Lauf minus 3 Tage (erfasst auch nachträgliche Änderungen).
+- Speicher: SQLite (`DATABASE_PATH`), Rohdaten der Aktivitäts-Zusammenfassung
+  werden mitgespeichert. Ohne Ø Herzfrequenz erscheinen Läufe nicht im Diagramm.
+- Das Token bleibt nur im Speicher. Schlüssel, Token und Garmin-Antworttexte
+  werden nie geloggt oder gespeichert; Fehler nur als kurze Zusammenfassung
+  (`/api/status`, Badge auf der Seite).
+- Die Seite fragt jede Minute `/api/status` ab und lädt bei neuer Datenversion
+  nach; eingestellte Fenster bleiben erhalten.
+
+| Variable | Standard | Zweck |
+| --- | --- | --- |
+| `DATA_SOURCE` | `demo` | `demo` oder `garmin` |
+| `DATABASE_PATH` | `data/garmin.sqlite3` | SQLite-Datei |
+| `GARMIN_PERSONAL_API_KEY_FILE` | `~/.config/garmin/connect-personal-api-key` | Schlüsseldatei |
+| `GARMIN_PERSONAL_API_KEY` | – | Alternative zur Datei (hat Vorrang) |
+| `SYNC_ENABLED` | `true` | Hintergrund-Sync an/aus |
+| `SYNC_INTERVAL_SECONDS` | `900` | Intervall (min. 60) |
+| `SYNC_PAGE_SIZE` | `100` | Aktivitäten je Abfrage |
+
+## Deployment-Secret
+
+Vor dem ersten Release auf dem Pi (Namespace `apps`) anlegen, Schlüssel nicht
+in die Shell-History schreiben:
+
+```sh
+read -rs GARMIN_KEY && printf '%s' "$GARMIN_KEY" | sudo k3s kubectl -n apps \
+  create secret generic garmin-dashboard --from-file=api-key=/dev/stdin; unset GARMIN_KEY
+```
+
+Schlüssel rotieren: Secret ersetzen, Pod neu starten.
+
+## Prüfen
+
+```sh
+.venv/bin/python -m pytest -q
+node --test tests/js/
+```

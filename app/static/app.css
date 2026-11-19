@@ -1,0 +1,152 @@
+:root {
+  color-scheme: dark;
+  --surface-0: #0d110f;
+  --surface-1: #141a17;
+  --surface-2: #1d2521;
+  --border: #2c3631;
+  --grid: #222b27;
+  --text-primary: #efeadf;
+  --text-secondary: #c2bdb1;
+  --text-muted: #8d897f;
+  --accent: #9ad1b4;
+  /* Heart-rate ramp: low -> high, lightness rises monotonically. */
+  --hr-1: #4b57da;
+  --hr-2: #bd56c6;
+  --hr-3: #f6657a;
+  --hr-4: #ff9c4a;
+  --hr-5: #ffdc62;
+  --font: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--surface-0);
+  color: var(--text-primary);
+  font-family: var(--font);
+  font-size: 16px;
+}
+
+body {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-1);
+}
+
+.bar__title { display: flex; align-items: center; gap: 10px; }
+.bar h1 { margin: 0; font-size: 1.15rem; font-weight: 650; letter-spacing: 0.01em; }
+
+.badge {
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+}
+
+.bar__stats {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 0.95rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.bar__tools { display: flex; align-items: center; gap: 16px; margin-left: auto; }
+
+.key { display: flex; align-items: center; gap: 6px; font-size: 0.85rem; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.key__ramp {
+  width: 120px;
+  height: 10px;
+  border-radius: 5px;
+  background: linear-gradient(90deg, var(--hr-1), var(--hr-2), var(--hr-3), var(--hr-4), var(--hr-5));
+}
+.key__unit { color: var(--text-muted); }
+
+.button {
+  min-height: 36px;
+  padding: 6px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+.button:hover { border-color: var(--accent); }
+.button:focus-visible, .cluster__slider:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 84px;
+  min-height: 0;
+}
+
+.chart-wrap { position: relative; min-width: 0; min-height: 0; }
+.chart { position: absolute; inset: 0; }
+
+/* Padding mirrors the chart grid's top/bottom so the slider spans the plot area. */
+.cluster {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  justify-items: center;
+  gap: 4px;
+  padding: 12px 8px 72px;
+  border-left: 1px solid var(--border);
+  background: var(--surface-1);
+}
+.cluster__label { color: var(--text-secondary); font-size: 0.85rem; }
+.cluster__value { font-size: 1.25rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+.cluster__help { margin: 0; color: var(--text-muted); font-size: 0.75rem; text-align: center; line-height: 1.2; }
+
+.cluster__slider {
+  writing-mode: vertical-lr;
+  direction: rtl; /* minimum at the bottom */
+  width: 32px;
+  height: 100%;
+  min-height: 80px;
+  margin: 6px 0;
+  accent-color: var(--hr-3);
+  cursor: pointer;
+  touch-action: none;
+}
+
+.noscript { padding: 16px; }
+
+@media (max-width: 640px) {
+  .bar { padding: 8px 12px; gap: 6px 12px; }
+  .bar h1 { font-size: 1.05rem; }
+  .bar__stats { order: 3; width: 100%; font-size: 0.85rem; }
+  .bar__tools { gap: 10px; }
+  .key__ramp { width: 72px; }
+  .button { min-height: 32px; padding: 4px 10px; }
+  .stage { grid-template-columns: minmax(0, 1fr) 60px; }
+  .cluster { padding: 8px 4px 66px; }
+  .cluster__value { font-size: 1.05rem; }
+}
+
+@media (max-height: 480px) and (orientation: landscape) {
+  .bar { padding: 4px 12px; }
+  .bar__stats { width: auto; order: 0; }
+  .cluster__help { display: none; }
+}
+
+.tt { display: grid; gap: 2px; line-height: 1.35; }
+.tt strong { font-weight: 650; }
+.tt span { color: var(--text-secondary); }
+.tt b { color: var(--text-primary); font-weight: 650; }
+
+.badge--error { border-color: var(--hr-3); color: var(--text-primary); }

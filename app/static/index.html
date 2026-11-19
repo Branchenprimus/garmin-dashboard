@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Laufanalyse</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/app.css?v=2">
+</head>
+<body>
+  <header class="bar">
+    <div class="bar__title">
+      <h1>Laufanalyse</h1>
+      <span class="badge" id="source" hidden></span>
+    </div>
+    <p class="bar__stats" id="stats" aria-live="polite">Lade Läufe …</p>
+    <div class="bar__tools">
+      <div class="key" aria-label="Farbskala Herzfrequenz">
+        <span class="key__label" id="key-min">–</span>
+        <span class="key__ramp" aria-hidden="true"></span>
+        <span class="key__label" id="key-max">–</span>
+        <span class="key__unit">bpm</span>
+      </div>
+      <button type="button" class="button" id="reset">Zurücksetzen</button>
+    </div>
+  </header>
+
+  <main class="stage">
+    <section class="chart-wrap" aria-label="Punktdiagramm: jeder Punkt ist ein Lauf">
+      <div id="chart" class="chart" role="img" aria-label="Läufe nach Datum und durchschnittlicher Herzfrequenz"></div>
+    </section>
+    <aside class="cluster" aria-label="Clustering">
+      <label class="cluster__label" for="group">Cluster</label>
+      <output class="cluster__value" id="group-value" for="group">1</output>
+      <input class="cluster__slider" id="group" type="range" min="1" max="1" step="1" value="1"
+             aria-describedby="group-help">
+      <p class="cluster__help" id="group-help">Läufe je Punkt</p>
+    </aside>
+  </main>
+
+  <noscript><p class="noscript">Für die Diagramme wird JavaScript benötigt.</p></noscript>
+  <script src="/static/vendor/echarts.min.js?v=5.6.0"></script>
+  <script src="/static/cluster.js?v=1"></script>
+  <script src="/static/app.js?v=4"></script>
+</body>
+</html>
