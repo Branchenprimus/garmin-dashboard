@@ -21,6 +21,8 @@ test("groups consecutive runs and keeps the newest group full", () => {
   assert.equal(latest.hr, 135);
   assert.equal(latest.hrMin, 134);
   assert.equal(latest.hrMax, 136);
+  assert.equal(latest.distance, 10);
+  assert.equal(latest.totalDistance, 30);
 });
 
 test("group size larger than the run count gives one point", () => {

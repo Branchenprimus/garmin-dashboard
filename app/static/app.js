@@ -49,6 +49,7 @@
     xPct: [0, 100],
     yPct: [0, 100],
     hrRange: null, // selected HR filter [lo, hi]; null = everything
+    kmRef: null, // km shown with the largest circle
     zones: null, // personal Garmin HR zones {floors: [z1..z5]}
     bands: [], // HR bands (zones) used to split and connect points
     group: 1,
@@ -103,9 +104,41 @@
     };
   }
 
+  const MIN_DOT = 8;
+
+  // px diameter for the reference (long) run; smaller on phones so circles don't bury each other.
+  function maxDot() {
+    return isNarrow() ? 24 : 34;
+  }
+
+  // Circle area is proportional to kilometres (diameter ~ sqrt(km)); clusters use Ø km per run.
+  function dotSize(km) {
+    const ref = state.kmRef || 1;
+    const max = maxDot();
+    return Math.max(MIN_DOT, Math.min(max * 1.25, max * Math.sqrt(Math.max(0, km) / ref)));
+  }
+
   function symbolSize(value) {
-    const n = value[2];
-    return n <= 1 ? 9 : Math.min(36, 9 + 3.4 * Math.sqrt(n - 1));
+    return dotSize(value[5]);
+  }
+
+  function renderSizeKey() {
+    const key = document.getElementById("size-key");
+    const ref = state.kmRef;
+    if (!ref) { key.hidden = true; return; }
+    const steps = [5, 10, 20, 30].filter((km) => km <= ref * 1.1);
+    key.replaceChildren(...steps.map((km) => {
+      const item = document.createElement("span");
+      item.className = "size-key__item";
+      const dot = document.createElement("span");
+      dot.className = "size-key__dot";
+      const d = Math.round(dotSize(km));
+      dot.style.width = `${d}px`;
+      dot.style.height = `${d}px`;
+      item.append(dot, `${km} km`);
+      return item;
+    }));
+    key.hidden = steps.length === 0;
   }
 
   function tooltip(params) {
@@ -125,7 +158,7 @@
     return `<div class="tt"><strong>${c.n} Läufe · ${shortDate.format(c.tMin)} – ${shortDate.format(c.tMax)}</strong>`
       + `<span>Ø Pace <b>${fmtPace(c.pace)}</b> min/km (${fmtPace(c.paceMin)}–${fmtPace(c.paceMax)})</span>`
       + `<span>Ø HF <b>${Math.round(c.hr)}</b> bpm (${Math.round(c.hrMin)}–${Math.round(c.hrMax)})</span>${zone}`
-      + `<span>Ø ${number1.format(c.distance)} km</span>${clickHint(c.n)}</div>`;
+      + `<span>Ø ${number1.format(c.distance)} km je Lauf · ${number1.format(c.totalDistance)} km gesamt</span>${clickHint(c.n)}</div>`;
   }
 
   function clickHint(n) {
@@ -270,7 +303,8 @@
         symbolSize,
         z: 3,
         color,
-        itemStyle: { opacity: 0.92, borderColor: theme.surface, borderWidth: 1 },
+        // Slightly translucent with a surface ring, so overlapping long runs stay visible.
+        itemStyle: { opacity: 0.82, borderColor: theme.surface, borderWidth: 1 },
         emphasis: { scale: 1.35, itemStyle: { borderColor: theme.text, borderWidth: 2 } },
       });
       defs.push({
@@ -494,7 +528,7 @@
       const points = clusters.map((c) => {
         c.band = b;
         state.clusters.push(c);
-        return [c.t, c.pace, c.n, c.hr, state.clusters.length - 1];
+        return [c.t, c.pace, c.n, c.hr, state.clusters.length - 1, c.distance];
       });
       series.push({ id: `pts-${band.key}`, data: points });
       // A line needs at least two points; it connects the band's points in time.
@@ -643,6 +677,9 @@
           visualMap: Object.assign({ range: hrRange().slice() }, l.visualMap),
           legend: l.legend,
         });
+        // Circle sizes depend on the screen width.
+        renderSizeKey();
+        recompute();
       } else {
         chart.setOption({ legend: layout().legend });
       }
@@ -677,6 +714,10 @@
     state.runs = runs;
     state.bounds = bounds;
     state.outliers = runs.filter((r) => r.pace > bounds.pace[1]).length;
+    // Largest circle = the longest 2 % of runs, so one marathon doesn't shrink everything else.
+    const kms = runs.map((r) => r.distance).filter((d) => d > 0).sort((x, y) => x - y);
+    state.kmRef = kms.length ? Math.max(1, quantile(kms, 0.98)) : null;
+    renderSizeKey();
     state.zones = payload.hr_zones || null;
     const bands = RunCluster.hrBands(state.zones, bounds.hr[0], bounds.hr[1]);
     const bandsChanged = bands.map((b) => `${b.key}:${b.lo}:${b.hi}`).join() !== state.bands.map((b) => `${b.key}:${b.lo}:${b.hi}`).join();

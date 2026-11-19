@@ -30,6 +30,7 @@
       tMin: members[0].t,
       tMax: members[n - 1].t,
       distance: sumDistance / n,
+      totalDistance: sumDistance,
       members,
     };
   }
