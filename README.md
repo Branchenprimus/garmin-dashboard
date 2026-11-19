@@ -103,5 +103,5 @@ Schlüssel rotieren: Secret ersetzen, Pod neu starten.
 
 ```sh
 .venv/bin/python -m pytest -q
-node --test tests/js/
+node --test tests/js/*.test.cjs
 ```

@@ -43,7 +43,7 @@ jobs:
         run: python -m pytest -q
 
       - name: JavaScript tests
-        run: node --test tests/js/
+        run: node --test tests/js/*.test.cjs
 
   release:
     needs: test
