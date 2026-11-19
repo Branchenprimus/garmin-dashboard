@@ -2,6 +2,8 @@
   "use strict";
 
   const MAX_GROUP = 50;
+  const GARMIN_ACTIVITY_URL = "https://connect.garmin.com/app/activity/";
+  const OPEN_ALL_WITHOUT_ASKING = 10;
   const POLL_MS = 60 * 1000;
   const DAY = 24 * 60 * 60 * 1000;
   const MONTHS = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
@@ -17,6 +19,12 @@
     group: document.getElementById("group"),
     groupValue: document.getElementById("group-value"),
     reset: document.getElementById("reset"),
+    popover: document.getElementById("popover"),
+    popoverTitle: document.getElementById("popover-title"),
+    popoverHint: document.getElementById("popover-hint"),
+    popoverList: document.getElementById("popover-list"),
+    popoverAll: document.getElementById("popover-all"),
+    popoverClose: document.getElementById("popover-close"),
   };
 
   const css = getComputedStyle(document.documentElement);
@@ -48,6 +56,7 @@
     statsFrame: 0,
     filtered: [],
     version: null,
+    source: null,
   };
 
   let chart = null;
@@ -87,8 +96,8 @@
       visualMap: { right: narrow ? 40 : 56, top: 14, itemHeight: narrow ? 150 : 260 },
       // Phones show only the zone name; its bpm range is in the tooltip.
       legend: narrow
-        ? { left: 8, right: 8, top: 54, formatter: (name) => name.split(" ")[0] }
-        : { left: 92, right: 420, top: 16, formatter: "{name}" },
+        ? { left: 8, width: el.chart.clientWidth - 16, top: 54, formatter: (name) => name.split(" ")[0] }
+        : { left: 92, width: Math.max(160, el.chart.clientWidth - 92 - 440), top: 16, formatter: "{name}" },
       // On phones the slider sits where the axis title would be.
       yName: narrow ? "" : "Pace (min/km, höhenbereinigt)",
     };
@@ -111,15 +120,104 @@
         + `<span>${escapeHtml(r.name)}</span>`
         + `<span>Pace <b>${fmtPace(r.pace)}</b> min/km${real}</span>`
         + `<span>Ø HF <b>${Math.round(r.hr)}</b> bpm</span>${zone}`
-        + `<span>${number1.format(r.distance)} km</span></div>`;
+        + `<span>${number1.format(r.distance)} km</span>${clickHint(1)}</div>`;
     }
     return `<div class="tt"><strong>${c.n} Läufe · ${shortDate.format(c.tMin)} – ${shortDate.format(c.tMax)}</strong>`
       + `<span>Ø Pace <b>${fmtPace(c.pace)}</b> min/km (${fmtPace(c.paceMin)}–${fmtPace(c.paceMax)})</span>`
       + `<span>Ø HF <b>${Math.round(c.hr)}</b> bpm (${Math.round(c.hrMin)}–${Math.round(c.hrMax)})</span>${zone}`
-      + `<span>Ø ${number1.format(c.distance)} km</span></div>`;
+      + `<span>Ø ${number1.format(c.distance)} km</span>${clickHint(c.n)}</div>`;
+  }
+
+  function clickHint(n) {
+    if (state.source !== "garmin") return "";
+    return `<span class="tt__hint">Klick: ${n === 1 ? "in Garmin öffnen" : `${n} Aktivitäten in Garmin öffnen`}</span>`;
+  }
+
+  function activityUrl(run) {
+    return /^\d+$/.test(String(run.id)) ? GARMIN_ACTIVITY_URL + run.id : null;
+  }
+
+  // Browsers usually allow one new tab per click; further ones may be blocked as pop-ups.
+  function openInTabs(runs) {
+    let blocked = 0;
+    for (const run of runs) {
+      const url = activityUrl(run);
+      if (!url) continue;
+      const tab = window.open(url, "_blank");
+      if (tab) tab.opener = null;
+      else blocked += 1;
+    }
+    return blocked;
+  }
+
+  function hidePopover() {
+    el.popover.hidden = true;
+    el.popoverList.replaceChildren();
+  }
+
+  function showPopover(runs, point, hint) {
+    chart.dispatchAction({ type: "hideTip" });
+    const linked = runs.filter(activityUrl);
+    el.popoverTitle.textContent = `${linked.length} Läufe`;
+    el.popoverHint.textContent = hint || "";
+    el.popoverHint.hidden = !hint;
+    el.popoverList.replaceChildren(...linked.map((run) => {
+      const li = document.createElement("li");
+      const a = document.createElement("a");
+      a.href = activityUrl(run);
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      a.append(dayFormat.format(run.t));
+      const meta = document.createElement("span");
+      meta.textContent = `${fmtPace(run.pace)} · ${Math.round(run.hr)} bpm`;
+      a.append(meta);
+      li.append(a);
+      return li;
+    }));
+    el.popoverAll.textContent = `Alle ${linked.length} öffnen`;
+    el.popoverAll.onclick = () => {
+      const blocked = openInTabs(linked);
+      if (blocked) {
+        el.popoverHint.textContent = `${blocked} Tabs wurden blockiert. Pop-ups für diese Seite erlauben und erneut versuchen.`;
+        el.popoverHint.hidden = false;
+      } else {
+        hidePopover();
+      }
+    };
+    el.popover.hidden = false;
+    const box = el.popover.getBoundingClientRect();
+    const x = Math.min(window.innerWidth - box.width - 16, Math.max(16, point[0] + 12));
+    const y = Math.min(window.innerHeight - box.height - 16, Math.max(16, point[1] + 12));
+    el.popover.style.left = `${x}px`;
+    el.popover.style.top = `${y}px`;
+    el.popoverAll.focus();
+  }
+
+  let pressAt = null;
+
+  function onPointClick(params) {
+    if (state.source !== "garmin" || !String(params.seriesId).startsWith("pts-")) return;
+    const e = params.event && params.event.event;
+    // A drag that started on a point pans the chart; it is not a click.
+    if (pressAt && e && Math.hypot(e.clientX - pressAt[0], e.clientY - pressAt[1]) > 4) return;
+    const cluster = state.clusters[params.value[4]];
+    if (!cluster) return;
+    const point = e ? [e.clientX, e.clientY] : [window.innerWidth / 2, window.innerHeight / 2];
+    const runs = cluster.members.filter(activityUrl);
+    if (!runs.length) return;
+    if (runs.length > OPEN_ALL_WITHOUT_ASKING) {
+      showPopover(runs, point, "");
+      return;
+    }
+    hidePopover();
+    const blocked = openInTabs(runs);
+    if (blocked) {
+      showPopover(runs, point, `Der Browser hat ${blocked} von ${runs.length} Tabs blockiert. Pop-ups für diese Seite erlauben oder einzeln öffnen.`);
+    }
   }
 
   function bandName(band) {
+    if (!band.key.startsWith("z")) return `${band.label} bpm`; // fixed bands already name their range
     if (band.lo === -Infinity) return `${band.label} (<${band.hi})`;
     if (band.hi === Infinity) return `${band.label} (≥${band.lo})`;
     return `${band.label} (${band.lo}–${band.hi - 1})`;
@@ -519,6 +617,18 @@
     chart.setOption(baseOption());
     chart.on("datazoom", onDataZoom);
     chart.on("datarangeselected", onHrRange);
+    chart.on("click", onPointClick);
+    chart.getZr().on("mousedown", (e) => {
+      const ev = e.event;
+      pressAt = ev ? [ev.clientX, ev.clientY] : null;
+    });
+    el.popoverClose.addEventListener("click", hidePopover);
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !el.popover.hidden) hidePopover();
+    });
+    document.addEventListener("pointerdown", (e) => {
+      if (!el.popover.hidden && !el.popover.contains(e.target)) hidePopover();
+    }, true);
 
     let narrow = isNarrow();
     new ResizeObserver(() => {
@@ -533,6 +643,8 @@
           visualMap: Object.assign({ range: hrRange().slice() }, l.visualMap),
           legend: l.legend,
         });
+      } else {
+        chart.setOption({ legend: layout().legend });
       }
     }).observe(el.chart);
 
@@ -545,6 +657,7 @@
 
   function applyData(payload) {
     showStatus(payload);
+    state.source = payload.source;
     state.version = payload.version;
     const runs = parseRuns(payload);
     if (!runs.length) {
