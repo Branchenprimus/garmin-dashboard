@@ -66,14 +66,6 @@ body {
 
 .bar__tools { display: flex; align-items: center; gap: 16px; margin-left: auto; }
 
-.key { display: flex; align-items: center; gap: 6px; font-size: 0.85rem; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
-.key__ramp {
-  width: 120px;
-  height: 10px;
-  border-radius: 5px;
-  background: linear-gradient(90deg, var(--hr-1), var(--hr-2), var(--hr-3), var(--hr-4), var(--hr-5));
-}
-.key__unit { color: var(--text-muted); }
 
 .button {
   min-height: 36px;
@@ -131,7 +123,6 @@ body {
   .bar h1 { font-size: 1.05rem; }
   .bar__stats { order: 3; width: 100%; font-size: 0.85rem; }
   .bar__tools { gap: 10px; }
-  .key__ramp { width: 72px; }
   .button { min-height: 32px; padding: 4px 10px; }
   .stage { grid-template-columns: minmax(0, 1fr) 60px; }
   .cluster { padding: 8px 4px 66px; }

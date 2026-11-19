@@ -150,6 +150,18 @@ def test_invalid_key_is_recorded_without_leaking_secrets(db):
     assert db.get_state().get("backfill_complete") is None
 
 
+def test_runs_api_prefers_grade_adjusted_pace(tmp_path):
+    database = Database(tmp_path / "g.sqlite3")
+    database.init()
+    item = activity(1, "2026-11-10")
+    item["averageSpeed"] = 1000 / 360  # 6:00 min/km
+    item["avgGradeAdjustedSpeed"] = 1000 / 330  # 5:30 min/km
+    database.upsert_activities([parse_activity(item)])
+    run = database.runs()[0]
+    assert run["pace_min_km"] == 6.0
+    assert run["gap_min_km"] == 5.5
+
+
 def test_runs_api_serves_synced_runs_with_hr_only(tmp_path):
     settings = Settings(data_source="garmin", database_path=tmp_path / "g.sqlite3", sync_enabled=False)
     database = Database(settings.database_path)
@@ -164,6 +176,15 @@ def test_runs_api_serves_synced_runs_with_hr_only(tmp_path):
     assert body["source"] == "garmin"
     assert body["version"] == "1"
     assert body["runs"] == [
-        {"id": "1001", "start": "2026-11-10T07:00:00", "name": "Lauf", "avg_hr": 140.0, "distance_km": 10.0, "duration_min": 50.0}
+        {
+            "id": "1001",
+            "start": "2026-11-10T07:00:00",
+            "name": "Lauf",
+            "avg_hr": 140.0,
+            "distance_km": 10.0,
+            "duration_min": 50.0,
+            "pace_min_km": 5.0,  # from distance/duration: no averageSpeed in the fixture
+            "gap_min_km": 5.0,
+        }
     ]
     assert status == {"source": "garmin", "version": "1", "last_success": "2026-11-19T20:00:00Z", "error": None}

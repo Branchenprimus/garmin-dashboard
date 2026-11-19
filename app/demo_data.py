@@ -43,6 +43,8 @@ def generate_runs(*, seed: int = 27, years: float = 3.0, today: date | None = No
                     "avg_hr": round(max(105.0, min(185.0, avg_hr)), 1),
                     "distance_km": round(distance, 2),
                     "duration_min": round(distance * pace, 1),
+                    "pace_min_km": round(pace, 3),
+                    "gap_min_km": round(pace - rng.uniform(0, 0.12) * (name == "Langer Lauf"), 3),
                 }
             )
         day += timedelta(days=1)

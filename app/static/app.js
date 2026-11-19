@@ -7,14 +7,13 @@
   const MONTHS = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
   const dayFormat = new Intl.DateTimeFormat("de-DE", { weekday: "short", day: "2-digit", month: "2-digit", year: "numeric" });
   const shortDate = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", year: "2-digit" });
+  const timeFormat = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
   const number1 = new Intl.NumberFormat("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
   const el = {
     chart: document.getElementById("chart"),
     stats: document.getElementById("stats"),
     source: document.getElementById("source"),
-    keyMin: document.getElementById("key-min"),
-    keyMax: document.getElementById("key-max"),
     group: document.getElementById("group"),
     groupValue: document.getElementById("group-value"),
     reset: document.getElementById("reset"),
@@ -37,11 +36,15 @@
   const state = {
     runs: [],
     clusters: [],
-    bounds: null,
+    bounds: null, // { t, pace, hr } axis/scale extents
+    outliers: 0, // runs slower than the pace extent
     xPct: [0, 100],
     yPct: [0, 100],
+    hrRange: null, // selected HR filter [lo, hi]; null = everything
     group: 1,
-    frame: 0,
+    dataFrame: 0,
+    statsFrame: 0,
+    filtered: [],
     version: null,
   };
 
@@ -51,17 +54,21 @@
     return String(value).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   }
 
-  function pace(durationMin, distanceKm) {
-    if (!distanceKm) return "–";
-    const perKm = durationMin / distanceKm;
-    let min = Math.floor(perKm);
-    let sec = Math.round((perKm - min) * 60);
+  // 5.75 -> "5:45"
+  function fmtPace(minPerKm) {
+    if (!Number.isFinite(minPerKm)) return "–";
+    let min = Math.floor(minPerKm);
+    let sec = Math.round((minPerKm - min) * 60);
     if (sec === 60) { min += 1; sec = 0; }
-    return `${min}:${String(sec).padStart(2, "0")} min/km`;
+    return `${min}:${String(sec).padStart(2, "0")}`;
   }
 
   function windowValues(pct, [lo, hi]) {
     return [lo + (pct[0] / 100) * (hi - lo), lo + (pct[1] / 100) * (hi - lo)];
+  }
+
+  function hrRange() {
+    return state.hrRange || state.bounds.hr;
   }
 
   function isNarrow() {
@@ -70,12 +77,14 @@
 
   function layout() {
     const narrow = isNarrow();
+    const top = 64;
     return {
-      grid: { left: narrow ? 70 : 92, right: narrow ? 12 : 20, top: 18, bottom: 72 },
-      yZoom: { left: narrow ? 4 : 8, width: narrow ? 22 : 26, top: 18, bottom: 72 },
+      grid: { left: narrow ? 70 : 92, right: narrow ? 12 : 20, top, bottom: 72 },
+      yZoom: { left: narrow ? 4 : 8, width: narrow ? 22 : 26, top, bottom: 72 },
       xZoom: { left: narrow ? 70 : 92, right: narrow ? 12 : 20, bottom: 12, height: narrow ? 30 : 28 },
-      // On phones the slider sits where the axis title would be; the header key names the unit.
-      yName: narrow ? "" : "Ø Herzfrequenz (bpm)",
+      visualMap: { right: narrow ? 40 : 56, top: 14, itemHeight: narrow ? 150 : 260 },
+      // On phones the slider sits where the axis title would be.
+      yName: narrow ? "" : "Pace (min/km, höhenbereinigt)",
     };
   }
 
@@ -85,18 +94,21 @@
   }
 
   function tooltip(params) {
-    const c = state.clusters[params.value[3]];
+    if (params.seriesId !== "points") return "";
+    const c = state.clusters[params.value[4]];
     if (!c) return "";
     if (c.n === 1) {
       const r = c.members[0];
+      const real = Math.abs(r.realPace - r.pace) * 60 >= 2 ? ` <span>(real ${fmtPace(r.realPace)})</span>` : "";
       return `<div class="tt"><strong>${escapeHtml(dayFormat.format(r.t))}</strong>`
         + `<span>${escapeHtml(r.name)}</span>`
+        + `<span>Pace <b>${fmtPace(r.pace)}</b> min/km${real}</span>`
         + `<span>Ø HF <b>${Math.round(r.hr)}</b> bpm</span>`
-        + `<span>${number1.format(r.distance)} km · ${pace(r.duration, r.distance)}</span></div>`;
+        + `<span>${number1.format(r.distance)} km</span></div>`;
     }
-    return `<div class="tt"><strong>${c.n} Läufe</strong>`
+    return `<div class="tt"><strong>${c.n} Läufe · ${shortDate.format(c.tMin)} – ${shortDate.format(c.tMax)}</strong>`
+      + `<span>Ø Pace <b>${fmtPace(c.pace)}</b> min/km (${fmtPace(c.paceMin)}–${fmtPace(c.paceMax)})</span>`
       + `<span>Ø HF <b>${Math.round(c.hr)}</b> bpm (${Math.round(c.hrMin)}–${Math.round(c.hrMax)})</span>`
-      + `<span>${shortDate.format(c.tMin)} – ${shortDate.format(c.tMax)}</span>`
       + `<span>Ø ${number1.format(c.distance)} km</span></div>`;
   }
 
@@ -112,12 +124,11 @@
       backgroundColor: theme.surface2,
       borderColor: theme.border,
       fillerColor: "rgba(154, 209, 180, 0.16)",
-      dataBackground: { lineStyle: { color: theme.muted, opacity: 0.5 }, areaStyle: { color: theme.muted, opacity: 0.15 } },
-      selectedDataBackground: { lineStyle: { color: theme.accent }, areaStyle: { color: theme.accent, opacity: 0.2 } },
       handleStyle: { color: theme.text, borderColor: theme.surface },
       moveHandleStyle: { color: theme.accent, opacity: 0.6 },
       emphasis: { handleStyle: { color: theme.accent }, moveHandleStyle: { color: theme.accent, opacity: 1 } },
       textStyle: { color: theme.text2, fontSize: 12 },
+      showDataShadow: false,
     };
     return {
       animation: false,
@@ -143,15 +154,16 @@
       },
       yAxis: {
         type: "value",
-        min: b.hr[0],
-        max: b.hr[1],
+        inverse: true, // faster pace at the top
+        min: b.pace[0],
+        max: b.pace[1],
         name: l.yName,
         nameLocation: "middle",
-        nameGap: 34,
+        nameGap: 44,
         nameTextStyle: { color: theme.text2, fontSize: 13 },
         axisLine: { show: false },
         splitLine: { lineStyle: { color: theme.grid } },
-        axisLabel: { color: theme.text2, fontSize: 13, showMinLabel: false, showMaxLabel: false, formatter: (v) => Math.round(v) },
+        axisLabel: { color: theme.text2, fontSize: 13, showMinLabel: false, showMaxLabel: false, formatter: fmtPace },
       },
       dataZoom: [
         Object.assign({}, zoomStyle, l.xZoom, {
@@ -161,7 +173,6 @@
           start: state.xPct[0],
           end: state.xPct[1],
           minValueSpan: 7 * DAY,
-          showDataShadow: false,
           labelFormatter: (v) => shortDate.format(v),
         }),
         Object.assign({}, zoomStyle, l.yZoom, {
@@ -171,19 +182,59 @@
           orient: "vertical",
           start: state.yPct[0],
           end: state.yPct[1],
-          minValueSpan: 2,
-          showDataShadow: false,
-          labelFormatter: (v) => Math.round(v),
+          minValueSpan: 0.25,
+          labelFormatter: fmtPace,
         }),
+        // Drag on the plot pans both axes with the pointer (like trading charts);
+        // wheel zooms time, Shift+wheel zooms pace. Linked to the sliders above.
+        {
+          id: "inX",
+          type: "inside",
+          xAxisIndex: 0,
+          filterMode: "none",
+          throttle: 0,
+          minValueSpan: 7 * DAY,
+          zoomOnMouseWheel: true,
+          moveOnMouseMove: true,
+          moveOnMouseWheel: false,
+        },
+        {
+          id: "inY",
+          type: "inside",
+          yAxisIndex: 0,
+          filterMode: "none",
+          throttle: 0,
+          minValueSpan: 0.25,
+          zoomOnMouseWheel: "shift",
+          moveOnMouseMove: true,
+          moveOnMouseWheel: false,
+        },
       ],
+      // Colour key and heart-rate filter in one: drag the two handles to pick an HR band.
       visualMap: {
         type: "continuous",
-        show: false,
-        seriesIndex: 0,
-        dimension: 1,
+        orient: "horizontal",
+        right: l.visualMap.right,
+        top: l.visualMap.top,
+        itemWidth: 12,
+        itemHeight: l.visualMap.itemHeight,
         min: b.hr[0],
         max: b.hr[1],
+        range: hrRange().slice(),
+        calculable: true,
+        realtime: true,
+        hoverLink: false,
+        seriesIndex: 1,
+        dimension: 3,
+        precision: 0,
+        text: ["bpm", "Ø HF"],
+        textGap: 10,
+        textStyle: { color: theme.text2, fontSize: 13 },
         inRange: { color: theme.ramp },
+        outOfRange: { color: theme.muted, opacity: 0.25 },
+        indicatorStyle: { borderColor: theme.surface },
+        handleStyle: { color: theme.text, borderColor: theme.surface },
+        formatter: (v) => Math.round(v),
       },
       tooltip: {
         trigger: "item",
@@ -195,10 +246,22 @@
       },
       series: [
         {
+          // Individual runs behind the groups, only shown while grouping.
+          id: "context",
+          type: "scatter",
+          data: [],
+          symbolSize: 5,
+          silent: true,
+          z: 1,
+          itemStyle: { color: theme.muted, opacity: 0.35 },
+        },
+        {
+          id: "points",
           type: "scatter",
           data: [],
           symbolSize,
-          itemStyle: { opacity: 0.9, borderColor: theme.surface, borderWidth: 1 },
+          z: 2,
+          itemStyle: { opacity: 0.92, borderColor: theme.surface, borderWidth: 1 },
           emphasis: { scale: 1.35, itemStyle: { borderColor: theme.text, borderWidth: 2 } },
         },
       ],
@@ -210,12 +273,12 @@
     let known = true;
     for (const item of params.batch || [params]) {
       if (item.start == null || item.end == null) known = false;
-      else if (item.dataZoomId === "dzX") state.xPct = [item.start, item.end];
-      else if (item.dataZoomId === "dzY") state.yPct = [item.start, item.end];
+      else if (item.dataZoomId === "dzX" || item.dataZoomId === "inX") state.xPct = [item.start, item.end];
+      else if (item.dataZoomId === "dzY" || item.dataZoomId === "inY") state.yPct = [item.start, item.end];
       else known = false;
     }
     if (!known) readWindows();
-    scheduleRender();
+    scheduleStats();
   }
 
   function readWindows() {
@@ -223,52 +286,78 @@
     for (const dz of zooms) {
       if (dz.id === "dzX") state.xPct = [dz.start, dz.end];
       if (dz.id === "dzY") state.yPct = [dz.start, dz.end];
+      if (dz.id === "inX" && !zooms.some((z) => z.id === "dzX")) state.xPct = [dz.start, dz.end];
     }
   }
 
-  function render() {
-    state.frame = 0;
-    const [t0, t1] = windowValues(state.xPct, state.bounds.t);
-    const [h0, h1] = windowValues(state.yPct, state.bounds.hr);
-    const visible = RunCluster.filterWindow(state.runs, t0, t1, h0, h1);
+  function onHrRange(params) {
+    if (Array.isArray(params.selected)) {
+      state.hrRange = [params.selected[0], params.selected[1]];
+      scheduleRecompute();
+    }
+  }
 
-    const maxGroup = Math.max(1, Math.min(MAX_GROUP, visible.length));
+  // Recomputes chart data. Only HR filter, grouping or new data change it; panning and
+  // zooming are pure view changes that ECharts redraws itself within the same frame.
+  function recompute() {
+    state.dataFrame = 0;
+    const hr = hrRange();
+    state.filtered = state.runs.filter((r) => r.hr >= hr[0] && r.hr <= hr[1] && r.pace <= state.bounds.pace[1]);
+
+    const maxGroup = Math.max(1, Math.min(MAX_GROUP, state.filtered.length));
     el.group.max = String(maxGroup);
     if (state.group > maxGroup) state.group = maxGroup;
     el.group.value = String(state.group);
     el.groupValue.textContent = String(state.group);
-    el.group.setAttribute("aria-valuetext", state.group === 1 ? "1 Lauf je Punkt" : `${state.group} Läufe je Punkt`);
+    el.group.setAttribute("aria-valuetext", state.group === 1 ? "1 Lauf je Punkt" : `${state.group} aufeinanderfolgende Läufe je Punkt`);
 
-    state.clusters = RunCluster.clusterByHr(visible, state.group);
+    state.clusters = RunCluster.clusterByTime(state.filtered, state.group);
     chart.setOption(
       {
-        visualMap: { min: h0, max: h1 },
-        series: [{ data: state.clusters.map((c, i) => [c.t, c.hr, c.n, i]) }],
+        series: [
+          { id: "context", data: state.group > 1 ? state.filtered.map((r) => [r.t, r.pace]) : [] },
+          { id: "points", data: state.clusters.map((c, i) => [c.t, c.pace, c.n, c.hr, i]) },
+        ],
       },
       { silent: true },
     );
-
-    el.keyMin.textContent = Math.round(h0);
-    el.keyMax.textContent = Math.round(h1);
-    const points = state.clusters.length;
-    el.stats.textContent = `${visible.length} von ${state.runs.length} Läufen · ${shortDate.format(t0)} – ${shortDate.format(t1)}`
-      + (state.group > 1 ? ` · ${points} Cluster` : "");
+    updateStats();
   }
 
-  function scheduleRender() {
-    if (!state.frame) state.frame = requestAnimationFrame(render);
+  function updateStats() {
+    state.statsFrame = 0;
+    const t = windowValues(state.xPct, state.bounds.t);
+    const p = windowValues(state.yPct, state.bounds.pace);
+    const hr = hrRange();
+    const visible = RunCluster.filterRuns(state.filtered, { t, pace: p, hr });
+    const parts = [
+      `${visible.length} von ${state.runs.length} Läufen`,
+      `${shortDate.format(t[0])} – ${shortDate.format(t[1])}`,
+      `HF ${Math.round(hr[0])}–${Math.round(hr[1])}`,
+    ];
+    if (state.group > 1) parts.push(`${state.clusters.length} Punkte à ${state.group}`);
+    if (state.outliers) parts.push(`${state.outliers} Ausreißer ausgeblendet`);
+    el.stats.textContent = parts.join(" · ");
+  }
+
+  function scheduleRecompute() {
+    if (!state.dataFrame) state.dataFrame = requestAnimationFrame(recompute);
+  }
+
+  function scheduleStats() {
+    if (!state.statsFrame) state.statsFrame = requestAnimationFrame(updateStats);
   }
 
   function resetView() {
     state.xPct = [0, 100];
     state.yPct = [0, 100];
+    state.hrRange = null;
     state.group = 1;
     chart.dispatchAction({ type: "dataZoom", dataZoomId: "dzX", start: 0, end: 100 });
     chart.dispatchAction({ type: "dataZoom", dataZoomId: "dzY", start: 0, end: 100 });
-    scheduleRender();
+    chart.dispatchAction({ type: "selectDataRange", visualMapIndex: 0, selected: state.bounds.hr.slice() });
+    scheduleRecompute();
   }
-
-  const timeFormat = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
   function showStatus(status) {
     el.source.classList.toggle("badge--error", Boolean(status.error));
@@ -290,26 +379,45 @@
 
   function parseRuns(payload) {
     return payload.runs
-      .map((r) => ({
-        id: r.id,
-        t: Date.parse(r.start),
-        hr: Number(r.avg_hr),
-        name: r.name || "Lauf",
-        distance: Number(r.distance_km) || 0,
-        duration: Number(r.duration_min) || 0,
-      }))
-      .filter((r) => Number.isFinite(r.t) && Number.isFinite(r.hr));
+      .map((r) => {
+        const real = Number(r.pace_min_km);
+        const gap = Number(r.gap_min_km);
+        return {
+          id: r.id,
+          t: Date.parse(r.start),
+          hr: Number(r.avg_hr),
+          pace: Number.isFinite(gap) && gap > 0 ? gap : real,
+          realPace: real,
+          name: r.name || "Lauf",
+          distance: Number(r.distance_km) || 0,
+        };
+      })
+      .filter((r) => Number.isFinite(r.t) && Number.isFinite(r.hr) && Number.isFinite(r.pace) && r.pace > 0);
   }
 
+  function quantile(sorted, q) {
+    return sorted[Math.min(sorted.length - 1, Math.max(0, Math.round(q * (sorted.length - 1))))];
+  }
+
+  // Pace extent ends shortly after the slowest 2 %, so walking breaks or GPS glitches
+  // (e.g. 36 min/km) don't squeeze every real run into a thin band.
   function computeBounds(runs) {
     let tMin = Infinity, tMax = -Infinity, hMin = Infinity, hMax = -Infinity;
+    const paces = [];
     for (const r of runs) {
       if (r.t < tMin) tMin = r.t;
       if (r.t > tMax) tMax = r.t;
       if (r.hr < hMin) hMin = r.hr;
       if (r.hr > hMax) hMax = r.hr;
+      paces.push(r.pace);
     }
-    return { t: [tMin - 7 * DAY, tMax + 7 * DAY], hr: [Math.floor(hMin) - 2, Math.ceil(hMax) + 2] };
+    paces.sort((a, b) => a - b);
+    const slowest = Math.min(paces[paces.length - 1], quantile(paces, 0.98) + 0.75);
+    return {
+      t: [tMin - 7 * DAY, tMax + 7 * DAY],
+      pace: [Math.floor((paces[0] - 0.1) * 4) / 4, Math.ceil((slowest + 0.1) * 4) / 4],
+      hr: [Math.floor(hMin) - 1, Math.ceil(hMax) + 1],
+    };
   }
 
   // Re-express a window in the new axis bounds. A window touching an edge stays
@@ -327,6 +435,7 @@
     chart = echarts.init(el.chart, null, { renderer: "canvas" });
     chart.setOption(baseOption());
     chart.on("datazoom", onDataZoom);
+    chart.on("datarangeselected", onHrRange);
 
     let narrow = isNarrow();
     new ResizeObserver(() => {
@@ -334,13 +443,18 @@
       if (isNarrow() !== narrow) {
         narrow = !narrow;
         const l = layout();
-        chart.setOption({ grid: l.grid, yAxis: { name: l.yName }, dataZoom: [Object.assign({ id: "dzX" }, l.xZoom), Object.assign({ id: "dzY" }, l.yZoom)] });
+        chart.setOption({
+          grid: l.grid,
+          yAxis: { name: l.yName },
+          dataZoom: [Object.assign({ id: "dzX" }, l.xZoom), Object.assign({ id: "dzY" }, l.yZoom)],
+          visualMap: Object.assign({ range: hrRange().slice() }, l.visualMap),
+        });
       }
     }).observe(el.chart);
 
     el.group.addEventListener("input", () => {
       state.group = Number(el.group.value) || 1;
-      scheduleRender();
+      scheduleRecompute();
     });
     el.reset.addEventListener("click", resetView);
   }
@@ -356,23 +470,30 @@
     const bounds = computeBounds(runs);
     if (chart && state.bounds) {
       state.xPct = rebaseWindow(state.xPct, state.bounds.t, bounds.t);
-      state.yPct = rebaseWindow(state.yPct, state.bounds.hr, bounds.hr);
+      state.yPct = rebaseWindow(state.yPct, state.bounds.pace, bounds.pace);
+      if (state.hrRange) {
+        const lo = Math.max(bounds.hr[0], state.hrRange[0]);
+        const hi = Math.min(bounds.hr[1], state.hrRange[1]);
+        state.hrRange = hi > lo ? [lo, hi] : null;
+      }
     }
     state.runs = runs;
     state.bounds = bounds;
+    state.outliers = runs.filter((r) => r.pace > bounds.pace[1]).length;
     if (!chart) {
       createChart();
     } else {
       chart.setOption({
         xAxis: { min: bounds.t[0], max: bounds.t[1] },
-        yAxis: { min: bounds.hr[0], max: bounds.hr[1] },
+        yAxis: { min: bounds.pace[0], max: bounds.pace[1] },
+        visualMap: { min: bounds.hr[0], max: bounds.hr[1], range: hrRange().slice() },
         dataZoom: [
           { id: "dzX", start: state.xPct[0], end: state.xPct[1] },
           { id: "dzY", start: state.yPct[0], end: state.yPct[1] },
         ],
       });
     }
-    render();
+    recompute();
   }
 
   function getJson(url) {

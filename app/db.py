@@ -92,23 +92,41 @@ class Database:
         with closing(self.connect()) as conn:
             rows = conn.execute(
                 """
-                SELECT activity_id, start_local, name, avg_hr, distance_m, duration_s
+                SELECT activity_id, start_local, name, avg_hr, distance_m, duration_s,
+                       json_extract(raw_json, '$.averageSpeed') AS avg_speed,
+                       json_extract(raw_json, '$.avgGradeAdjustedSpeed') AS gap_speed
                 FROM activities
                 WHERE avg_hr IS NOT NULL
                 ORDER BY start_local
                 """
             ).fetchall()
-        return [
-            {
-                "id": r["activity_id"],
-                "start": r["start_local"].replace(" ", "T"),
-                "name": r["name"] or "Lauf",
-                "avg_hr": r["avg_hr"],
-                "distance_km": round((r["distance_m"] or 0) / 1000, 2),
-                "duration_min": round((r["duration_s"] or 0) / 60, 1),
-            }
-            for r in rows
-        ]
+        def pace(speed_m_s: object) -> float | None:
+            if isinstance(speed_m_s, (int, float)) and speed_m_s > 0:
+                return round(1000 / speed_m_s / 60, 3)
+            return None
+
+        def fallback_pace(r: sqlite3.Row) -> float | None:
+            if r["distance_m"] and r["duration_s"]:
+                return round(r["duration_s"] / 60 / (r["distance_m"] / 1000), 3)
+            return None
+
+        result = []
+        for r in rows:
+            real = pace(r["avg_speed"]) or fallback_pace(r)
+            result.append(
+                {
+                    "id": r["activity_id"],
+                    "start": r["start_local"].replace(" ", "T"),
+                    "name": r["name"] or "Lauf",
+                    "avg_hr": r["avg_hr"],
+                    "distance_km": round((r["distance_m"] or 0) / 1000, 2),
+                    "duration_min": round((r["duration_s"] or 0) / 60, 1),
+                    "pace_min_km": real,
+                    # Grade adjusted pace makes hilly and flat runs comparable; fall back to real pace.
+                    "gap_min_km": pace(r["gap_speed"]) or real,
+                }
+            )
+        return result
 
     def get_state(self) -> dict[str, str]:
         with closing(self.connect()) as conn:
