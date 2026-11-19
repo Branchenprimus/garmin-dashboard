@@ -26,8 +26,12 @@ Punktdiagramm aller Laufeinheiten (Datum × Ø Herzfrequenz).
 | Rechter Slider | Stufe *n* fasst je *n* zeitlich aufeinanderfolgende Läufe **innerhalb einer HF-Zone** zusammen |
 
 - y-Achse: höhenbereinigte Pace (Garmin Grade Adjusted Pace), schneller oben.
-- Kreisfläche ∝ km (Durchmesser ∝ √km), bei Clustern Ø km je Lauf; Gesamt-km im
-  Tooltip. Größter Kreis = längste 2 % der Läufe, Mindestgröße 8 px.
+- Wochen: senkrechte Linien an jedem Montag (ab 6 px Abstand) und darunter eine
+  Volumenleiste mit einer Zelle je Woche. Farbe = Wochen-km (Grünskala bis zum
+  95. Perzentil), Zahl sobald die Zelle breit genug ist; Tooltip mit KW, km und
+  Anzahl Läufe. Gezählt werden alle Läufe, unabhängig vom HF-Filter; Wochen ohne
+  Lauf bleiben als leere Zelle sichtbar.
+- Kreisgröße = Anzahl Läufe im Cluster; Gesamt-km eines Clusters im Tooltip.
 - Jede HF-Zone (persönliche Garmin-Laufzonen, sonst 10-bpm-Bänder) hat eigene
   Punkte und eine Trendlinie, die ihre Punkte zeitlich verbindet. Ab Stufe 2
   bleiben die Einzelläufe blass im Hintergrund.

@@ -89,7 +89,50 @@
     return perBand.map((bandRuns) => clusterByTime(bandRuns, groupSize));
   }
 
-  const api = { clusterByTime, filterRuns, hrBands, bandIndex, clusterByBand };
+  // Monday 00:00 local time of the week containing t.
+  function weekStart(t) {
+    const d = new Date(t);
+    const back = (d.getDay() + 6) % 7;
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate() - back).getTime();
+  }
+
+  function nextWeek(start) {
+    const d = new Date(start);
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 7).getTime();
+  }
+
+  // ISO 8601 week number (weeks start Monday, week 1 contains the first Thursday).
+  function isoWeek(t) {
+    const d = new Date(t);
+    const thursday = new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7) + 3);
+    const firstThursday = new Date(thursday.getFullYear(), 0, 4);
+    const week = 1 + Math.round(((thursday - firstThursday) / 86400000 - 3 + ((firstThursday.getDay() + 6) % 7)) / 7);
+    return { week, year: thursday.getFullYear() };
+  }
+
+  // Every week from the first to the last run (empty weeks included, so breaks stay visible).
+  function weeklyVolume(runs) {
+    if (!runs.length) return [];
+    let first = Infinity, last = -Infinity;
+    for (const r of runs) {
+      if (r.t < first) first = r.t;
+      if (r.t > last) last = r.t;
+    }
+    const weeks = [];
+    const index = new Map();
+    for (let start = weekStart(first); start <= last; start = nextWeek(start)) {
+      index.set(start, weeks.length);
+      weeks.push({ start, end: nextWeek(start), km: 0, runs: 0 });
+    }
+    for (const r of runs) {
+      const w = weeks[index.get(weekStart(r.t))];
+      w.km += r.distance || 0;
+      w.runs += 1;
+    }
+    return weeks;
+  }
+
+  const api = { clusterByTime, filterRuns, hrBands, bandIndex, clusterByBand, weekStart, isoWeek, weeklyVolume };
   if (typeof module === "object" && module.exports) {
     module.exports = api;
   } else {

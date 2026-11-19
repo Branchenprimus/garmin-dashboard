@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { clusterByTime, filterRuns, hrBands, bandIndex, clusterByBand } = require("../../app/static/cluster.js");
+const { clusterByTime, filterRuns, hrBands, bandIndex, clusterByBand, weekStart, isoWeek, weeklyVolume } = require("../../app/static/cluster.js");
 
 // Deliberately unsorted input; t = day index.
 const runs = [3, 0, 6, 1, 5, 2, 4].map((t) => ({ t, pace: 6 - t * 0.1, hr: 130 + t, distance: 10 }));
@@ -66,4 +66,29 @@ test("clusterByBand groups in time within each band only", () => {
   assert.deepEqual(z2[1].members.map((r) => r.t), [3, 5]);
   assert.deepEqual(z3.map((c) => c.n), [2]);
   assert.ok(perBand.every((band, i) => i === 2 || i === 3 || band.length === 0));
+});
+
+const at = (y, m, d, h = 7) => new Date(y, m - 1, d, h).getTime();
+
+test("weekStart is Monday 00:00 local time", () => {
+  assert.equal(weekStart(at(2026, 11, 19)), new Date(2026, 10, 16).getTime()); // Thu -> Mon 16.11.
+  assert.equal(weekStart(at(2026, 11, 22, 23)), new Date(2026, 10, 16).getTime()); // Sun evening
+  assert.equal(weekStart(at(2026, 11, 23, 0)), new Date(2026, 10, 23).getTime()); // Mon midnight
+});
+
+test("isoWeek handles year boundaries", () => {
+  assert.deepEqual(isoWeek(at(2026, 11, 19)), { week: 47, year: 2026 });
+  assert.deepEqual(isoWeek(at(2027, 1, 1)), { week: 53, year: 2026 });
+  assert.deepEqual(isoWeek(at(2025, 12, 29)), { week: 1, year: 2026 });
+});
+
+test("weeklyVolume sums km per week and keeps empty weeks", () => {
+  const weeks = weeklyVolume([
+    { t: at(2026, 3, 24), distance: 10 }, // across the DST switch on 29.03.
+    { t: at(2026, 3, 26), distance: 5.5 },
+    { t: at(2026, 4, 9), distance: 12 },
+  ]);
+  assert.deepEqual(weeks.map((w) => [new Date(w.start).getDate(), w.km, w.runs]), [[23, 15.5, 2], [30, 0, 0], [6, 12, 1]]);
+  assert.ok(weeks.every((w, i) => i === 0 || w.start === weeks[i - 1].end));
+  assert.equal(new Date(weeks[1].start).getHours(), 0); // still midnight after DST
 });

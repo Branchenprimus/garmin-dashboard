@@ -38,6 +38,7 @@
     text2: token("--text-secondary"),
     muted: token("--text-muted"),
     accent: token("--accent"),
+    weekLine: token("--week-line"),
     ramp: ["--hr-1", "--hr-2", "--hr-3", "--hr-4", "--hr-5"].map(token),
   };
 
@@ -49,7 +50,8 @@
     xPct: [0, 100],
     yPct: [0, 100],
     hrRange: null, // selected HR filter [lo, hi]; null = everything
-    kmRef: null, // km shown with the largest circle
+    weeks: [], // weekly volume of all runs
+    volumeRef: null, // weekly km shown with the lightest colour
     zones: null, // personal Garmin HR zones {floors: [z1..z5]}
     bands: [], // HR bands (zones) used to split and connect points
     group: 1,
@@ -91,8 +93,8 @@
     const narrow = isNarrow();
     const top = narrow ? 96 : 64;
     return {
-      grid: { left: narrow ? 70 : 92, right: narrow ? 12 : 20, top, bottom: 72 },
-      yZoom: { left: narrow ? 4 : 8, width: narrow ? 22 : 26, top, bottom: 72 },
+      grid: { left: narrow ? 70 : 92, right: narrow ? 12 : 20, top, bottom: 72 + STRIP_GAP + STRIP_H },
+      yZoom: { left: narrow ? 4 : 8, width: narrow ? 22 : 26, top, bottom: 72 + STRIP_GAP + STRIP_H },
       xZoom: { left: narrow ? 70 : 92, right: narrow ? 12 : 20, bottom: 12, height: narrow ? 30 : 28 },
       visualMap: { right: narrow ? 40 : 56, top: 14, itemHeight: narrow ? 150 : 260 },
       // Phones show only the zone name; its bpm range is in the tooltip.
@@ -104,44 +106,93 @@
     };
   }
 
-  const MIN_DOT = 8;
-
-  // px diameter for the reference (long) run; smaller on phones so circles don't bury each other.
-  function maxDot() {
-    return isNarrow() ? 24 : 34;
-  }
-
-  // Circle area is proportional to kilometres (diameter ~ sqrt(km)); clusters use Ø km per run.
-  function dotSize(km) {
-    const ref = state.kmRef || 1;
-    const max = maxDot();
-    return Math.max(MIN_DOT, Math.min(max * 1.25, max * Math.sqrt(Math.max(0, km) / ref)));
-  }
-
   function symbolSize(value) {
-    return dotSize(value[5]);
+    const n = value[2];
+    return n <= 1 ? 9 : Math.min(36, 9 + 3.4 * Math.sqrt(n - 1));
   }
 
-  function renderSizeKey() {
-    const key = document.getElementById("size-key");
-    const ref = state.kmRef;
-    if (!ref) { key.hidden = true; return; }
-    const steps = [5, 10, 20, 30].filter((km) => km <= ref * 1.1);
-    key.replaceChildren(...steps.map((km) => {
-      const item = document.createElement("span");
-      item.className = "size-key__item";
-      const dot = document.createElement("span");
-      dot.className = "size-key__dot";
-      const d = Math.round(dotSize(km));
-      dot.style.width = `${d}px`;
-      dot.style.height = `${d}px`;
-      item.append(dot, `${km} km`);
-      return item;
-    }));
-    key.hidden = steps.length === 0;
+  // Weekly volume strip below the plot: one cell per week, colour = km, number when it fits.
+  const STRIP_GAP = 4;
+  const STRIP_H = 22;
+  // Sequential green (deliberately not the HR ramp), dark -> light = less -> more km.
+  const VOLUME_RAMP = ["#22392e", "#2f5a45", "#4a8a69", "#7dbb98", "#bfe5cf"];
+
+  function volumeColor(km) {
+    if (!(km > 0)) return null;
+    const x = Math.min(1, km / (state.volumeRef || 1)) * (VOLUME_RAMP.length - 1);
+    const i = Math.min(VOLUME_RAMP.length - 2, Math.floor(x));
+    const lo = hexToRgb(VOLUME_RAMP[i]);
+    const hi = hexToRgb(VOLUME_RAMP[i + 1]);
+    const f = x - i;
+    return lo.map((v, k) => Math.round(v + (hi[k] - v) * f));
+  }
+
+  function renderWeek(params, api) {
+    const cs = params.coordSys;
+    const x0 = api.coord([api.value(0), state.bounds.pace[0]])[0];
+    const x1 = api.coord([api.value(1), state.bounds.pace[0]])[0];
+    const left = Math.max(cs.x, x0);
+    const right = Math.min(cs.x + cs.width, x1);
+    if (right <= left) return null;
+    const children = [];
+    // Week lines only when weeks are at least 6 px apart; zoomed out the strip alone shows the weeks.
+    if (x1 - x0 >= 6 && x0 >= cs.x && x0 <= cs.x + cs.width) {
+      children.push({
+        type: "line",
+        silent: true,
+        shape: { x1: x0, y1: cs.y, x2: x0, y2: cs.y + cs.height },
+        style: { stroke: theme.weekLine, lineWidth: 1 },
+      });
+    }
+    const km = api.value(2);
+    const rgb = volumeColor(km);
+    const y = cs.y + cs.height + STRIP_GAP;
+    const width = Math.max(0, right - left - 1);
+    children.push({
+      type: "rect",
+      shape: { x: left + 0.5, y, width, height: STRIP_H, r: 2 },
+      style: rgb ? { fill: `rgb(${rgb.join(",")})` } : { fill: theme.surface2, stroke: theme.border, lineWidth: 1 },
+    });
+    const label = String(Math.round(km));
+    if (width >= label.length * 7 + 8) {
+      const light = rgb && rgb[0] * 0.299 + rgb[1] * 0.587 + rgb[2] * 0.114 > 140;
+      children.push({
+        type: "text",
+        silent: true,
+        style: {
+          text: label,
+          x: left + width / 2,
+          y: y + STRIP_H / 2,
+          align: "center",
+          verticalAlign: "middle",
+          fill: !rgb ? theme.muted : light ? "#0d110f" : theme.text,
+          font: "600 12px " + getComputedStyle(document.body).fontFamily,
+        },
+      });
+    }
+    return { type: "group", children };
+  }
+
+  function renderVolumeKey() {
+    const key = document.getElementById("volume-key");
+    if (!state.volumeRef) { key.hidden = true; return; }
+    key.querySelector(".volume-key__ramp").style.background = `linear-gradient(90deg, ${VOLUME_RAMP.join(", ")})`;
+    key.querySelector(".volume-key__max").textContent = `${Math.round(state.volumeRef)}+`;
+    key.hidden = false;
+  }
+
+  function weekTooltip(params) {
+    const w = state.weeks[params.value[4]];
+    if (!w) return "";
+    const { week, year } = RunCluster.isoWeek(w.start);
+    const last = new Date(w.end - DAY / 2);
+    return `<div class="tt"><strong>KW ${week}/${year}</strong>`
+      + `<span>${shortDate.format(w.start)} – ${shortDate.format(last)}</span>`
+      + `<span><b>${number1.format(w.km)}</b> km · ${w.runs} ${w.runs === 1 ? "Lauf" : "Läufe"}</span></div>`;
   }
 
   function tooltip(params) {
+    if (params.seriesId === "weeks") return weekTooltip(params);
     if (!String(params.seriesId).startsWith("pts-")) return "";
     const c = state.clusters[params.value[4]];
     if (!c) return "";
@@ -320,6 +371,15 @@
         emphasis: { disabled: true },
       });
     });
+    defs.push({
+      id: "weeks",
+      type: "custom",
+      renderItem: renderWeek,
+      data: [],
+      encode: { x: [0, 1] },
+      clip: false, // the volume strip sits below the plot; renderWeek clips horizontally itself
+      z: 0,
+    });
     return defs;
   }
 
@@ -356,8 +416,9 @@
         max: b.t[1],
         axisLine: { lineStyle: { color: theme.border } },
         axisTick: { show: false },
-        splitLine: { show: true, lineStyle: { color: theme.grid } },
+        splitLine: { show: false }, // week lines from the volume series replace the month grid
         axisLabel: {
+          margin: STRIP_GAP + STRIP_H + 8,
           color: theme.text2,
           fontSize: 13,
           hideOverlap: true,
@@ -528,7 +589,7 @@
       const points = clusters.map((c) => {
         c.band = b;
         state.clusters.push(c);
-        return [c.t, c.pace, c.n, c.hr, state.clusters.length - 1, c.distance];
+        return [c.t, c.pace, c.n, c.hr, state.clusters.length - 1];
       });
       series.push({ id: `pts-${band.key}`, data: points });
       // A line needs at least two points; it connects the band's points in time.
@@ -677,9 +738,6 @@
           visualMap: Object.assign({ range: hrRange().slice() }, l.visualMap),
           legend: l.legend,
         });
-        // Circle sizes depend on the screen width.
-        renderSizeKey();
-        recompute();
       } else {
         chart.setOption({ legend: layout().legend });
       }
@@ -714,20 +772,24 @@
     state.runs = runs;
     state.bounds = bounds;
     state.outliers = runs.filter((r) => r.pace > bounds.pace[1]).length;
-    // Largest circle = the longest 2 % of runs, so one marathon doesn't shrink everything else.
-    const kms = runs.map((r) => r.distance).filter((d) => d > 0).sort((x, y) => x - y);
-    state.kmRef = kms.length ? Math.max(1, quantile(kms, 0.98)) : null;
-    renderSizeKey();
+    // Weekly volume counts every run (independent of the HR filter): it is the total training load.
+    state.weeks = RunCluster.weeklyVolume(runs);
+    const weekKms = state.weeks.map((w) => w.km).filter((km) => km > 0).sort((x, y) => x - y);
+    state.volumeRef = weekKms.length ? Math.max(5, quantile(weekKms, 0.95)) : null;
+    renderVolumeKey();
     state.zones = payload.hr_zones || null;
     const bands = RunCluster.hrBands(state.zones, bounds.hr[0], bounds.hr[1]);
     const bandsChanged = bands.map((b) => `${b.key}:${b.lo}:${b.hi}`).join() !== state.bands.map((b) => `${b.key}:${b.lo}:${b.hi}`).join();
     state.bands = bands;
+    const weekData = state.weeks.map((w, i) => [w.start, w.end, w.km, w.runs, i]);
     if (!chart) {
       createChart();
+      chart.setOption({ series: [{ id: "weeks", data: weekData }] });
     } else {
       if (bandsChanged) {
         chart.setOption({ series: seriesDefs(), visualMap: { seriesIndex: scatterIndices() } }, { replaceMerge: ["series"] });
       }
+      chart.setOption({ series: [{ id: "weeks", data: weekData }] });
       chart.setOption({
         xAxis: { min: bounds.t[0], max: bounds.t[1] },
         yAxis: { min: bounds.pace[0], max: bounds.pace[1] },

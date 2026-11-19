@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow">
   <title>Laufanalyse</title>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/static/app.css?v=6">
+  <link rel="stylesheet" href="/static/app.css?v=7">
 </head>
 <body>
   <header class="bar">
@@ -16,7 +16,12 @@
     </div>
     <p class="bar__stats" id="stats" aria-live="polite">Lade Läufe …</p>
     <div class="bar__tools">
-      <div class="size-key" id="size-key" aria-label="Kreisgröße: Kilometer je Lauf" hidden></div>
+      <div class="volume-key" id="volume-key" hidden>
+        <span>Wochen-km</span>
+        <span>0</span>
+        <span class="volume-key__ramp" aria-hidden="true"></span>
+        <span class="volume-key__max"></span>
+      </div>
       <button type="button" class="button" id="reset">Zurücksetzen</button>
     </div>
   </header>
@@ -46,7 +51,7 @@
 
   <noscript><p class="noscript">Für die Diagramme wird JavaScript benötigt.</p></noscript>
   <script src="/static/vendor/echarts.min.js?v=5.6.0"></script>
-  <script src="/static/cluster.js?v=4"></script>
-  <script src="/static/app.js?v=13"></script>
+  <script src="/static/cluster.js?v=5"></script>
+  <script src="/static/app.js?v=15"></script>
 </body>
 </html>
