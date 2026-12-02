@@ -1,20 +1,36 @@
 # syntax=docker/dockerfile:1
-FROM python:3.12-slim
+ARG PYTHON_IMAGE=python:3.12-slim
+ARG PYTHON_VERSION=3.12
 
+# Dependencies are resolved on the build machine's own platform (no QEMU emulation):
+# pip only downloads the prebuilt wheels for the target platform into /deps.
+FROM --platform=$BUILDPLATFORM ${PYTHON_IMAGE} AS deps
+ARG TARGETARCH
+ARG PYTHON_VERSION
+ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1 PIP_ROOT_USER_ACTION=ignore
+COPY requirements.txt /tmp/requirements.txt
+RUN case "$TARGETARCH" in \
+      arm64) arch=aarch64 ;; \
+      amd64) arch=x86_64 ;; \
+      *) echo "Unsupported TARGETARCH: $TARGETARCH" >&2; exit 1 ;; \
+    esac \
+ && pip install --target /deps --only-binary=:all: \
+      --implementation cp --python-version "$PYTHON_VERSION" \
+      --platform "manylinux_2_28_$arch" --platform "manylinux2014_$arch" \
+      -r /tmp/requirements.txt \
+ && mkdir -p /appdata
+
+# Runtime image: no RUN steps, so nothing executes on the target platform at build time.
+FROM ${PYTHON_IMAGE}
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1 \
-    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PYTHONPATH=/deps \
     DATABASE_PATH=/app/data/garmin.sqlite3
 WORKDIR /app
-
-# Dependencies first: this layer is reused from the build cache unless requirements change.
-COPY requirements.txt ./
-RUN pip install -r requirements.txt && useradd --uid 10001 --no-create-home appuser
-
+COPY --from=deps /deps /deps
+COPY --from=deps --chown=10001:10001 /appdata /app/data
 COPY app ./app
-RUN mkdir -p /app/data && chown 10001 /app/data
 
-USER 10001
+USER 10001:10001
 EXPOSE 8000
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*"]
+CMD ["python", "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*"]

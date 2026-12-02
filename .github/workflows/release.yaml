@@ -73,11 +73,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v3
-        with:
-          platforms: arm64
-
+      # No QEMU: the Dockerfile installs arm64 wheels from the amd64 runner and has no RUN on the target.
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 

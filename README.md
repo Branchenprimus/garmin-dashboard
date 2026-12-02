@@ -125,8 +125,11 @@ Schlüssel rotieren: Secret ersetzen, Pod neu starten.
 ## Pipeline
 
 - `release.yaml`: Tests (Python + JS) laufen bei PRs, manuellem Start und Tags.
-  Ein Tag `v*` baut danach das arm64-Image (Build-Cache über GitHub Actions),
-  pusht `:<tag>` und `:sha-<commit>` nach GHCR und schreibt
+  Ein Tag `v*` baut danach das arm64-Image (Build-Cache über GitHub Actions).
+  Ohne QEMU: Die Abhängigkeiten installiert der amd64-Runner als fertige
+  arm64-Wheels (`pip --platform`), das Runtime-Image hat keine `RUN`-Schritte.
+  Neue Abhängigkeiten brauchen deshalb ein Wheel für `manylinux…_aarch64`.
+  Danach pusht der Job `:<tag>` und `:sha-<commit>` nach GHCR und schreibt
   `apps/garmin-dashboard.yaml` ins GitOps-Repo (mit Rebase/Retry).
   Ohne Secret `GITOPS_TOKEN` wird nur das Image veröffentlicht, mit Warnung.
 - `image-artifact.yaml` (manuell): Fallback, wenn der Cluster nicht aus GHCR

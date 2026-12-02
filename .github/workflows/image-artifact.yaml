@@ -27,10 +27,6 @@ jobs:
         with:
           cmd: echo "image=$(yq '.image.repository' app.yaml)" >> "$GITHUB_OUTPUT"
 
-      - uses: docker/setup-qemu-action@v3
-        with:
-          platforms: arm64
-
       - uses: docker/setup-buildx-action@v3
 
       - name: Build image tarball
