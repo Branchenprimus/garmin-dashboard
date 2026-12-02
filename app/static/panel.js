@@ -1,0 +1,133 @@
+// Side panel: settings, export and trends slide in from the right and squeeze the chart.
+// One view at a time; the width is dragged at the left edge and kept per browser.
+(function () {
+  "use strict";
+
+  const $ = (id) => document.getElementById(id);
+  const panel = $("panel");
+  const handle = $("panel-resize");
+  const inner = panel.querySelector(".panel__inner");
+  const stage = panel.parentElement;
+  const views = {};
+  for (const v of panel.querySelectorAll("[data-view]")) views[v.dataset.view] = v;
+  const buttons = { insights: $("open-insights"), export: $("open-export"), settings: $("open-settings") };
+
+  const DEFAULT_W = 440;
+  const MIN_W = 320;
+  const MIN_CHART_W = 360; // the chart keeps at least this much
+  const STEP = 24; // keyboard resize
+  const SLIDE_MS = 260;
+  const listeners = { open: {}, close: {} };
+  let current = null;
+  let hideTimer = 0;
+
+  function maxWidth() {
+    const cluster = stage.children[1] ? stage.children[1].getBoundingClientRect().width : 52;
+    return Math.max(MIN_W, stage.getBoundingClientRect().width - cluster - MIN_CHART_W);
+  }
+
+  let width = DEFAULT_W;
+
+  function setWidth(w, save) {
+    width = Math.round(Math.max(MIN_W, Math.min(maxWidth(), w)));
+    document.documentElement.style.setProperty("--panel-w", `${width}px`);
+    handle.setAttribute("aria-valuenow", String(width));
+    if (save) Local.save("panel", { w: width });
+  }
+
+  function fire(kind, name) {
+    for (const fn of listeners[kind][name] || []) fn();
+  }
+
+  function markButtons() {
+    for (const [name, b] of Object.entries(buttons)) {
+      if (b) b.setAttribute("aria-expanded", String(name === current));
+    }
+  }
+
+  function open(name) {
+    if (!views[name]) return;
+    clearTimeout(hideTimer);
+    if (current === name) return;
+    const prev = current;
+    for (const [k, v] of Object.entries(views)) v.hidden = k !== name;
+    current = name;
+    setWidth(width, false); // the window may have shrunk since the last drag
+    panel.classList.add("is-open");
+    panel.removeAttribute("inert");
+    inner.scrollTop = 0;
+    markButtons();
+    if (prev) fire("close", prev);
+    fire("open", name);
+  }
+
+  function close() {
+    if (!current) return;
+    const prev = current;
+    current = null;
+    panel.classList.remove("is-open");
+    panel.setAttribute("inert", "");
+    markButtons();
+    // Keep the content visible while it slides out.
+    hideTimer = setTimeout(() => { for (const v of Object.values(views)) v.hidden = true; }, SLIDE_MS);
+    fire("close", prev);
+    if (buttons[prev] && panel.contains(document.activeElement)) buttons[prev].focus();
+  }
+
+  function toggle(name) {
+    if (current === name) close();
+    else open(name);
+  }
+
+  // ---- resize by dragging the left edge (pointer) or with arrow keys ----
+
+  handle.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    handle.setPointerCapture(e.pointerId);
+    panel.classList.add("is-resizing");
+    const right = panel.getBoundingClientRect().right;
+    const move = (ev) => setWidth(right - ev.clientX, false);
+    const up = () => {
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", up);
+      handle.removeEventListener("pointercancel", up);
+      panel.classList.remove("is-resizing");
+      setWidth(width, true);
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", up);
+    handle.addEventListener("pointercancel", up);
+  });
+  handle.addEventListener("dblclick", () => setWidth(DEFAULT_W, true));
+  handle.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowLeft") setWidth(width + STEP, true);
+    else if (e.key === "ArrowRight") setWidth(width - STEP, true);
+    else return;
+    e.preventDefault();
+  });
+
+  panel.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", close));
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || !current || document.querySelector("dialog[open]")) return;
+    const pop = document.querySelector(".popover:not([hidden])");
+    if (pop) return; // the popover closes first
+    close();
+  });
+  window.addEventListener("resize", () => { if (current) setWidth(width, false); });
+
+  const saved = Local.load("panel");
+  handle.setAttribute("aria-valuemin", String(MIN_W));
+  setWidth(saved && Number.isFinite(saved.w) ? saved.w : DEFAULT_W, false);
+  panel.setAttribute("inert", "");
+
+  window.Panel = {
+    open,
+    close,
+    toggle,
+    isOpen: (name) => current === name,
+    get current() { return current; },
+    onOpen: (name, fn) => { (listeners.open[name] = listeners.open[name] || []).push(fn); },
+    onClose: (name, fn) => { (listeners.close[name] = listeners.close[name] || []).push(fn); },
+  };
+})();

@@ -149,6 +149,15 @@ SPORTS = {
 }
 
 
+# Our field -> Garmin activity-search field.
+GARMIN_EXTRAS = {
+    "vo2max": "vO2MaxValue",
+    "te_aerobic": "aerobicTrainingEffect",
+    "training_load": "activityTrainingLoad",
+    "elevation_m": "elevationGain",
+}
+
+
 def _zone_entry(entry: dict | None) -> dict | None:
     if not entry:
         return None
@@ -215,6 +224,11 @@ def activity_from_item(item: dict, sport: str = "run") -> dict | None:
         "distance_km": round((distance_m or 0) / 1000, 2),
         "duration_min": round((duration_s or 0) / 60, 1),
     }
+    # Optional Garmin values, only when Garmin has them (older devices, indoor, no power meter ...).
+    for key, field in GARMIN_EXTRAS.items():
+        value = _number(item.get(field))
+        if value is not None:
+            out[key] = round(value, 2)
     if sport == "bike":
         out["speed_kmh"] = round(speed * 3.6, 2) if speed else None
     elif sport == "swim":

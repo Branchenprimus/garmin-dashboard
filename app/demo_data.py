@@ -49,7 +49,23 @@ def generate_runs(*, seed: int = 27, years: float = 3.0, today: date | None = No
                 }
             )
         day += timedelta(days=1)
+    _add_garmin_extras(runs, start, end)
     return runs
+
+
+def _add_garmin_extras(items: list[dict], start: date, end: date, vo2: tuple[float, float] | None = (47.0, 51.5)) -> None:
+    """Garmin-like VO2max (rising), training effect, load and elevation; own RNG keeps the rest stable."""
+    rng = random.Random(len(items) * 7 + 1)
+    span = max(1, (end - start).days)
+    for item in items:
+        progress = (date.fromisoformat(item["start"][:10]) - start).days / span
+        if vo2:
+            item["vo2max"] = float(round(vo2[0] + (vo2[1] - vo2[0]) * progress + rng.gauss(0, 0.4)))
+        intensity = max(0.0, (item["avg_hr"] - 120) / 50)
+        item["te_aerobic"] = round(min(5.0, 1.8 + 2.4 * intensity + rng.gauss(0, 0.3)), 1)
+        item["training_load"] = round(item["duration_min"] * (0.6 + 1.6 * intensity) + rng.gauss(0, 5), 0)
+        if item["sport"] != "swim":
+            item["elevation_m"] = round(item["distance_km"] * rng.uniform(3, 14 if item["sport"] == "bike" else 9))
 
 
 RIDE_TYPES = (
@@ -102,6 +118,7 @@ def _generate(kind: str, types: tuple, chance: float, base_hr: float, seed: int,
                 item["pace_min_100m"] = round(pace, 3)
             out.append(item)
         day += timedelta(days=1)
+    _add_garmin_extras(out, start, end, (52.0, 55.0) if kind == "bike" else None)
     return out
 
 

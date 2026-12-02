@@ -117,6 +117,13 @@ def test_run_from_activity_maps_fields_and_skips_runs_without_hr():
     assert run_from_activity({"activityName": "ohne id"}) is None
 
 
+def test_garmin_extras_only_when_present():
+    item = activity(6, "2026-11-10") | {"vO2MaxValue": 52.0, "aerobicTrainingEffect": 3.14159, "elevationGain": 0}
+    out = run_from_activity(item)
+    assert out["vo2max"] == 52.0 and out["te_aerobic"] == 3.14
+    assert "elevation_m" not in out and "training_load" not in out
+
+
 def test_bike_and_swim_metrics():
     ride = activity(4, "2026-11-10", kind="cycling") | {"distance": 60000.0, "duration": 7200.0}
     assert activity_from_item(ride, "bike")["speed_kmh"] == 30.0

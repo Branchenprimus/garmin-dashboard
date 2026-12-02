@@ -1,4 +1,4 @@
-# Garmin Dashboard
+# Garmin Datenanalyse
 
 Private Single-Page-Auswertung der Garmin-Trainingsdaten: Punktdiagramm aller
 Läufe, Radfahrten oder Schwimmeinheiten (Datum × Pace bzw. Tempo, Farbe = Ø Herzfrequenz).
@@ -30,8 +30,10 @@ Läufe, Radfahrten oder Schwimmeinheiten (Datum × Pace bzw. Tempo, Farbe = Ø H
 | Legende | Garmin-HF-Zonen ein-/ausblenden |
 | Rechte Leiste | 10 Cluster-Stufen (1, 2, 3, 4, 5, 6, 8, 10, 15, 20) als Mini-Grafik mit *n* Punkten; Klick auf Stufe *n* fasst je *n* zeitlich aufeinanderfolgende Aktivitäten **innerhalb einer HF-Zone** zusammen. Tastatur: 1–9 und 0 wählen die Stufen der Reihe nach (1→1 … 6→6, 7→8, 8→10, 9→15, 0→20) |
 | Zurücksetzen | Standardansicht wiederherstellen |
-| Export (Quadrat mit Pfeil) | Dialog mit Vorschau: PNG (1920 × 1080), SVG oder Vektor-PDF der aktuellen Ansicht in 16:9, ohne Regler und Bedienelemente, mit optionaler Titelzeile. Dateiname `laufanalyse-<sportart>-<datum>.<format>` |
-| Zahnrad | Einstellungen: aktuelle Ansicht in Zahlen (sichtbare Einheiten, Zeitraum, Achsenbereich, HF-Filter, Cluster, Ausreißer), Garmin-Schlüssel, Auto-Sync, HF-Zonen |
+| Entwicklung (Tabelle mit Pfeil) | Kennzahlen des Zeitfensters gegen den gleich langen Zeitraum davor, als Kacheln mit Änderung (grün besser, rot schlechter) und Wochenverlauf; unten die aktuelle Ansicht in Zahlen. Siehe „Entwicklung“ |
+| Export (Quadrat mit Pfeil) | Vorschau und Download: PNG (1920 × 1080), SVG oder Vektor-PDF der aktuellen Ansicht in 16:9, ohne Regler und Bedienelemente, mit optionaler Titelzeile. Dateiname `garmin-datenanalyse-<sportart>-<datum>.<format>` |
+| Zahnrad | Einstellungen: Garmin-Schlüssel, Auto-Sync, HF-Zonen (bei Garmin-Zonen mit der max. HF laut Garmin) |
+| Seitenleiste | Entwicklung, Export und Einstellungen schieben sich von rechts herein und stauchen das Diagramm. Breite an der linken Kante ziehen (oder mit Fokus auf der Kante ←/→, Doppelklick = Standard); sie bleibt im Browser gespeichert. Erneuter Klick aufs Icon, × oder Esc schließt. Auf dem Handy füllt sie den Bildschirm |
 | Status oben links | grün = synchronisiert (Zeitpunkt), grau = Sync läuft, rot = Fehler (Klick zeigt ihn, mit „Erneut versuchen“) |
 
 Die Ansicht (Zeit- und Pace-Fenster, HF-Filter, Cluster-Stufe, ausgeblendete Zonen)
@@ -65,6 +67,21 @@ verankert, sodass neu synchronisierte Läufe sichtbar werden.
 - Die Pace-Achse endet kurz nach den langsamsten 2 % (Gehpausen, GPS-Fehler);
   beim Rad beginnt sie entsprechend kurz unter den langsamsten 2 %. Ausgeblendete
   Ausreißer zählt die Ansicht in den Einstellungen.
+
+## Entwicklung
+
+Alle Kennzahlen gelten für die gewählte Sportart und das aktuelle Zeitfenster (alle
+Aktivitäten darin, unabhängig vom HF-Filter) und vergleichen mit dem gleich langen
+Zeitraum direkt davor. Liegt das Fenster am Anfang der Daten, gibt es keinen Vergleich.
+Der Verlauf unter jeder Kachel zeigt die Wochen des Fensters (höchstens 26 Punkte),
+oben ist immer besser.
+
+| Gruppe | Kennzahl |
+| --- | --- |
+| Effizienz | Pace (Rad: Tempo) bei Z2 bzw. bei mittlerer HF, falls keine Zonen; Meter je Herzschlag (Ø Geschwindigkeit / Ø HF) |
+| Volumen | km, Einheiten und Stunden je Woche; längste Einheit |
+| Konstanz | Anteil Wochen mit Training; Wochen in Folge (eine laufende leere Woche bricht die Serie nicht); längste Pause |
+| Garmin | VO2max (letzter Wert), Ø aerober Trainingseffekt, Trainingsbelastung und Höhenmeter je Woche – nur wenn Garmin sie liefert |
 
 ## Lokal entwickeln
 
@@ -112,6 +129,8 @@ offizieller Client [`garmin/connect-personal-api-python`](https://github.com/gar
 
 - `POST /api/garmin/check {key}` tauscht den Schlüssel gegen ein Token und meldet
   nur gültig/ungültig.
+- Datensätze enthalten, soweit Garmin sie liefert, auch VO2max, aeroben
+  Trainingseffekt, Trainingsbelastung und Höhenmeter.
 - `POST /api/garmin/sync {key, since}` holt ein Token, liest je Sportart
   (`activityType` running, cycling, swimming – samt Untertypen wie Trail, Rolle,
   Freiwasser) seitenweise (ohne `since` die ganze Historie, sonst ab der neuesten

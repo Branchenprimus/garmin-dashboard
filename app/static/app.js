@@ -728,6 +728,7 @@
     if (state.hiddenBands.size) rows.push(["Ausgeblendet", Array.from(state.hiddenBands).map((k) => k.toUpperCase()).sort().join(", ")]);
     if (state.outliers) rows.push(["Ausreißer", `${state.outliers} ${state.outliers === 1 ? s.one : s.many} außerhalb der Achse ausgeblendet`]);
     renderStats(rows);
+    for (const fn of viewListeners) fn();
   }
 
   function renderStats(rows) {
@@ -1023,6 +1024,7 @@
   };
   const sync = { running: false, error: null };
   const listeners = new Set(); // settings dialog re-renders on changes
+  const viewListeners = new Set(); // export preview and trends follow window, filter and sport
 
   function notify() {
     renderStatus();
@@ -1218,6 +1220,11 @@
       .catch(() => showEmpty("Demodaten konnten nicht geladen werden."));
   }
 
+  function optionalNumber(v) {
+    const n = Number(v);
+    return v != null && Number.isFinite(n) ? n : null;
+  }
+
   // `pace` is the sport's y metric: run grade adjusted pace, bike km/h, swim min/100 m.
   function parseRuns(payload) {
     return payload.runs
@@ -1237,6 +1244,12 @@
           realPace: real,
           name: r.name || SPORTS[sport].one,
           distance: Number(r.distance_km) || 0,
+          duration: Number(r.duration_min) || 0,
+          // Garmin values, missing on some devices and activities.
+          vo2max: optionalNumber(r.vo2max),
+          teAerobic: optionalNumber(r.te_aerobic),
+          load: optionalNumber(r.training_load),
+          elevation: optionalNumber(r.elevation_m),
         };
       })
       .filter((r) => r.id != null && Number.isFinite(r.t) && Number.isFinite(r.hr) && Number.isFinite(r.pace) && r.pace > 0);
@@ -1485,7 +1498,7 @@
   function exportName(ext) {
     const d = new Date();
     const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-    return `laufanalyse-${sp().slug}-${day}.${ext}`;
+    return `garmin-datenanalyse-${sp().slug}-${day}.${ext}`;
   }
 
   // Option for an offscreen chart: same data, windows, HR filter, zones and cluster as on screen.
@@ -1566,6 +1579,16 @@
     syncNow,
     currentZones,
     onChange: (fn) => listeners.add(fn),
+    onView: (fn) => viewListeners.add(fn),
+    // Input for the trends panel: the current sport's activities and time window.
+    trendInput: () => (state.bounds ? {
+      sport: state.sport,
+      info: SPORTS[state.sport],
+      runs: state.runs,
+      window: windowValues(state.xPct, state.bounds.t),
+      zones: state.zones,
+    } : null),
+    formatDate: (t) => shortDate.format(t),
     get sport() { return state.sport; },
     get sportLabel() { return SPORTS[state.sport].label; },
     get hasChart() { return Boolean(chart && state.bounds && state.runs.length); },

@@ -4,14 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow">
-  <title>Laufanalyse</title>
+  <title>Garmin Datenanalyse</title>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/static/app.css?v=13">
+  <link rel="stylesheet" href="/static/app.css?v=14">
 </head>
 <body>
   <header class="bar">
     <div class="bar__title">
-      <h1>Laufanalyse</h1>
+      <h1>Garmin Datenanalyse</h1>
       <button type="button" class="badge" id="source" hidden></button>
       <div class="sports" id="sports" role="group" aria-label="Sportart" hidden>
         <button type="button" class="sport" data-sport="run" aria-pressed="true" aria-label="Laufen"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="15.5" cy="4.2" r="2.1" class="fill"/><path d="M6.2 10.4 9.6 7.9h4.2l2.4 3.4 3.2.7M13.8 7.9l-2.9 6.2 3.6 2.6-1 5M10.9 14.1l-1.6 3.4H4.6"/></svg></button>
@@ -27,10 +27,13 @@
         <span class="volume-key__max"></span>
       </div>
       <button type="button" class="button" id="reset">Zurücksetzen</button>
-      <button type="button" class="button button--icon button--stroke" id="open-export" aria-label="Exportieren" title="Exportieren (PNG, SVG, PDF)">
+      <button type="button" class="button button--icon button--stroke" id="open-insights" aria-label="Entwicklung" title="Entwicklung: Kennzahlen im Zeitfenster gegenüber davor" aria-controls="panel" aria-expanded="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3.5" y="3.5" width="17" height="17" rx="2.5"/><path class="faint" d="M3.5 9h17M9.5 3.5V9"/><path d="M6.5 17.5l4-4 2.5 2.5 4.5-5M13.5 11h4v4"/></svg>
+      </button>
+      <button type="button" class="button button--icon button--stroke" id="open-export" aria-controls="panel" aria-expanded="false" aria-label="Exportieren" title="Exportieren (PNG, SVG, PDF)">
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3.5" y="3.5" width="17" height="17" rx="3.5"/><path d="M12 7.5v8.5M8.2 12.4 12 16.2l3.8-3.8"/></svg>
       </button>
-      <button type="button" class="button button--icon" id="open-settings" aria-label="Einstellungen" title="Einstellungen">
+      <button type="button" class="button button--icon" id="open-settings" aria-label="Einstellungen" title="Einstellungen" aria-controls="panel" aria-expanded="false">
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.4 7.4 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.4 7.4 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a7.5 7.5 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.4 7.4 0 0 0 1.7 1l.4 2.5h4l.4-2.5a7.4 7.4 0 0 0 1.7-1l2.4 1 2-3.4zM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg>
       </button>
     </div>
@@ -44,6 +47,126 @@
     <aside class="cluster" aria-label="Clustering">
       <span class="cluster__label" id="group-label" title="Zeitlich aufeinanderfolgende Aktivitäten je Punkt">Cluster</span>
       <div class="cluster__levels" id="group-levels" role="radiogroup" aria-labelledby="group-label"></div>
+    </aside>
+    <aside class="panel" id="panel" aria-label="Seitenleiste">
+      <div class="panel__resize" id="panel-resize" role="separator" aria-orientation="vertical" aria-label="Breite der Seitenleiste" tabindex="0"></div>
+      <div class="panel__inner">
+          <section class="panel__view insights" id="insights" data-view="insights" aria-labelledby="insights-title" hidden>
+            <div class="dialog__head">
+              <h2 id="insights-title">Entwicklung</h2>
+              <button type="button" class="popover__close" data-close aria-label="Schließen">×</button>
+            </div>
+            <div class="dialog__section insights__period" aria-live="polite">
+              <p id="insights-period"></p>
+              <p class="setting__hint" id="insights-compare"></p>
+            </div>
+            <div id="insights-groups"></div>
+            <section class="dialog__section" aria-labelledby="s-view">
+              <h3 id="s-view">Aktuelle Ansicht</h3>
+              <dl class="stats" id="stats" aria-live="polite"></dl>
+            </section>
+            <p class="dialog__foot">Grundlage sind alle Aktivitäten der gewählten Sportart im Zeitfenster, unabhängig vom
+              HF-Filter. Verglichen wird mit dem gleich langen Zeitraum direkt davor; grün heißt besser, rot schlechter.
+              Der Verlauf zeigt die Wochen im Zeitfenster (bei langen Fenstern mehrere Wochen je Punkt).</p>
+          </section>
+          <section class="panel__view export" id="export" data-view="export" aria-labelledby="export-title" hidden>
+            <div class="dialog__head">
+              <h2 id="export-title">Exportieren</h2>
+              <button type="button" class="popover__close" data-close aria-label="Schließen">×</button>
+            </div>
+            <section class="dialog__section">
+              <figure class="export__preview">
+                <img id="export-img" alt="Vorschau des Exports" width="1280" height="720">
+              </figure>
+              <div class="export__formats" role="radiogroup" aria-label="Format">
+                <label class="format"><input type="radio" name="export-format" value="png" checked>
+                  <span class="format__name">PNG</span><span class="format__hint">Bild, 1920 × 1080</span></label>
+                <label class="format"><input type="radio" name="export-format" value="svg">
+                  <span class="format__name">SVG</span><span class="format__hint">Vektor, für Web und Grafik</span></label>
+                <label class="format"><input type="radio" name="export-format" value="pdf">
+                  <span class="format__name">PDF</span><span class="format__hint">Vektor, zum Drucken und Teilen</span></label>
+              </div>
+              <label class="switch">
+                <input type="checkbox" role="switch" id="export-show-title" checked>
+                <span class="switch__track" aria-hidden="true"></span>
+                <span>Titelzeile</span>
+              </label>
+              <input class="input" id="export-title-input" type="text" maxlength="120" aria-label="Titel">
+              <p class="setting__hint">Exportiert wird die aktuelle Ansicht (Sportart, Zeitfenster, Achsenbereich, HF-Filter, Cluster,
+                ausgeblendete Zonen) im Format 16:9 – ohne Regler und Bedienelemente.</p>
+              <div class="button-row">
+                <button type="button" class="button button--primary" id="export-download">Herunterladen</button>
+              </div>
+              <p class="setting__msg" id="export-msg" role="status"></p>
+            </section>
+          </section>
+          <section class="panel__view" id="settings" data-view="settings" aria-labelledby="settings-title" hidden>
+            <div class="dialog__head">
+              <h2 id="settings-title">Einstellungen</h2>
+              <button type="button" class="popover__close" data-close aria-label="Schließen">×</button>
+            </div>
+
+
+            <section class="dialog__section" aria-labelledby="s-garmin">
+              <h3 id="s-garmin">Garmin-Verbindung</h3>
+              <p class="setting__state" id="key-state"></p>
+              <div class="key-form" id="key-form" hidden>
+                <label class="setting__label" for="key-input">Personal-API-Schlüssel</label>
+                <div class="key-row">
+                  <input class="input" id="key-input" type="password" autocomplete="off" spellcheck="false" placeholder="Schlüssel einfügen">
+                  <button type="button" class="button button--primary" id="key-save">Prüfen und speichern</button>
+                </div>
+                <p class="setting__msg" id="key-msg" role="status"></p>
+                <p class="setting__hint">Erzeugen in Garmin Connect unter
+                  <a href="https://connect.garmin.com/app/settings/personalApiToken" target="_blank" rel="noopener noreferrer">Einstellungen → Personal API Token</a>.</p>
+              </div>
+              <div class="button-row" id="key-actions">
+                <button type="button" class="button" id="key-change">Schlüssel ändern</button>
+                <button type="button" class="button button--danger" id="key-remove">Abmelden und lokale Daten löschen</button>
+              </div>
+            </section>
+
+            <section class="dialog__section" aria-labelledby="s-sync">
+              <h3 id="s-sync">Synchronisierung</h3>
+              <label class="switch">
+                <input type="checkbox" role="switch" id="auto-sync">
+                <span class="switch__track" aria-hidden="true"></span>
+                <span>Automatisch synchronisieren</span>
+              </label>
+              <div class="setting__row" id="interval-row">
+                <label class="setting__label" for="interval">Alle</label>
+                <select class="input input--select" id="interval"></select>
+              </div>
+              <div class="setting__row" id="sync-now-row">
+                <button type="button" class="button button--primary" id="sync-now">Jetzt synchronisieren</button>
+              </div>
+              <p class="setting__hint" id="sync-state"></p>
+            </section>
+
+            <section class="dialog__section" aria-labelledby="s-zones">
+              <h3 id="s-zones">Herzfrequenz-Zonen</h3>
+              <label class="switch">
+                <input type="checkbox" role="switch" id="garmin-zones">
+                <span class="switch__track" aria-hidden="true"></span>
+                <span>HF-Zonen aus Garmin verwenden</span>
+                <span class="switch__aside" id="garmin-max" hidden></span>
+              </label>
+              <div class="setting__row" id="max-hr-row">
+                <label class="setting__label" for="max-hr">Maximale HF</label>
+                <input class="input input--number" id="max-hr" type="number" inputmode="numeric" min="120" max="230" step="1" placeholder="z. B. 190">
+                <span class="setting__unit">bpm</span>
+              </div>
+              <p class="setting__hint" id="zones-hint"></p>
+              <table class="zones" id="zones-table" hidden>
+                <thead><tr><th scope="col">Zone</th><th scope="col">bpm</th><th scope="col">% max. HF</th></tr></thead>
+                <tbody></tbody>
+              </table>
+            </section>
+
+            <p class="dialog__foot">Schlüssel, Aktivitäten und Einstellungen liegen nur in diesem Browser. Der Server leitet
+              Anfragen an Garmin nur weiter und speichert nichts.</p>
+          </section>
+      </div>
     </aside>
   </main>
 
@@ -69,112 +192,10 @@
     </div>
   </div>
 
-  <dialog class="dialog" id="settings" aria-labelledby="settings-title">
-    <div class="dialog__head">
-      <h2 id="settings-title">Einstellungen</h2>
-      <button type="button" class="popover__close" data-close aria-label="Schließen">×</button>
-    </div>
-
-    <section class="dialog__section" aria-labelledby="s-view">
-      <h3 id="s-view">Aktuelle Ansicht</h3>
-      <dl class="stats" id="stats" aria-live="polite"></dl>
-    </section>
-
-    <section class="dialog__section" aria-labelledby="s-garmin">
-      <h3 id="s-garmin">Garmin-Verbindung</h3>
-      <p class="setting__state" id="key-state"></p>
-      <div class="key-form" id="key-form" hidden>
-        <label class="setting__label" for="key-input">Personal-API-Schlüssel</label>
-        <div class="key-row">
-          <input class="input" id="key-input" type="password" autocomplete="off" spellcheck="false" placeholder="Schlüssel einfügen">
-          <button type="button" class="button button--primary" id="key-save">Prüfen und speichern</button>
-        </div>
-        <p class="setting__msg" id="key-msg" role="status"></p>
-        <p class="setting__hint">Erzeugen in Garmin Connect unter
-          <a href="https://connect.garmin.com/app/settings/personalApiToken" target="_blank" rel="noopener noreferrer">Einstellungen → Personal API Token</a>.</p>
-      </div>
-      <div class="button-row" id="key-actions">
-        <button type="button" class="button" id="key-change">Schlüssel ändern</button>
-        <button type="button" class="button button--danger" id="key-remove">Abmelden und lokale Daten löschen</button>
-      </div>
-    </section>
-
-    <section class="dialog__section" aria-labelledby="s-sync">
-      <h3 id="s-sync">Synchronisierung</h3>
-      <label class="switch">
-        <input type="checkbox" role="switch" id="auto-sync">
-        <span class="switch__track" aria-hidden="true"></span>
-        <span>Automatisch synchronisieren</span>
-      </label>
-      <div class="setting__row" id="interval-row">
-        <label class="setting__label" for="interval">Alle</label>
-        <select class="input input--select" id="interval"></select>
-      </div>
-      <div class="setting__row" id="sync-now-row">
-        <button type="button" class="button button--primary" id="sync-now">Jetzt synchronisieren</button>
-      </div>
-      <p class="setting__hint" id="sync-state"></p>
-    </section>
-
-    <section class="dialog__section" aria-labelledby="s-zones">
-      <h3 id="s-zones">Herzfrequenz-Zonen</h3>
-      <label class="switch">
-        <input type="checkbox" role="switch" id="garmin-zones">
-        <span class="switch__track" aria-hidden="true"></span>
-        <span>HF-Zonen aus Garmin verwenden</span>
-        <span class="switch__aside" id="garmin-max" hidden></span>
-      </label>
-      <div class="setting__row" id="max-hr-row">
-        <label class="setting__label" for="max-hr">Maximale HF</label>
-        <input class="input input--number" id="max-hr" type="number" inputmode="numeric" min="120" max="230" step="1" placeholder="z. B. 190">
-        <span class="setting__unit">bpm</span>
-      </div>
-      <p class="setting__hint" id="zones-hint"></p>
-      <table class="zones" id="zones-table" hidden>
-        <thead><tr><th scope="col">Zone</th><th scope="col">bpm</th><th scope="col">% max. HF</th></tr></thead>
-        <tbody></tbody>
-      </table>
-    </section>
-
-    <p class="dialog__foot">Schlüssel, Aktivitäten und Einstellungen liegen nur in diesem Browser. Der Server leitet
-      Anfragen an Garmin nur weiter und speichert nichts.</p>
-  </dialog>
-
-  <dialog class="dialog export" id="export" aria-labelledby="export-title">
-    <div class="dialog__head">
-      <h2 id="export-title">Exportieren</h2>
-      <button type="button" class="popover__close" data-close aria-label="Schließen">×</button>
-    </div>
-    <section class="dialog__section">
-      <figure class="export__preview">
-        <img id="export-img" alt="Vorschau des Exports" width="1280" height="720">
-      </figure>
-      <div class="export__formats" role="radiogroup" aria-label="Format">
-        <label class="format"><input type="radio" name="export-format" value="png" checked>
-          <span class="format__name">PNG</span><span class="format__hint">Bild, 1920 × 1080</span></label>
-        <label class="format"><input type="radio" name="export-format" value="svg">
-          <span class="format__name">SVG</span><span class="format__hint">Vektor, für Web und Grafik</span></label>
-        <label class="format"><input type="radio" name="export-format" value="pdf">
-          <span class="format__name">PDF</span><span class="format__hint">Vektor, zum Drucken und Teilen</span></label>
-      </div>
-      <label class="switch">
-        <input type="checkbox" role="switch" id="export-show-title" checked>
-        <span class="switch__track" aria-hidden="true"></span>
-        <span>Titelzeile</span>
-      </label>
-      <input class="input" id="export-title-input" type="text" maxlength="120" aria-label="Titel">
-      <p class="setting__hint">Exportiert wird die aktuelle Ansicht (Sportart, Zeitfenster, Achsenbereich, HF-Filter, Cluster,
-        ausgeblendete Zonen) im Format 16:9 – ohne Regler und Bedienelemente.</p>
-      <div class="button-row">
-        <button type="button" class="button button--primary" id="export-download">Herunterladen</button>
-      </div>
-      <p class="setting__msg" id="export-msg" role="status"></p>
-    </section>
-  </dialog>
 
   <dialog class="dialog wizard" id="wizard" aria-labelledby="wizard-title">
     <div class="dialog__head">
-      <h2 id="wizard-title">Laufanalyse einrichten</h2>
+      <h2 id="wizard-title">Garmin Datenanalyse einrichten</h2>
       <button type="button" class="popover__close" data-close aria-label="Schließen">×</button>
     </div>
     <ol class="wizard__steps" aria-label="Fortschritt">
@@ -184,7 +205,7 @@
     </ol>
 
     <div class="wizard__panel" data-panel="1">
-      <p>Die Laufanalyse liest deine Läufe, Radfahrten und Schwimmeinheiten über die <strong>Garmin Connect Personal API</strong>, nur lesend.
+      <p>Die Garmin Datenanalyse liest deine Läufe, Radfahrten und Schwimmeinheiten über die <strong>Garmin Connect Personal API</strong>, nur lesend.
         Dafür brauchst du einen persönlichen API-Schlüssel – ein Garmin-Login ist nicht nötig.</p>
       <ol class="wizard__list">
         <li>In Garmin Connect einen Schlüssel erzeugen. Laufzeit wählen (30 Tage bis 1 Jahr);
@@ -220,9 +241,12 @@
   <script src="/static/vendor/echarts.min.js?v=5.6.0"></script>
   <script src="/static/cluster.js?v=6"></script>
   <script src="/static/view.js?v=2"></script>
-  <script src="/static/local.js?v=3"></script>
-  <script src="/static/app.js?v=22"></script>
-  <script src="/static/settings.js?v=3"></script>
-  <script src="/static/export.js?v=1"></script>
+  <script src="/static/local.js?v=4"></script>
+  <script src="/static/trends.js?v=1"></script>
+  <script src="/static/app.js?v=23"></script>
+  <script src="/static/panel.js?v=1"></script>
+  <script src="/static/settings.js?v=4"></script>
+  <script src="/static/export.js?v=2"></script>
+  <script src="/static/insights.js?v=1"></script>
 </body>
 </html>

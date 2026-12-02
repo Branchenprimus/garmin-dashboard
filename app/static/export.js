@@ -15,7 +15,7 @@
 
   const ui = {
     open: $("open-export"),
-    dialog: $("export"),
+    dialog: $("export"), // the panel view
     img: $("export-img"),
     showTitle: $("export-show-title"),
     title: $("export-title-input"),
@@ -120,7 +120,7 @@
     const [w, h] = app.exportSize;
     const height = (PDF_WIDTH * h) / w;
     const doc = new window.jspdf.jsPDF({ orientation: "landscape", unit: "pt", format: [PDF_WIDTH, height], compress: true });
-    doc.setProperties({ title: titleText() || `Laufanalyse · ${app.sportLabel}`, creator: "Laufanalyse" });
+    doc.setProperties({ title: titleText() || `Garmin Datenanalyse · ${app.sportLabel}`, creator: "Garmin Datenanalyse" });
     await doc.svg(el, { x: 0, y: 0, width: PDF_WIDTH, height });
     return doc.output("blob");
   }
@@ -165,7 +165,7 @@
   function renderPreview() {
     clearTimeout(previewTimer);
     previewTimer = 0;
-    if (!ui.dialog.open || !app.hasChart) return;
+    if (!Panel.isOpen("export") || !app.hasChart) return;
     try {
       ui.img.src = pngDataUrl(PREVIEW_SCALE);
     } catch (e) {
@@ -178,24 +178,32 @@
     previewTimer = setTimeout(renderPreview, 200);
   }
 
-  function open() {
-    if (!app.hasChart) return;
+  // Title follows the view until the user edits it.
+  let titleEdited = false;
+
+  function onOpen() {
+    titleEdited = false;
     ui.title.value = app.exportTitle();
     ui.title.disabled = !ui.showTitle.checked;
     setMsg("");
-    if (!ui.dialog.open) ui.dialog.showModal();
     renderPreview();
   }
 
-  app.wireDialog(ui.dialog);
-  ui.open.addEventListener("click", open);
+  Panel.onOpen("export", onOpen);
+  ui.open.addEventListener("click", () => Panel.toggle("export"));
+  // Panning or switching sports while the panel is open updates title and preview.
+  app.onView(() => {
+    if (!Panel.isOpen("export")) return;
+    if (!titleEdited) ui.title.value = app.exportTitle();
+    schedulePreview();
+  });
   ui.download.addEventListener("click", download);
-  ui.title.addEventListener("input", schedulePreview);
+  ui.title.addEventListener("input", () => { titleEdited = true; schedulePreview(); });
   ui.title.addEventListener("keydown", (e) => { if (e.key === "Enter") download(); });
   ui.showTitle.addEventListener("change", () => {
     ui.title.disabled = !ui.showTitle.checked;
     renderPreview();
   });
   ui.dialog.addEventListener("change", (e) => { if (e.target.name === "export-format") setMsg(""); });
-  app.openExport = open;
+  app.openExport = () => Panel.open("export");
 })();

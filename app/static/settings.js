@@ -24,12 +24,10 @@
     });
   }
 
-  app.wireDialog = wireDialog; // export.js
-
   // ---------------- Settings ----------------
 
   const s = {
-    dialog: $("settings"),
+    view: $("settings"),
     keyState: $("key-state"),
     keyForm: $("key-form"),
     keyInput: $("key-input"),
@@ -51,7 +49,6 @@
     zonesTable: $("zones-table"),
     garminMax: $("garmin-max"),
   };
-  wireDialog(s.dialog);
 
   s.interval.replaceChildren(...Local.INTERVALS.map((min) => {
     const o = document.createElement("option");
@@ -95,7 +92,7 @@
   }
 
   function renderSettings() {
-    if (!s.dialog.open) return;
+    if (!Panel.isOpen("settings")) return;
     const hasKey = Boolean(app.key);
     s.keyState.textContent = hasKey
       ? `Verbunden · Schlüssel endet auf ${app.keyHint().slice(1)}`
@@ -184,17 +181,15 @@
     }, 250);
   });
   s.maxHr.addEventListener("blur", renderSettings);
-  s.dialog.addEventListener("close", () => {
+  Panel.onClose("settings", () => {
     editingKey = false;
     s.keyInput.value = "";
     setMsg(s.keyMsg, "");
   });
 
-  app.openSettings = () => {
-    if (!s.dialog.open) s.dialog.showModal();
-    renderSettings();
-  };
-  $("open-settings").addEventListener("click", app.openSettings);
+  Panel.onOpen("settings", renderSettings);
+  app.openSettings = () => Panel.open("settings");
+  $("open-settings").addEventListener("click", () => Panel.toggle("settings"));
 
   // ---------------- Wizard ----------------
 
