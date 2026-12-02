@@ -132,7 +132,31 @@
     return weeks;
   }
 
-  const api = { clusterByTime, filterRuns, hrBands, bandIndex, clusterByBand, weekStart, isoWeek, weeklyVolume };
+  // Every calendar month from the first to the last run (empty months included).
+  function monthlyVolume(runs) {
+    if (!runs.length) return [];
+    let first = Infinity, last = -Infinity;
+    for (const r of runs) {
+      if (r.t < first) first = r.t;
+      if (r.t > last) last = r.t;
+    }
+    const f = new Date(first);
+    const months = [];
+    const index = new Map();
+    for (let d = new Date(f.getFullYear(), f.getMonth(), 1); d.getTime() <= last; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) {
+      index.set(d.getFullYear() * 12 + d.getMonth(), months.length);
+      months.push({ start: d.getTime(), end: new Date(d.getFullYear(), d.getMonth() + 1, 1).getTime(), km: 0, runs: 0 });
+    }
+    for (const r of runs) {
+      const d = new Date(r.t);
+      const m = months[index.get(d.getFullYear() * 12 + d.getMonth())];
+      m.km += r.distance || 0;
+      m.runs += 1;
+    }
+    return months;
+  }
+
+  const api = { clusterByTime, filterRuns, hrBands, bandIndex, clusterByBand, weekStart, isoWeek, weeklyVolume, monthlyVolume };
   if (typeof module === "object" && module.exports) {
     module.exports = api;
   } else {

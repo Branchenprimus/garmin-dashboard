@@ -17,18 +17,15 @@ RUN case "$TARGETARCH" in \
  && pip install --target /deps --only-binary=:all: \
       --implementation cp --python-version "$PYTHON_VERSION" \
       --platform "manylinux_2_28_$arch" --platform "manylinux2014_$arch" \
-      -r /tmp/requirements.txt \
- && mkdir -p /appdata
+      -r /tmp/requirements.txt
 
 # Runtime image: no RUN steps, so nothing executes on the target platform at build time.
 FROM ${PYTHON_IMAGE}
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PYTHONPATH=/deps \
-    DATABASE_PATH=/app/data/garmin.sqlite3
+    PYTHONPATH=/deps
 WORKDIR /app
 COPY --from=deps /deps /deps
-COPY --from=deps --chown=10001:10001 /appdata /app/data
 COPY app ./app
 
 USER 10001:10001

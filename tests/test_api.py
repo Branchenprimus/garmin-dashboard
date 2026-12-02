@@ -1,31 +1,181 @@
+import base64
+import json
+import logging
+from datetime import date
+
+import httpx
 from fastapi.testclient import TestClient
 
+from app.config import Settings
 from app.demo_data import generate_runs
-from app.main import app
+from app.garmin import HR_ZONES_PATH, TOKEN_PATH, parse_hr_zones, run_from_activity
+from app.main import app, create_app
 
-client = TestClient(app)
+API_KEY = "test-key-not-real"
 
 
-def test_runs_endpoint_returns_demo_runs_without_caching():
-    response = client.get("/api/runs")
+def jwt(exp: int) -> str:
+    payload = base64.urlsafe_b64encode(json.dumps({"exp": exp}).encode()).decode().rstrip("=")
+    return f"header.{payload}.sig"
+
+
+def activity(i: int, day: str, hr: float | None = 140.0, name: str = "Lauf") -> dict:
+    item = {
+        "activityId": 1000 + i,
+        "activityName": name,
+        "startTimeLocal": f"{day} 07:00:00",
+        "activityType": {"typeKey": "running"},
+        "distance": 10000.0,
+        "duration": 3000.0,
+    }
+    if hr is not None:
+        item["averageHR"] = hr
+    return item
+
+
+class FakeGarmin:
+    """Token endpoint, activity search (newest first) and HR zones."""
+
+    def __init__(self, activities: list[dict]):
+        self.activities = sorted(activities, key=lambda a: a["startTimeLocal"], reverse=True)
+        self.token_requests = 0
+        self.search_params: list[dict] = []
+        self.token_status = 200
+        self.zones_status = 200
+        self.zones = [
+            {"sport": "RUNNING", "trainingMethod": "HR_MAX", "zone1Floor": 95, "zone2Floor": 114, "zone3Floor": 133,
+             "zone4Floor": 152, "zone5Floor": 171, "maxHeartRateUsed": 190},
+        ]
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        if request.url.path == TOKEN_PATH:
+            assert request.headers["authorization"] == f"ApiKey {API_KEY}"
+            self.token_requests += 1
+            if self.token_status != 200:
+                return httpx.Response(self.token_status, text="secret-body")
+            return httpx.Response(200, text=jwt(2_000_000_000))
+        assert request.headers["authorization"].startswith("Bearer header.")
+        if request.url.path == HR_ZONES_PATH:
+            return httpx.Response(self.zones_status, json=self.zones if self.zones_status == 200 else {})
+        params = dict(request.url.params)
+        self.search_params.append(params)
+        items = self.activities
+        if "startDate" in params:
+            items = [a for a in items if params["startDate"] <= a["startTimeLocal"][:10] <= params["endDate"]]
+        start, limit = int(params["start"]), int(params["limit"])
+        return httpx.Response(200, json=items[start : start + limit])
+
+    def app(self, page_size: int = 2) -> TestClient:
+        return TestClient(create_app(Settings(page_size=page_size), transport=httpx.MockTransport(self.handler)))
+
+
+def test_index_sets_security_headers():
+    response = TestClient(app).get("/")
     assert response.status_code == 200
+    assert "frame-ancestors 'none'" in response.headers["content-security-policy"]
+    assert response.headers["x-robots-tag"] == "noindex, nofollow"
+
+
+def test_demo_endpoint_returns_runs_and_zones_without_caching():
+    response = TestClient(app).get("/api/demo")
     assert response.headers["cache-control"] == "no-store"
     body = response.json()
     assert body["source"] == "demo"
     assert len(body["runs"]) > 100
-    assert {"id", "start", "name", "avg_hr", "distance_km", "duration_min"} <= set(body["runs"][0])
+    assert body["hr_zones"]["floors"] == [95, 114, 133, 152, 171]
 
 
 def test_demo_data_is_deterministic_and_sorted():
     runs = generate_runs()
     assert runs == generate_runs()
-    starts = [r["start"] for r in runs]
-    assert starts == sorted(starts)
-    assert all(105 <= r["avg_hr"] <= 185 for r in runs)
+    assert [r["start"] for r in runs] == sorted(r["start"] for r in runs)
 
 
-def test_index_sets_security_headers():
-    response = client.get("/")
-    assert response.status_code == 200
-    assert "frame-ancestors 'none'" in response.headers["content-security-policy"]
-    assert response.headers["x-robots-tag"] == "noindex, nofollow"
+def test_run_from_activity_maps_fields_and_skips_runs_without_hr():
+    item = activity(1, "2026-11-10")
+    item["averageSpeed"] = 1000 / 360  # 6:00 min/km
+    item["avgGradeAdjustedSpeed"] = 1000 / 330  # 5:30 min/km
+    assert run_from_activity(item) == {
+        "id": "1001",
+        "start": "2026-11-10T07:00:00",
+        "name": "Lauf",
+        "avg_hr": 140.0,
+        "distance_km": 10.0,
+        "duration_min": 50.0,
+        "pace_min_km": 6.0,
+        "gap_min_km": 5.5,
+    }
+    # without speed fields: pace from distance and duration
+    assert run_from_activity(activity(2, "2026-11-10"))["pace_min_km"] == 5.0
+    assert run_from_activity(activity(3, "2026-11-10", hr=None)) is None
+    assert run_from_activity({"activityName": "ohne id"}) is None
+
+
+def test_parse_hr_zones_validates():
+    assert parse_hr_zones(FakeGarmin([]).zones) == {"method": "HR_MAX", "floors": [95, 114, 133, 152, 171], "max": 190}
+    assert parse_hr_zones([{"sport": "DEFAULT", "zone1Floor": 90}]) is None
+    assert parse_hr_zones({"not": "a list"}) is None
+
+
+def test_check_accepts_valid_key_and_rejects_invalid_without_leaking():
+    fake = FakeGarmin([])
+    with fake.app() as client:
+        assert client.post("/api/garmin/check", json={"key": API_KEY}).json() == {"ok": True}
+        fake.token_status = 401
+        res = client.post("/api/garmin/check", json={"key": API_KEY})
+    assert res.status_code == 401
+    assert "abgelaufen" in res.json()["error"]
+    assert API_KEY not in res.text and "secret-body" not in res.text
+
+
+def test_check_rejects_malformed_key():
+    with FakeGarmin([]).app() as client:
+        assert client.post("/api/garmin/check", json={"key": "x"}).status_code == 422
+        assert client.post("/api/garmin/check", json={}).status_code == 422
+
+
+def test_full_sync_pages_through_history_and_returns_runs_with_zones():
+    fake = FakeGarmin([activity(i, f"2026-11-{i:02d}") for i in range(1, 6)] + [activity(9, "2026-11-09", hr=None)])
+    with fake.app(page_size=2) as client:
+        body = client.post("/api/garmin/sync", json={"key": API_KEY}).json()
+    assert body["full"] is True
+    assert body["fetched"] == 6
+    assert [r["id"] for r in body["runs"]] == ["1001", "1002", "1003", "1004", "1005"]  # sorted, HR only
+    assert body["hr_zones"]["floors"][0] == 95
+    assert all("startDate" not in p for p in fake.search_params)
+
+
+def test_incremental_sync_asks_only_from_since():
+    fake = FakeGarmin([activity(i, f"2026-11-{i:02d}") for i in range(1, 6)])
+    with fake.app() as client:
+        body = client.post("/api/garmin/sync", json={"key": API_KEY, "since": "2026-11-04"}).json()
+    assert body["full"] is False
+    assert [r["id"] for r in body["runs"]] == ["1004", "1005"]
+    assert fake.search_params[0]["startDate"] == "2026-11-04"
+    assert fake.search_params[0]["endDate"] > date.today().isoformat()
+
+
+def test_zone_failure_does_not_fail_sync():
+    fake = FakeGarmin([activity(1, "2026-11-01")])
+    fake.zones_status = 500
+    with fake.app() as client:
+        res = client.post("/api/garmin/sync", json={"key": API_KEY})
+    assert res.status_code == 200
+    assert res.json()["hr_zones"] is None
+
+
+def test_sync_errors_map_to_status_codes():
+    fake = FakeGarmin([])
+    with fake.app() as client:
+        fake.token_status = 429
+        assert client.post("/api/garmin/sync", json={"key": API_KEY}).status_code == 429
+        fake.token_status = 500
+        assert client.post("/api/garmin/sync", json={"key": API_KEY}).status_code == 502
+
+
+def test_key_never_reaches_logs(caplog):
+    fake = FakeGarmin([activity(1, "2026-11-01")])
+    fake.token_status = 401
+    with caplog.at_level(logging.DEBUG), fake.app() as client:
+        client.post("/api/garmin/sync", json={"key": API_KEY})
+    assert API_KEY not in caplog.text

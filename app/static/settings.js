@@ -1,0 +1,262 @@
+// Settings dialog and first-run wizard. All state lives in LaufApp (app.js) / localStorage.
+(function () {
+  "use strict";
+
+  const app = window.LaufApp;
+  if (!app) return;
+  const $ = (id) => document.getElementById(id);
+  const time = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  const clock = new Intl.DateTimeFormat("de-DE", { hour: "2-digit", minute: "2-digit" });
+
+  function setMsg(node, text, kind) {
+    node.textContent = text || "";
+    node.classList.toggle("setting__msg--error", kind === "error");
+    node.classList.toggle("setting__msg--ok", kind === "ok");
+  }
+
+  // Close on the × button, a click on the backdrop, or Escape (native).
+  function wireDialog(dialog) {
+    dialog.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", () => dialog.close()));
+    dialog.addEventListener("click", (e) => {
+      if (e.target !== dialog) return;
+      const r = dialog.getBoundingClientRect();
+      if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) dialog.close();
+    });
+  }
+
+  // ---------------- Settings ----------------
+
+  const s = {
+    dialog: $("settings"),
+    keyState: $("key-state"),
+    keyForm: $("key-form"),
+    keyInput: $("key-input"),
+    keySave: $("key-save"),
+    keyMsg: $("key-msg"),
+    keyActions: $("key-actions"),
+    keyChange: $("key-change"),
+    keyRemove: $("key-remove"),
+    autoSync: $("auto-sync"),
+    interval: $("interval"),
+    intervalRow: $("interval-row"),
+    syncNowRow: $("sync-now-row"),
+    syncNow: $("sync-now"),
+    syncState: $("sync-state"),
+    garminZones: $("garmin-zones"),
+    maxHrRow: $("max-hr-row"),
+    maxHr: $("max-hr"),
+    zonesHint: $("zones-hint"),
+    zonesTable: $("zones-table"),
+  };
+  wireDialog(s.dialog);
+
+  s.interval.replaceChildren(...Local.INTERVALS.map((min) => {
+    const o = document.createElement("option");
+    o.value = String(min);
+    o.textContent = min < 60 ? `${min} Minuten` : min === 60 ? "1 Stunde" : `${min / 60} Stunden`;
+    return o;
+  }));
+
+  let editingKey = false;
+
+  function renderZones() {
+    const zones = app.currentZones();
+    const body = s.zonesTable.tBodies[0];
+    if (!zones) {
+      s.zonesTable.hidden = true;
+      s.zonesHint.textContent = app.settings.garminZones
+        ? "Noch keine Zonen von Garmin – sie kommen mit dem nächsten Sync. Bis dahin: 10-bpm-Bänder."
+        : "Maximale HF eingeben, dann werden die Zonen berechnet (Garmin-Standard: 50/60/70/80/90 % der max. HF).";
+      return;
+    }
+    s.zonesHint.textContent = app.settings.garminZones
+      ? "Persönliche Laufzonen aus Garmin Connect."
+      : "Berechnet als % der maximalen HF (Garmin-Standard). Das Diagramm übernimmt sie sofort.";
+    const max = zones.max || null;
+    body.replaceChildren(...zones.floors.map((lo, i) => {
+      const tr = document.createElement("tr");
+      const name = document.createElement("th");
+      name.scope = "row";
+      const swatch = document.createElement("span");
+      swatch.className = "zones__swatch";
+      swatch.style.background = app.ramp[i];
+      name.append(swatch, `Z${i + 1}`);
+      const bpm = document.createElement("td");
+      bpm.textContent = i < 4 ? `${lo}–${zones.floors[i + 1] - 1}` : max ? `${lo}–${max}` : `≥ ${lo}`;
+      const pct = document.createElement("td");
+      pct.textContent = max ? `${Math.round((lo / max) * 100)} %` : "–";
+      tr.append(name, bpm, pct);
+      return tr;
+    }));
+    s.zonesTable.hidden = false;
+  }
+
+  function renderSettings() {
+    if (!s.dialog.open) return;
+    const hasKey = Boolean(app.key);
+    s.keyState.textContent = hasKey
+      ? `Verbunden · Schlüssel endet auf ${app.keyHint().slice(1)}`
+      : "Nicht verbunden – es werden Demodaten angezeigt.";
+    s.keyState.classList.toggle("setting__state--ok", hasKey);
+    s.keyForm.hidden = hasKey && !editingKey;
+    s.keyChange.hidden = !hasKey || editingKey;
+    s.keyRemove.hidden = !hasKey;
+    s.keyActions.hidden = !hasKey;
+
+    const st = app.settings;
+    s.autoSync.checked = st.autoSync;
+    s.interval.value = String(st.intervalMin);
+    s.intervalRow.hidden = !st.autoSync;
+    s.syncNowRow.hidden = st.autoSync;
+    s.syncNow.disabled = !hasKey || app.syncing;
+    s.syncNow.textContent = app.syncing ? "Synchronisiere …" : "Jetzt synchronisieren";
+    const d = app.data;
+    let line = "";
+    if (!hasKey) line = "Synchronisierung startet, sobald ein Schlüssel hinterlegt ist.";
+    else if (app.syncing) line = "Synchronisierung läuft …";
+    else if (d.lastError) line = `Letzter Versuch fehlgeschlagen: ${d.lastError}`;
+    else if (d.lastSuccess) {
+      line = `Zuletzt synchronisiert: ${time.format(d.lastSuccess)} · ${d.runs.length} Läufe gespeichert.`;
+      if (st.autoSync) line += ` Nächster Sync etwa ${clock.format(Math.max(Date.now(), d.lastAttempt + st.intervalMin * 60000))}, solange die Seite offen ist.`;
+    }
+    s.syncState.textContent = line;
+    s.syncState.classList.toggle("setting__msg--error", Boolean(hasKey && d.lastError && !app.syncing));
+
+    s.garminZones.checked = st.garminZones;
+    s.maxHrRow.hidden = st.garminZones;
+    if (document.activeElement !== s.maxHr) s.maxHr.value = st.maxHr ? String(st.maxHr) : "";
+    renderZones();
+  }
+
+  async function saveKey() {
+    const key = s.keyInput.value.trim();
+    if (!key) { setMsg(s.keyMsg, "Bitte einen Schlüssel einfügen.", "error"); return; }
+    s.keySave.disabled = true;
+    setMsg(s.keyMsg, "Prüfe bei Garmin …");
+    try {
+      await app.checkKey(key);
+      app.setKey(key);
+      s.keyInput.value = "";
+      editingKey = false;
+      setMsg(s.keyMsg, "");
+      app.syncNow();
+    } catch (e) {
+      setMsg(s.keyMsg, e.message, "error");
+    } finally {
+      s.keySave.disabled = false;
+      renderSettings();
+    }
+  }
+
+  s.keySave.addEventListener("click", saveKey);
+  s.keyInput.addEventListener("keydown", (e) => { if (e.key === "Enter") saveKey(); });
+  s.keyChange.addEventListener("click", () => {
+    editingKey = true;
+    renderSettings();
+    s.keyInput.focus();
+  });
+  s.keyRemove.addEventListener("click", () => {
+    if (!window.confirm("Schlüssel und alle lokal gespeicherten Läufe in diesem Browser löschen?")) return;
+    editingKey = false;
+    app.removeKey();
+  });
+  s.autoSync.addEventListener("change", () => app.saveSettings({ autoSync: s.autoSync.checked }));
+  s.interval.addEventListener("change", () => app.saveSettings({ intervalMin: Number(s.interval.value) }));
+  s.syncNow.addEventListener("click", () => app.syncNow());
+  s.garminZones.addEventListener("change", () => {
+    app.saveSettings({ garminZones: s.garminZones.checked });
+    if (!s.garminZones.checked && !app.settings.maxHr) s.maxHr.focus();
+  });
+  let maxHrTimer = 0;
+  s.maxHr.addEventListener("input", () => {
+    clearTimeout(maxHrTimer);
+    maxHrTimer = setTimeout(() => {
+      const value = Local.validMaxHr(s.maxHr.value);
+      s.maxHr.setAttribute("aria-invalid", String(Boolean(s.maxHr.value) && !value));
+      if (value !== app.settings.maxHr && (value || !s.maxHr.value)) app.saveSettings({ maxHr: value });
+    }, 250);
+  });
+  s.maxHr.addEventListener("blur", renderSettings);
+  s.dialog.addEventListener("close", () => {
+    editingKey = false;
+    s.keyInput.value = "";
+    setMsg(s.keyMsg, "");
+  });
+
+  app.openSettings = () => {
+    if (!s.dialog.open) s.dialog.showModal();
+    renderSettings();
+  };
+  $("open-settings").addEventListener("click", app.openSettings);
+
+  // ---------------- Wizard ----------------
+
+  const w = {
+    dialog: $("wizard"),
+    key: $("wizard-key"),
+    check: $("wizard-check"),
+    msg: $("wizard-msg"),
+    progress: $("wizard-progress"),
+    done: $("wizard-done"),
+  };
+  wireDialog(w.dialog);
+
+  function step(n) {
+    w.dialog.querySelectorAll("[data-panel]").forEach((p) => { p.hidden = p.dataset.panel !== String(n); });
+    w.dialog.querySelectorAll("[data-step]").forEach((li) => {
+      const k = Number(li.dataset.step);
+      li.classList.toggle("is-current", k === n);
+      li.classList.toggle("is-done", k < n);
+      if (k === n) li.setAttribute("aria-current", "step"); else li.removeAttribute("aria-current");
+    });
+  }
+
+  async function wizardCheck() {
+    const key = w.key.value.trim();
+    if (!key) { setMsg(w.msg, "Bitte den Schlüssel aus Garmin Connect einfügen.", "error"); return; }
+    w.check.disabled = true;
+    setMsg(w.msg, "Prüfe bei Garmin …");
+    try {
+      await app.checkKey(key);
+    } catch (e) {
+      setMsg(w.msg, e.message, "error");
+      w.check.disabled = false;
+      return;
+    }
+    w.check.disabled = false;
+    app.setKey(key);
+    w.key.value = "";
+    setMsg(w.msg, "");
+    step(2);
+    w.progress.textContent = "Lade deine Läufe von Garmin …";
+    const result = await app.syncNow();
+    if (result.ok) {
+      w.done.textContent = `Fertig: ${result.runs} Läufe geladen.`;
+      step(3);
+      $("wizard-finish").focus();
+    } else {
+      // Key is valid but the first sync failed (e.g. rate limit): the page retries on its own.
+      w.done.textContent = `Schlüssel gespeichert, aber der erste Sync ist fehlgeschlagen: ${result.error || "unbekannter Fehler"}. Die Seite versucht es automatisch erneut.`;
+      step(3);
+    }
+  }
+
+  w.check.addEventListener("click", wizardCheck);
+  w.key.addEventListener("keydown", (e) => { if (e.key === "Enter") wizardCheck(); });
+  $("wizard-demo").addEventListener("click", () => {
+    Local.save("wizardSkipped", true);
+    w.dialog.close();
+  });
+  $("wizard-finish").addEventListener("click", () => w.dialog.close());
+  // Closing without a key counts as "later": don't reopen on every visit; the badge offers setup.
+  w.dialog.addEventListener("close", () => { if (!app.key) Local.save("wizardSkipped", true); });
+
+  app.openWizard = () => {
+    step(1);
+    setMsg(w.msg, "");
+    if (!w.dialog.open) w.dialog.showModal();
+    w.key.focus();
+  };
+
+  app.onChange(renderSettings);
+})();

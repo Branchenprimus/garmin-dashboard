@@ -1,0 +1,57 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const L = require("../../app/static/local.js");
+
+test("zones from max HR follow Garmin's %HRmax floors", () => {
+  assert.deepEqual(L.zonesFromMax(190), { method: "HR_MAX", floors: [95, 114, 133, 152, 171], max: 190 });
+  assert.deepEqual(L.zonesFromMax("185").floors, [93, 111, 130, 148, 167]);
+  assert.equal(L.zonesFromMax(90), null);
+  assert.equal(L.zonesFromMax(260), null);
+  assert.equal(L.zonesFromMax(""), null);
+});
+
+test("settings are validated with sensible defaults", () => {
+  assert.deepEqual(L.normalizeSettings(null), { autoSync: true, intervalMin: 30, garminZones: true, maxHr: null });
+  assert.deepEqual(
+    L.normalizeSettings({ autoSync: false, intervalMin: 60, garminZones: false, maxHr: 188 }),
+    { autoSync: false, intervalMin: 60, garminZones: false, maxHr: 188 },
+  );
+  assert.equal(L.normalizeSettings({ intervalMin: 7 }).intervalMin, 30);
+  assert.equal(L.normalizeSettings({ autoSync: "yes" }).autoSync, true);
+});
+
+test("effective zones: Garmin's when on, from max HR when off", () => {
+  const garmin = { floors: [1, 2, 3, 4, 5] };
+  assert.equal(L.effectiveZones({ garminZones: true, maxHr: 190 }, garmin), garmin);
+  assert.equal(L.effectiveZones({ garminZones: true }, null), null);
+  assert.deepEqual(L.effectiveZones({ garminZones: false, maxHr: 190 }, garmin).floors, [95, 114, 133, 152, 171]);
+  assert.equal(L.effectiveZones({ garminZones: false, maxHr: null }, garmin), null);
+});
+
+test("incremental merge updates by id, full sync replaces", () => {
+  const old = [{ id: "1", start: "2026-11-01T07:00:00", name: "a" }, { id: "2", start: "2026-11-03T07:00:00", name: "b" }];
+  const inc = [{ id: "2", start: "2026-11-03T07:00:00", name: "b2" }, { id: "3", start: "2026-11-02T07:00:00", name: "c" }];
+  assert.deepEqual(L.mergeRuns(old, inc, false).map((r) => [r.id, r.name]), [["1", "a"], ["3", "c"], ["2", "b2"]]);
+  assert.deepEqual(L.mergeRuns(old, inc, true).map((r) => r.id), ["3", "2"]);
+  assert.deepEqual(L.mergeRuns(old, [{ bad: true }], false).length, 2);
+});
+
+test("incremental sync starts three days before the newest run", () => {
+  assert.equal(L.syncSince([]), null);
+  assert.equal(L.syncSince([{ id: "1", start: "2026-11-10T07:00:00" }, { id: "2", start: "2026-12-02T19:00:00" }]), "2026-11-29");
+});
+
+test("sync is due after the interval", () => {
+  assert.equal(L.isDue(null, 30, 1000), true);
+  assert.equal(L.isDue(0, 30, 29 * 60 * 1000), true); // 0 = never
+  assert.equal(L.isDue(1000, 30, 1000 + 29 * 60 * 1000), false);
+  assert.equal(L.isDue(1000, 30, 1000 + 30 * 60 * 1000), true);
+});
+
+test("stored data is validated", () => {
+  assert.deepEqual(L.normalizeData({ v: 2 }), L.emptyData());
+  const d = L.normalizeData({ v: 1, runs: [{ id: "1", start: "x" }, null, { id: 2 }], complete: true });
+  assert.equal(d.runs.length, 1);
+  assert.equal(d.complete, true);
+  assert.equal(L.keyHint(" abcdef123456 "), "…3456");
+});

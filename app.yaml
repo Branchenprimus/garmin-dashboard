@@ -23,33 +23,10 @@ access:
 resources:
   requests:
     cpu: 25m
-    memory: 96Mi
+    memory: 64Mi
   limits:
     cpu: 500m
     memory: 256Mi
 
-env:
-  - name: DATA_SOURCE
-    value: garmin
-  - name: DATABASE_PATH
-    value: /app/data/garmin.sqlite3
-  - name: SYNC_INTERVAL_SECONDS
-    value: "900"
-  - name: GARMIN_PERSONAL_API_KEY_FILE
-    value: /secrets/garmin/api-key
-
-# Kubernetes Secret "garmin-dashboard" (namespace apps) with key "api-key";
-# created manually, never committed. 0444: the container runs as non-root.
-extraSecretMounts:
-  - name: garmin-api-key
-    secretName: garmin-dashboard
-    mountPath: /secrets/garmin/api-key
-    subPath: api-key
-    defaultMode: 0444
-
-# SQLite on the PVC: keep a single replica.
-persistence:
-  enabled: true
-  mountPath: /app/data
-  size: 1Gi
-  storageClassName: local-path
+# No env, secrets or volumes: the server is a stateless proxy to Garmin.
+# The Garmin key, runs and settings live only in each user's browser.

@@ -6,23 +6,26 @@
   <meta name="robots" content="noindex, nofollow">
   <title>Laufanalyse</title>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/static/app.css?v=8">
+  <link rel="stylesheet" href="/static/app.css?v=10">
 </head>
 <body>
   <header class="bar">
     <div class="bar__title">
       <h1>Laufanalyse</h1>
-      <span class="badge" id="source" hidden></span>
+      <button type="button" class="badge" id="source" hidden></button>
     </div>
     <p class="bar__stats" id="stats" aria-live="polite">Lade Läufe …</p>
     <div class="bar__tools">
       <div class="volume-key" id="volume-key" hidden>
-        <span>Wochen-km</span>
+        <span class="volume-key__name">Wochen-km</span>
         <span>0</span>
         <span class="volume-key__ramp" aria-hidden="true"></span>
         <span class="volume-key__max"></span>
       </div>
       <button type="button" class="button" id="reset">Zurücksetzen</button>
+      <button type="button" class="button button--icon" id="open-settings" aria-label="Einstellungen" title="Einstellungen">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.4 7.4 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.4 7.4 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a7.5 7.5 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.4 7.4 0 0 0 1.7 1l.4 2.5h4l.4-2.5a7.4 7.4 0 0 0 1.7-1l2.4 1 2-3.4zM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg>
+      </button>
     </div>
   </header>
 
@@ -46,10 +49,133 @@
     <button type="button" class="button popover__all" id="popover-all"></button>
   </div>
 
+  <div class="popover status-pop" id="status-pop" role="dialog" aria-labelledby="status-pop-title" hidden>
+    <div class="popover__head">
+      <strong id="status-pop-title">Sync-Fehler</strong>
+      <button type="button" class="popover__close" id="status-pop-close" aria-label="Schließen">×</button>
+    </div>
+    <p class="popover__hint" id="status-pop-text"></p>
+    <div class="button-row">
+      <button type="button" class="button button--primary" id="status-pop-retry">Erneut versuchen</button>
+      <button type="button" class="button" id="status-pop-settings">Einstellungen</button>
+    </div>
+  </div>
+
+  <dialog class="dialog" id="settings" aria-labelledby="settings-title">
+    <div class="dialog__head">
+      <h2 id="settings-title">Einstellungen</h2>
+      <button type="button" class="popover__close" data-close aria-label="Schließen">×</button>
+    </div>
+
+    <section class="dialog__section" aria-labelledby="s-garmin">
+      <h3 id="s-garmin">Garmin-Verbindung</h3>
+      <p class="setting__state" id="key-state"></p>
+      <div class="key-form" id="key-form" hidden>
+        <label class="setting__label" for="key-input">Personal-API-Schlüssel</label>
+        <div class="key-row">
+          <input class="input" id="key-input" type="password" autocomplete="off" spellcheck="false" placeholder="Schlüssel einfügen">
+          <button type="button" class="button button--primary" id="key-save">Prüfen und speichern</button>
+        </div>
+        <p class="setting__msg" id="key-msg" role="status"></p>
+        <p class="setting__hint">Erzeugen in Garmin Connect unter
+          <a href="https://connect.garmin.com/app/settings/personalApiToken" target="_blank" rel="noopener noreferrer">Einstellungen → Personal API Token</a>.</p>
+      </div>
+      <div class="button-row" id="key-actions">
+        <button type="button" class="button" id="key-change">Schlüssel ändern</button>
+        <button type="button" class="button button--danger" id="key-remove">Abmelden und lokale Daten löschen</button>
+      </div>
+    </section>
+
+    <section class="dialog__section" aria-labelledby="s-sync">
+      <h3 id="s-sync">Synchronisierung</h3>
+      <label class="switch">
+        <input type="checkbox" role="switch" id="auto-sync">
+        <span class="switch__track" aria-hidden="true"></span>
+        <span>Automatisch synchronisieren</span>
+      </label>
+      <div class="setting__row" id="interval-row">
+        <label class="setting__label" for="interval">Alle</label>
+        <select class="input input--select" id="interval"></select>
+      </div>
+      <div class="setting__row" id="sync-now-row">
+        <button type="button" class="button button--primary" id="sync-now">Jetzt synchronisieren</button>
+      </div>
+      <p class="setting__hint" id="sync-state"></p>
+    </section>
+
+    <section class="dialog__section" aria-labelledby="s-zones">
+      <h3 id="s-zones">Herzfrequenz-Zonen</h3>
+      <label class="switch">
+        <input type="checkbox" role="switch" id="garmin-zones">
+        <span class="switch__track" aria-hidden="true"></span>
+        <span>HF-Zonen aus Garmin verwenden</span>
+      </label>
+      <div class="setting__row" id="max-hr-row">
+        <label class="setting__label" for="max-hr">Maximale HF</label>
+        <input class="input input--number" id="max-hr" type="number" inputmode="numeric" min="120" max="230" step="1" placeholder="z. B. 190">
+        <span class="setting__unit">bpm</span>
+      </div>
+      <p class="setting__hint" id="zones-hint"></p>
+      <table class="zones" id="zones-table" hidden>
+        <thead><tr><th scope="col">Zone</th><th scope="col">bpm</th><th scope="col">% max. HF</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </section>
+
+    <p class="dialog__foot">Schlüssel, Läufe und Einstellungen liegen nur in diesem Browser. Der Server leitet
+      Anfragen an Garmin nur weiter und speichert nichts.</p>
+  </dialog>
+
+  <dialog class="dialog wizard" id="wizard" aria-labelledby="wizard-title">
+    <div class="dialog__head">
+      <h2 id="wizard-title">Laufanalyse einrichten</h2>
+      <button type="button" class="popover__close" data-close aria-label="Schließen">×</button>
+    </div>
+    <ol class="wizard__steps" aria-label="Fortschritt">
+      <li data-step="1">Schlüssel</li>
+      <li data-step="2">Erster Sync</li>
+      <li data-step="3">Fertig</li>
+    </ol>
+
+    <div class="wizard__panel" data-panel="1">
+      <p>Die Laufanalyse liest deine Läufe über die <strong>Garmin Connect Personal API</strong>, nur lesend.
+        Dafür brauchst du einen persönlichen API-Schlüssel – ein Garmin-Login ist nicht nötig.</p>
+      <ol class="wizard__list">
+        <li>In Garmin Connect einen Schlüssel erzeugen. Laufzeit wählen (30 Tage bis 1 Jahr);
+          der Schlüssel wird nur einmal angezeigt.
+          <a class="button wizard__link" href="https://connect.garmin.com/app/settings/personalApiToken" target="_blank" rel="noopener noreferrer">Garmin Connect öffnen ↗</a></li>
+        <li>Schlüssel hier einfügen:</li>
+      </ol>
+      <div class="key-row">
+        <input class="input" id="wizard-key" type="password" autocomplete="off" spellcheck="false" placeholder="Schlüssel einfügen" aria-label="Personal-API-Schlüssel">
+        <button type="button" class="button button--primary" id="wizard-check">Prüfen</button>
+      </div>
+      <p class="setting__msg" id="wizard-msg" role="status"></p>
+      <p class="setting__hint">Der Schlüssel bleibt in diesem Browser. Jedes weitere Gerät richtest du einmal genauso ein.</p>
+      <button type="button" class="link-button" id="wizard-demo">Erst mal Demodaten ansehen</button>
+    </div>
+
+    <div class="wizard__panel" data-panel="2" hidden>
+      <p class="wizard__progress" id="wizard-progress" role="status">Lade deine Läufe von Garmin …</p>
+      <p class="setting__hint">Beim ersten Mal wird die gesamte Laufhistorie geladen; das kann etwas dauern.</p>
+    </div>
+
+    <div class="wizard__panel" data-panel="3" hidden>
+      <p class="wizard__done" id="wizard-done"></p>
+      <p class="setting__hint">Auto-Sync ist alle 30 Minuten aktiv, solange die Seite offen ist. HF-Zonen kommen aus Garmin.
+        Beides änderst du über das Zahnrad.</p>
+      <div class="button-row">
+        <button type="button" class="button button--primary" id="wizard-finish">Los geht's</button>
+      </div>
+    </div>
+  </dialog>
+
   <noscript><p class="noscript">Für die Diagramme wird JavaScript benötigt.</p></noscript>
   <script src="/static/vendor/echarts.min.js?v=5.6.0"></script>
-  <script src="/static/cluster.js?v=5"></script>
+  <script src="/static/cluster.js?v=6"></script>
   <script src="/static/view.js?v=1"></script>
-  <script src="/static/app.js?v=16"></script>
+  <script src="/static/local.js?v=1"></script>
+  <script src="/static/app.js?v=18"></script>
+  <script src="/static/settings.js?v=1"></script>
 </body>
 </html>

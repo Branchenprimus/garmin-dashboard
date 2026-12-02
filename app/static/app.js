@@ -7,7 +7,7 @@
   const WHEEL_ZOOM_MAX = 40; // per frame: one mouse-wheel notch (~100) zooms at most ~1.5x
   const GARMIN_ACTIVITY_URL = "https://connect.garmin.com/app/activity/";
   const OPEN_ALL_WITHOUT_ASKING = 10;
-  const POLL_MS = 60 * 1000;
+  const SYNC_CHECK_MS = 60 * 1000; // how often the page checks whether an auto-sync is due
   const DAY = 24 * 60 * 60 * 1000;
   const MONTHS = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
   const dayFormat = new Intl.DateTimeFormat("de-DE", { weekday: "short", day: "2-digit", month: "2-digit", year: "numeric" });
@@ -54,6 +54,8 @@
     hrRange: null, // selected HR filter [lo, hi]; null = everything
     weeks: [], // weekly volume of all runs
     volumeRef: null, // weekly km shown with the lightest colour
+    months: [], // monthly volume, shown in the strip when weeks get too narrow
+    monthRef: null,
     zones: null, // personal Garmin HR zones {floors: [z1..z5]}
     bands: [], // HR bands (zones) used to split and connect points
     group: 1,
@@ -61,7 +63,6 @@
     dataFrame: 0,
     statsFrame: 0,
     filtered: [],
-    version: null,
     source: null,
   };
 
@@ -116,13 +117,16 @@
 
   // Weekly volume strip below the plot: one cell per week, colour = km, number when it fits.
   const STRIP_GAP = 4;
-  const STRIP_H = 22;
+  const STRIP_H = 30;
+  // Narrower weeks can't hold a readable number, not even rotated: the strip then shows months.
+  const WEEK_MIN_PX = 12;
+  const FONT = getComputedStyle(document.body).fontFamily;
   // Sequential green (deliberately not the HR ramp), dark -> light = less -> more km.
   const VOLUME_RAMP = ["#22392e", "#2f5a45", "#4a8a69", "#7dbb98", "#bfe5cf"];
 
-  function volumeColor(km) {
+  function volumeColor(km, ref) {
     if (!(km > 0)) return null;
-    const x = Math.min(1, km / (state.volumeRef || 1)) * (VOLUME_RAMP.length - 1);
+    const x = Math.min(1, km / (ref || 1)) * (VOLUME_RAMP.length - 1);
     const i = Math.min(VOLUME_RAMP.length - 2, Math.floor(x));
     const lo = hexToRgb(VOLUME_RAMP[i]);
     const hi = hexToRgb(VOLUME_RAMP[i + 1]);
@@ -130,25 +134,12 @@
     return lo.map((v, k) => Math.round(v + (hi[k] - v) * f));
   }
 
-  function renderWeek(params, api) {
-    const cs = params.coordSys;
-    const x0 = api.coord([api.value(0), state.bounds.pace[0]])[0];
-    const x1 = api.coord([api.value(1), state.bounds.pace[0]])[0];
+  // One strip cell from x0 to x1: colour = km, number horizontal when it fits, else rotated.
+  function stripCell(children, cs, x0, x1, km, ref) {
     const left = Math.max(cs.x, x0);
     const right = Math.min(cs.x + cs.width, x1);
-    if (right <= left) return null;
-    const children = [];
-    // Week lines only when weeks are at least 6 px apart; zoomed out the strip alone shows the weeks.
-    if (x1 - x0 >= 6 && x0 >= cs.x && x0 <= cs.x + cs.width) {
-      children.push({
-        type: "line",
-        silent: true,
-        shape: { x1: x0, y1: cs.y, x2: x0, y2: cs.y + cs.height },
-        style: { stroke: theme.weekLine, lineWidth: 1 },
-      });
-    }
-    const km = api.value(2);
-    const rgb = volumeColor(km);
+    if (right <= left) return;
+    const rgb = volumeColor(km, ref);
     const y = cs.y + cs.height + STRIP_GAP;
     const width = Math.max(0, right - left - 1);
     children.push({
@@ -157,30 +148,68 @@
       style: rgb ? { fill: `rgb(${rgb.join(",")})` } : { fill: theme.surface2, stroke: theme.border, lineWidth: 1 },
     });
     const label = String(Math.round(km));
-    if (width >= label.length * 7 + 8) {
-      const light = rgb && rgb[0] * 0.299 + rgb[1] * 0.587 + rgb[2] * 0.114 > 140;
+    const light = rgb && rgb[0] * 0.299 + rgb[1] * 0.587 + rgb[2] * 0.114 > 140;
+    const fill = !rgb ? theme.muted : light ? "#0d110f" : theme.text;
+    const base = { text: label, align: "center", verticalAlign: "middle", fill };
+    const cx = left + width / 2;
+    const cy = y + STRIP_H / 2;
+    if (width >= label.length * 7 + 6) {
+      children.push({ type: "text", silent: true, x: cx, y: cy, style: Object.assign({ font: `600 12px ${FONT}` }, base) });
+    } else if (width >= 11 && STRIP_H >= label.length * 6.5 + 6) {
+      // Rotated (reads bottom to top), so two- and three-digit weeks stay readable in narrow cells.
+      children.push({ type: "text", silent: true, x: cx, y: cy, rotation: Math.PI / 2, style: Object.assign({ font: `600 11px ${FONT}` }, base) });
+    }
+  }
+
+  function weekPx(api, t) {
+    return api.coord([t + 7 * DAY, state.bounds.pace[0]])[0] - api.coord([t, state.bounds.pace[0]])[0];
+  }
+
+  function renderWeek(params, api) {
+    const cs = params.coordSys;
+    const x0 = api.coord([api.value(0), state.bounds.pace[0]])[0];
+    const x1 = api.coord([api.value(1), state.bounds.pace[0]])[0];
+    if (x1 < cs.x || x0 > cs.x + cs.width) return null;
+    const children = [];
+    // Week lines only when weeks are at least 6 px apart; zoomed out the strip alone shows the time.
+    if (x1 - x0 >= 6 && x0 >= cs.x && x0 <= cs.x + cs.width) {
       children.push({
-        type: "text",
+        type: "line",
         silent: true,
-        style: {
-          text: label,
-          x: left + width / 2,
-          y: y + STRIP_H / 2,
-          align: "center",
-          verticalAlign: "middle",
-          fill: !rgb ? theme.muted : light ? "#0d110f" : theme.text,
-          font: "600 12px " + getComputedStyle(document.body).fontFamily,
-        },
+        shape: { x1: x0, y1: cs.y, x2: x0, y2: cs.y + cs.height },
+        style: { stroke: theme.weekLine, lineWidth: 1 },
       });
     }
+    if (x1 - x0 >= WEEK_MIN_PX) stripCell(children, cs, x0, x1, api.value(2), state.volumeRef);
     return { type: "group", children };
+  }
+
+  function renderMonth(params, api) {
+    const cs = params.coordSys;
+    if (weekPx(api, api.value(0)) >= WEEK_MIN_PX) return null; // weeks are wide enough
+    const x0 = api.coord([api.value(0), state.bounds.pace[0]])[0];
+    const x1 = api.coord([api.value(1), state.bounds.pace[0]])[0];
+    if (x1 < cs.x || x0 > cs.x + cs.width) return null;
+    const children = [];
+    stripCell(children, cs, x0, x1, api.value(2), state.monthRef);
+    return { type: "group", children };
+  }
+
+  // Strip mode for the header key, from the current window (same threshold as the renderers).
+  function stripShowsMonths() {
+    if (!chart || !state.bounds) return false;
+    const g = gridRect();
+    const visible = ((state.xPct[1] - state.xPct[0]) / 100) * (state.bounds.t[1] - state.bounds.t[0]);
+    return (g.width * 7 * DAY) / visible < WEEK_MIN_PX;
   }
 
   function renderVolumeKey() {
     const key = document.getElementById("volume-key");
     if (!state.volumeRef) { key.hidden = true; return; }
+    const months = stripShowsMonths();
+    key.querySelector(".volume-key__name").textContent = months ? "Monats-km" : "Wochen-km";
     key.querySelector(".volume-key__ramp").style.background = `linear-gradient(90deg, ${VOLUME_RAMP.join(", ")})`;
-    key.querySelector(".volume-key__max").textContent = `${Math.round(state.volumeRef)}+`;
+    key.querySelector(".volume-key__max").textContent = `${Math.round(months ? state.monthRef : state.volumeRef)}+`;
     key.hidden = false;
   }
 
@@ -194,8 +223,20 @@
       + `<span><b>${number1.format(w.km)}</b> km · ${w.runs} ${w.runs === 1 ? "Lauf" : "Läufe"}</span></div>`;
   }
 
+  function monthTooltip(params) {
+    const m = state.months[params.value[4]];
+    if (!m) return "";
+    const d = new Date(m.start);
+    const weeks = (m.end - m.start) / (7 * DAY);
+    return `<div class="tt"><strong>${MONTHS[d.getMonth()]} ${d.getFullYear()}</strong>`
+      + `<span><b>${number1.format(m.km)}</b> km · ${m.runs} ${m.runs === 1 ? "Lauf" : "Läufe"}</span>`
+      + `<span>Ø ${number1.format(m.km / weeks)} km je Woche</span>`
+      + `<span class="tt__hint">Reinzoomen zeigt die Wochen</span></div>`;
+  }
+
   function tooltip(params) {
     if (params.seriesId === "weeks") return weekTooltip(params);
+    if (params.seriesId === "months") return monthTooltip(params);
     if (!String(params.seriesId).startsWith("pts-")) return "";
     const c = state.clusters[params.value[4]];
     if (!c) return "";
@@ -381,6 +422,15 @@
       data: [],
       encode: { x: [0, 1] },
       clip: false, // the volume strip sits below the plot; renderWeek clips horizontally itself
+      z: 0,
+    });
+    defs.push({
+      id: "months",
+      type: "custom",
+      renderItem: renderMonth,
+      data: [],
+      encode: { x: [0, 1] },
+      clip: false,
       z: 0,
     });
     return defs;
@@ -603,6 +653,7 @@
 
   function updateStats() {
     state.statsFrame = 0;
+    renderVolumeKey();
     const t = windowValues(state.xPct, state.bounds.t);
     const p = windowValues(state.yPct, state.bounds.pace);
     const hr = hrRange();
@@ -770,19 +821,24 @@
     if (!wheel.frame) wheel.frame = requestAnimationFrame(applyWheel);
   }
 
+  // Listens on window in the capture phase (not on #chart): runs before ECharts, which stops some
+  // wheel events on its canvas, and covers pinch events that don't target the canvas.
   function onWheel(e) {
-    if (!state.bounds) return;
-    // Pinch must never zoom the whole page, even over the legend or the sliders.
-    if (e.ctrlKey) e.preventDefault();
+    // Firefox reports line units only if deltaMode is read before the deltas.
+    const mode = e.deltaMode;
+    // Trackpad pinch arrives as ctrl+wheel (Chrome, Firefox); Cmd+scroll is the usual zoom on a Mac.
+    const zoom = e.ctrlKey || e.metaKey;
+    // The page layout is fixed, so browser zoom by pinch is never wanted here.
+    if (zoom) e.preventDefault();
+    if (debugWheel) showWheelDebug(e, mode, zoom);
+    if (!state.bounds || !chart) return;
     const at = pointerInGrid(e);
     if (!at) return;
     e.preventDefault();
-    // Firefox reports line units only if deltaMode is read before the deltas.
-    const mode = e.deltaMode;
     const unit = mode === 1 ? 16 : mode === 2 ? gridRect().height : 1;
     let dx = e.deltaX * unit;
     let dy = e.deltaY * unit;
-    if (e.ctrlKey) {
+    if (zoom) {
       queueZoom(dy || dx, at, e.shiftKey);
       return;
     }
@@ -817,6 +873,23 @@
     if (batch.length) chart.dispatchAction({ type: "dataZoom", batch });
   }
 
+  // Diagnosis on devices we can't test: open the page with #debug-wheel to see raw wheel events.
+  const debugWheel = /debug-wheel/.test(location.hash);
+  let debugBox = null;
+
+  function showWheelDebug(e, mode, zoom) {
+    if (!debugBox) {
+      debugBox = document.createElement("pre");
+      debugBox.className = "wheel-debug";
+      document.body.append(debugBox);
+    }
+    const line = `${e.type} dx=${e.deltaX.toFixed(2)} dy=${e.deltaY.toFixed(2)} mode=${mode}`
+      + ` ctrl=${e.ctrlKey} meta=${e.metaKey} shift=${e.shiftKey} zoom=${zoom}`
+      + ` at=${Math.round(e.clientX)},${Math.round(e.clientY)} target=${e.target && e.target.tagName}`
+      + ` cancelable=${e.cancelable}`;
+    debugBox.textContent = [line].concat(debugBox.textContent.split("\n").slice(0, 7)).join("\n");
+  }
+
   // Safari (macOS) reports trackpad pinch as gesture events instead of ctrl+wheel.
   // Only with a fine pointer: on iOS the same events accompany touch pinch, which ECharts handles.
   function bindSafariPinch() {
@@ -832,22 +905,197 @@
     });
   }
 
-  function showStatus(status) {
-    el.source.classList.toggle("badge--error", Boolean(status.error));
-    if (status.source === "demo") {
-      el.source.textContent = "Demodaten";
-      el.source.title = "";
-    } else if (status.error) {
-      el.source.textContent = "Sync-Fehler";
-      el.source.title = status.error;
-    } else if (status.last_success) {
-      el.source.textContent = `Garmin · ${timeFormat.format(new Date(status.last_success))}`;
-      el.source.title = "Letzte erfolgreiche Synchronisierung";
-    } else {
-      el.source.textContent = "Garmin · erster Sync läuft";
-      el.source.title = "";
+  // ---- Local data, Garmin sync and status badge ----
+
+  const store = {
+    key: null,
+    settings: Local.normalizeSettings(null),
+    data: Local.emptyData(),
+    demo: null, // demo payload, fetched once when there is no key
+  };
+  const sync = { running: false, error: null };
+  const listeners = new Set(); // settings dialog re-renders on changes
+
+  function notify() {
+    renderStatus();
+    for (const fn of listeners) fn();
+  }
+
+  function loadStore() {
+    const key = Local.load("key");
+    store.key = typeof key === "string" && key.trim() ? key.trim() : null;
+    store.settings = Local.normalizeSettings(Local.load("settings"));
+    store.data = Local.normalizeData(Local.load("data"));
+  }
+
+  function saveData() {
+    if (!Local.save("data", store.data)) {
+      // Storage full or blocked: keep working in memory, but say so.
+      store.data.lastError = store.data.lastError || "Lokaler Speicher nicht verfügbar – Daten gehen beim Neuladen verloren";
     }
-    el.source.hidden = false;
+  }
+
+  function renderStatus() {
+    const b = el.source;
+    b.classList.remove("badge--ok", "badge--busy", "badge--error");
+    b.hidden = false;
+    hideStatusPop();
+    if (!store.key) {
+      b.textContent = "Demodaten · einrichten";
+      b.title = "Garmin verbinden";
+      return;
+    }
+    if (sync.running) {
+      b.classList.add("badge--busy");
+      b.textContent = "Garmin · synchronisiere …";
+      b.title = "Synchronisierung läuft";
+    } else if (store.data.lastError) {
+      b.classList.add("badge--error");
+      b.textContent = "Garmin · Sync-Fehler ⓘ";
+      b.title = "Fehler anzeigen";
+    } else if (store.data.lastSuccess) {
+      b.classList.add("badge--ok");
+      b.textContent = `Garmin · ${timeFormat.format(new Date(store.data.lastSuccess))}`;
+      b.title = "Letzte erfolgreiche Synchronisierung";
+    } else {
+      b.classList.add("badge--busy");
+      b.textContent = "Garmin · noch nicht synchronisiert";
+      b.title = "";
+    }
+  }
+
+  function hideStatusPop() {
+    document.getElementById("status-pop").hidden = true;
+  }
+
+  function onStatusClick() {
+    if (!store.key) { LaufApp.openWizard(); return; }
+    if (store.data.lastError && !sync.running) {
+      const pop = document.getElementById("status-pop");
+      document.getElementById("status-pop-text").textContent = store.data.lastError;
+      pop.hidden = false;
+      const box = el.source.getBoundingClientRect();
+      pop.style.left = `${Math.max(16, Math.min(window.innerWidth - pop.offsetWidth - 16, box.left))}px`;
+      pop.style.top = `${box.bottom + 8}px`;
+      document.getElementById("status-pop-retry").focus();
+      return;
+    }
+    LaufApp.openSettings();
+  }
+
+  async function postJson(url, body) {
+    let res;
+    try {
+      res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify(body),
+        cache: "no-store",
+      });
+    } catch (e) {
+      throw new Error("Server nicht erreichbar – Verbindung prüfen");
+    }
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const message = typeof json.error === "string" ? json.error
+        : res.status === 422 ? "Ungültiger Schlüssel (Format)"
+        : `Anfrage fehlgeschlagen (HTTP ${res.status})`;
+      const err = new Error(message);
+      err.status = res.status;
+      throw err;
+    }
+    return json;
+  }
+
+  // Validates a key with Garmin without storing anything.
+  function checkKey(key) {
+    return postJson("/api/garmin/check", { key: key.trim() });
+  }
+
+  function setKey(key) {
+    const changed = store.key !== key.trim();
+    store.key = key.trim();
+    Local.save("key", store.key);
+    if (changed) {
+      // Another account's runs must not mix with this one: start over with a full sync.
+      store.data = Local.emptyData();
+      saveData();
+    }
+    notify();
+  }
+
+  function removeKey() {
+    store.key = null;
+    store.data = Local.emptyData();
+    Local.remove("key");
+    Local.remove("data");
+    notify();
+    showData();
+  }
+
+  function saveSettings(patch) {
+    const before = store.settings;
+    store.settings = Local.normalizeSettings(Object.assign({}, store.settings, patch));
+    Local.save("settings", store.settings);
+    if (before.garminZones !== store.settings.garminZones || before.maxHr !== store.settings.maxHr) showData();
+    notify();
+    checkAutoSync();
+  }
+
+  async function syncNow() {
+    if (sync.running || !store.key) return { ok: false };
+    sync.running = true;
+    store.data.lastAttempt = Date.now();
+    notify();
+    const full = !store.data.complete;
+    let result;
+    try {
+      const body = await postJson("/api/garmin/sync", { key: store.key, since: full ? null : Local.syncSince(store.data.runs) });
+      store.data.runs = Local.mergeRuns(store.data.runs, body.runs, body.full);
+      if (body.hr_zones) store.data.zones = body.hr_zones;
+      store.data.complete = true;
+      store.data.lastSuccess = Date.now();
+      store.data.lastError = null;
+      result = { ok: true, runs: store.data.runs.length };
+    } catch (e) {
+      store.data.lastError = e.status === 401 ? `${e.message}. Neuen Schlüssel in den Einstellungen hinterlegen.` : e.message;
+      result = { ok: false, error: store.data.lastError };
+    }
+    sync.running = false;
+    saveData();
+    notify();
+    showData();
+    return result;
+  }
+
+  function checkAutoSync() {
+    if (!store.key || !store.settings.autoSync || sync.running || document.hidden) return;
+    if (Local.isDue(store.data.lastAttempt, store.settings.intervalMin, Date.now())) syncNow();
+  }
+
+  function currentZones() {
+    const garmin = store.key ? store.data.zones : store.demo && store.demo.hr_zones;
+    return Local.effectiveZones(store.settings, garmin);
+  }
+
+  // Shows the local runs, or demo data while no key is set.
+  function showData() {
+    if (store.key) {
+      if (!store.data.runs.length) {
+        el.stats.textContent = sync.running ? "Lade Läufe von Garmin …" : store.data.complete ? "Noch keine Läufe mit Herzfrequenz in Garmin." : "Noch keine Läufe synchronisiert.";
+        return;
+      }
+      applyData({ source: "garmin", runs: store.data.runs, hr_zones: currentZones() });
+      return;
+    }
+    if (store.demo) {
+      applyData({ source: "demo", runs: store.demo.runs, hr_zones: currentZones() });
+      return;
+    }
+    fetch("/api/demo", { headers: { Accept: "application/json" }, cache: "no-store" })
+      .then((res) => { if (!res.ok) throw new Error(); return res.json(); })
+      .then((demo) => { store.demo = demo; if (!store.key) showData(); })
+      .catch(() => { el.stats.textContent = "Demodaten konnten nicht geladen werden."; });
   }
 
   function parseRuns(payload) {
@@ -911,7 +1159,8 @@
     chart.on("datarangeselected", onHrRange);
     chart.on("click", onPointClick);
     chart.on("legendselectchanged", onLegendChange);
-    el.chart.addEventListener("wheel", onWheel, { passive: false });
+    // Capture phase: ECharts stops propagation of some wheel events on its canvas.
+    window.addEventListener("wheel", onWheel, { passive: false, capture: true });
     bindSafariPinch();
     window.addEventListener("pagehide", () => { if (saveTimer) saveView(); });
     chart.getZr().on("mousedown", (e) => {
@@ -949,9 +1198,7 @@
   }
 
   function applyData(payload) {
-    showStatus(payload);
     state.source = payload.source;
-    state.version = payload.version;
     const runs = parseRuns(payload);
     if (!runs.length) {
       el.stats.textContent = payload.source === "garmin" ? "Noch keine Läufe synchronisiert." : "Noch keine Läufe vorhanden.";
@@ -974,21 +1221,25 @@
     state.weeks = RunCluster.weeklyVolume(runs);
     const weekKms = state.weeks.map((w) => w.km).filter((km) => km > 0).sort((x, y) => x - y);
     state.volumeRef = weekKms.length ? Math.max(5, quantile(weekKms, 0.95)) : null;
-    renderVolumeKey();
+    state.months = RunCluster.monthlyVolume(runs);
+    const monthKms = state.months.map((m) => m.km).filter((km) => km > 0).sort((x, y) => x - y);
+    state.monthRef = monthKms.length ? Math.max(20, quantile(monthKms, 0.95)) : null;
     state.zones = payload.hr_zones || null;
     const bands = RunCluster.hrBands(state.zones, bounds.hr[0], bounds.hr[1]);
     const bandsChanged = bands.map((b) => `${b.key}:${b.lo}:${b.hi}`).join() !== state.bands.map((b) => `${b.key}:${b.lo}:${b.hi}`).join();
     state.bands = bands;
     const weekData = state.weeks.map((w, i) => [w.start, w.end, w.km, w.runs, i]);
+    const monthData = state.months.map((m, i) => [m.start, m.end, m.km, m.runs, i]);
+    const stripSeries = [{ id: "weeks", data: weekData }, { id: "months", data: monthData }];
     if (!chart) {
       restoreView();
       createChart();
-      chart.setOption({ series: [{ id: "weeks", data: weekData }] });
+      chart.setOption({ series: stripSeries });
     } else {
       if (bandsChanged) {
         chart.setOption({ series: seriesDefs(), visualMap: { seriesIndex: scatterIndices() } }, { replaceMerge: ["series"] });
       }
-      chart.setOption({ series: [{ id: "weeks", data: weekData }] });
+      chart.setOption({ series: stripSeries });
       chart.setOption({
         xAxis: { min: bounds.t[0], max: bounds.t[1] },
         yAxis: { min: bounds.pace[0], max: bounds.pace[1] },
@@ -1000,32 +1251,47 @@
       });
     }
     recompute();
+    renderVolumeKey();
     scheduleSave();
   }
 
-  function getJson(url) {
-    return fetch(url, { headers: { Accept: "application/json" }, cache: "no-store" }).then((res) => {
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return res.json();
-    });
-  }
+  // API for the settings dialog and wizard (settings.js).
+  const LaufApp = {
+    get key() { return store.key; },
+    get settings() { return store.settings; },
+    get data() { return store.data; },
+    get syncing() { return sync.running; },
+    get demoZones() { return store.demo && store.demo.hr_zones; },
+    keyHint: () => Local.keyHint(store.key),
+    checkKey,
+    setKey,
+    removeKey,
+    saveSettings,
+    syncNow,
+    currentZones,
+    onChange: (fn) => listeners.add(fn),
+    ramp: theme.ramp,
+    openSettings: () => {},
+    openWizard: () => {},
+  };
+  window.LaufApp = LaufApp;
 
-  function poll() {
-    getJson("/api/status")
-      .then((status) => {
-        if (status.version !== state.version) return getJson("/api/runs").then(applyData);
-        showStatus(status);
-      })
-      .catch(() => {})
-      .finally(() => setTimeout(poll, POLL_MS));
-  }
-
-  getJson("/api/runs")
-    .then((payload) => {
-      applyData(payload);
-      if (payload.source !== "demo") setTimeout(poll, POLL_MS);
-    })
-    .catch(() => {
-      el.stats.textContent = "Läufe konnten nicht geladen werden.";
-    });
+  loadStore();
+  el.source.addEventListener("click", onStatusClick);
+  document.getElementById("status-pop-close").addEventListener("click", hideStatusPop);
+  document.getElementById("status-pop-retry").addEventListener("click", () => { hideStatusPop(); syncNow(); });
+  document.getElementById("status-pop-settings").addEventListener("click", () => { hideStatusPop(); LaufApp.openSettings(); });
+  document.addEventListener("pointerdown", (e) => {
+    const pop = document.getElementById("status-pop");
+    if (!pop.hidden && !pop.contains(e.target) && e.target !== el.source) hideStatusPop();
+  }, true);
+  renderStatus();
+  showData();
+  setInterval(checkAutoSync, SYNC_CHECK_MS);
+  document.addEventListener("visibilitychange", checkAutoSync);
+  // After settings.js has set up the dialogs: first visit without key opens the wizard.
+  window.addEventListener("load", () => {
+    if (!store.key && !Local.load("wizardSkipped")) LaufApp.openWizard();
+    checkAutoSync();
+  });
 })();

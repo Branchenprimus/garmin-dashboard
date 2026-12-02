@@ -130,6 +130,10 @@ class GarminClient:
             raise GarminError("Unerwartetes Antwortformat der Aktivitätssuche")
         return [item for item in data if isinstance(item, dict)]
 
+    def verify(self) -> None:
+        """Exchange the key for a token; raises GarminAuthError for a bad key."""
+        self._ensure_token(force=True)
+
     def get_hr_zones(self) -> dict | None:
         return parse_hr_zones(self._get_json(HR_ZONES_PATH, {}))
 
@@ -166,23 +170,36 @@ def _number(value: object) -> float | None:
     return number if number > 0 else None
 
 
-def parse_activity(item: dict) -> dict | None:
-    """Map one activity-search item to a storage row; None if it lacks id or start time."""
+def _pace(speed_m_s: object) -> float | None:
+    speed = _number(speed_m_s)
+    return round(1000 / speed / 60, 3) if speed else None
+
+
+def run_from_activity(item: dict) -> dict | None:
+    """Map one activity-search item to the run shape the browser stores.
+
+    None if it lacks an id, a start time or an average heart rate (the chart needs all three).
+    """
     activity_id = item.get("activityId")
     start_local = item.get("startTimeLocal")
     if activity_id in (None, "") or not isinstance(start_local, str) or not start_local:
         return None
-    activity_type = item.get("activityType")
-    type_key = activity_type.get("typeKey") if isinstance(activity_type, dict) else None
+    avg_hr = _number(item.get("averageHR", item.get("averageHeartRate")))
+    if avg_hr is None:
+        return None
+    distance_m = _number(item.get("distance"))
+    duration_s = _number(item.get("duration", item.get("movingDuration")))
+    fallback = round(duration_s / 60 / (distance_m / 1000), 3) if distance_m and duration_s else None
+    real = _pace(item.get("averageSpeed")) or fallback
     name = item.get("activityName")
     return {
-        "activity_id": str(activity_id),
-        "type_key": type_key if isinstance(type_key, str) else None,
-        "name": name if isinstance(name, str) else None,
-        "start_local": start_local,
-        "start_gmt": item.get("startTimeGMT") if isinstance(item.get("startTimeGMT"), str) else None,
-        "avg_hr": _number(item.get("averageHR", item.get("averageHeartRate"))),
-        "distance_m": _number(item.get("distance")),
-        "duration_s": _number(item.get("duration", item.get("movingDuration"))),
-        "raw": item,
+        "id": str(activity_id),
+        "start": start_local.replace(" ", "T"),
+        "name": name if isinstance(name, str) and name else "Lauf",
+        "avg_hr": avg_hr,
+        "distance_km": round((distance_m or 0) / 1000, 2),
+        "duration_min": round((duration_s or 0) / 60, 1),
+        "pace_min_km": real,
+        # Grade adjusted pace makes hilly and flat runs comparable; fall back to real pace.
+        "gap_min_km": _pace(item.get("avgGradeAdjustedSpeed")) or real,
     }

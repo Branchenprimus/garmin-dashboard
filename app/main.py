@@ -1,21 +1,21 @@
 from __future__ import annotations
 
 import asyncio
-import contextlib
-import json
 import logging
-from contextlib import asynccontextmanager
+from datetime import date
 from functools import lru_cache
 from pathlib import Path
 
+import httpx
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
 
 from app.config import Settings
-from app.db import Database
 from app.demo_data import generate_runs
-from app.sync import sync_loop
+from app.garmin import GarminAuthError, GarminClient, GarminError, GarminRateLimited
+from app.proxy import fetch_runs
 
 STATIC_DIR = Path(__file__).parent / "static"
 DEMO_HR_ZONES = {"method": "HR_MAX", "floors": [95, 114, 133, 152, 171], "max": 190}
@@ -29,26 +29,26 @@ def demo_runs() -> tuple[dict, ...]:
     return tuple(generate_runs())
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+class KeyBody(BaseModel):
+    key: str = Field(min_length=8, max_length=512)
+
+
+class SyncBody(KeyBody):
+    since: date | None = None  # None: full history
+
+
+def garmin_error(exc: GarminError) -> JSONResponse:
+    status = 401 if isinstance(exc, GarminAuthError) else 429 if isinstance(exc, GarminRateLimited) else 502
+    return JSONResponse({"error": str(exc)}, status_code=status)
+
+
+def create_app(settings: Settings | None = None, transport: httpx.BaseTransport | None = None) -> FastAPI:
     settings = settings or Settings.from_env()
-    if settings.data_source not in {"demo", "garmin"}:
-        raise RuntimeError(f"Unsupported DATA_SOURCE: {settings.data_source}")
-    db = Database(settings.database_path) if settings.data_source == "garmin" else None
 
-    @asynccontextmanager
-    async def lifespan(_: FastAPI):
-        task = None
-        if db is not None:
-            db.init()
-            if settings.sync_enabled:
-                task = asyncio.create_task(sync_loop(settings, db))
-        yield
-        if task:
-            task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await task
+    def client(key: str) -> GarminClient:
+        return GarminClient(key.strip(), base_url=settings.garmin_base_url, transport=transport)
 
-    app = FastAPI(title="Garmin Dashboard", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+    app = FastAPI(title="Garmin Dashboard", docs_url=None, redoc_url=None, openapi_url=None)
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
     @app.middleware("http")
@@ -67,41 +67,37 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             response.headers["Cache-Control"] = "no-store"
         return response
 
-    def status_payload(with_zones: bool = False) -> dict:
-        if db is None:
-            payload = {"source": "demo", "version": "demo", "last_success": None, "error": None}
-            if with_zones:
-                payload["hr_zones"] = DEMO_HR_ZONES
-            return payload
-        state = db.get_state()
-        payload = {
-            "source": "garmin",
-            "version": state.get("data_version", "0"),
-            "last_success": state.get("last_success"),
-            "error": state.get("last_error"),
-        }
-        if with_zones:
-            payload["hr_zones"] = json.loads(state["hr_zones"]) if state.get("hr_zones") else None
-        return payload
-
     @app.get("/")
     def index() -> FileResponse:
         return FileResponse(STATIC_DIR / "index.html")
 
-    @app.get("/api/status")
-    async def status() -> JSONResponse:
-        return JSONResponse(await asyncio.to_thread(status_payload))
+    @app.get("/api/demo")
+    def demo() -> dict:
+        return {"source": "demo", "runs": list(demo_runs()), "hr_zones": DEMO_HR_ZONES}
 
-    @app.get("/api/runs")
-    async def runs() -> JSONResponse:
-        if db is None:
-            return JSONResponse({**status_payload(with_zones=True), "runs": list(demo_runs())})
+    @app.post("/api/garmin/check")
+    async def check(body: KeyBody) -> JSONResponse:
+        def run() -> None:
+            with client(body.key) as c:
+                c.verify()
 
-        def load() -> dict:
-            # Status first: a sync finishing in between only makes the client refetch once more.
-            return {**status_payload(with_zones=True), "runs": db.runs()}
+        try:
+            await asyncio.to_thread(run)
+        except GarminError as exc:
+            return garmin_error(exc)
+        return JSONResponse({"ok": True})
 
-        return JSONResponse(await asyncio.to_thread(load))
+    @app.post("/api/garmin/sync")
+    async def sync(body: SyncBody) -> JSONResponse:
+        def run() -> dict:
+            with client(body.key) as c:
+                return fetch_runs(c, page_size=settings.page_size, since=body.since)
+
+        try:
+            result = await asyncio.to_thread(run)
+        except GarminError as exc:
+            return garmin_error(exc)
+        return JSONResponse(result)
 
     @app.get("/healthz")
     def healthz() -> dict:

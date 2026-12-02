@@ -5,7 +5,8 @@ Punktdiagramm aller Laufeinheiten (Datum × Ø Herzfrequenz).
 
 ## Stack
 
-- **Backend:** Python 3.12+, FastAPI. Liefert die Seite und `GET /api/runs`.
+- **Backend:** Python 3.12+, FastAPI. Liefert die Seite, Demodaten und einen
+  zustandslosen Proxy zur Garmin-API. Der Server speichert nichts.
 - **Frontend:** natives HTML/CSS/JS mit [Apache ECharts](https://echarts.apache.org/)
   5.6.0, lokal unter `app/static/vendor/` abgelegt (keine CDN-Aufrufe).
   Fenster-Filter, Clustering und Einfärbung laufen komplett im Browser, damit
@@ -20,12 +21,14 @@ Punktdiagramm aller Laufeinheiten (Datum × Ø Herzfrequenz).
 | --- | --- |
 | Ziehen im Diagramm | verschiebt Datum und Pace 1:1 mit der Maus (wie Trading-Charts) |
 | Touchpad zwei Finger / Mausrad | hoch/runter verschiebt die Pace-Achse, links/rechts (bzw. Shift+Mausrad) die Zeitachse |
-| Touchpad-Pinch / Strg+Mausrad | ändert die Größe des Zeitfensters um den Cursor; mit Shift die Pace-Achse (Touchscreen-Pinch zoomt wie bisher beide Achsen) |
+| Touchpad-Pinch / Strg+Mausrad / Cmd+Mausrad | ändert die Größe des Zeitfensters um den Cursor; mit Shift die Pace-Achse (Touchscreen-Pinch zoomt wie bisher beide Achsen). Safari-Gesten werden ebenfalls ausgewertet; `#debug-wheel` an der URL zeigt die rohen Wheel-Events zur Fehlersuche |
 | Linker / unterer Slider | Pace- bzw. Datumsfenster; Griffe ändern die Größe, Fläche verschiebt |
 | Farbbalken oben | Farbskala der Ø Herzfrequenz und zugleich HF-Filter (zwei Griffe) |
 | Legende | Garmin-HF-Zonen ein-/ausblenden |
 | Rechte Leiste | 10 Cluster-Stufen (1, 2, 3, 4, 5, 6, 8, 10, 15, 20) als Mini-Grafik mit *n* Punkten; Klick auf Stufe *n* fasst je *n* zeitlich aufeinanderfolgende Läufe **innerhalb einer HF-Zone** zusammen |
 | Zurücksetzen | Standardansicht wiederherstellen |
+| Zahnrad | Einstellungen: Garmin-Schlüssel, Auto-Sync, HF-Zonen |
+| Status oben links | grün = synchronisiert (Zeitpunkt), grau = Sync läuft, rot = Fehler (Klick zeigt ihn, mit „Erneut versuchen“) |
 
 Die Ansicht (Zeit- und Pace-Fenster, HF-Filter, Cluster-Stufe, ausgeblendete Zonen)
 wird im Browser gespeichert (`localStorage`, Schlüssel `laufanalyse.view`) und beim
@@ -35,8 +38,10 @@ verankert, sodass neu synchronisierte Läufe sichtbar werden.
 - y-Achse: höhenbereinigte Pace (Garmin Grade Adjusted Pace), schneller oben.
 - Wochen: senkrechte Linien an jedem Montag (ab 6 px Abstand) und darunter eine
   Volumenleiste mit einer Zelle je Woche. Farbe = Wochen-km (Grünskala bis zum
-  95. Perzentil), Zahl sobald die Zelle breit genug ist; Tooltip mit KW, km und
-  Anzahl Läufe. Gezählt werden alle Läufe, unabhängig vom HF-Filter; Wochen ohne
+  95. Perzentil), Zahl waagerecht oder, in schmalen Zellen, senkrecht; Tooltip
+  mit KW, km und Anzahl Läufe. Ist eine Woche schmaler als 12 px, zeigt die
+  Leiste stattdessen Monatssummen (eigene Skala, Schlüssel oben wechselt auf
+  „Monats-km“). Gezählt werden alle Läufe, unabhängig vom HF-Filter; Wochen ohne
   Lauf bleiben als leere Zelle sichtbar.
 - Kreisgröße = Anzahl Läufe im Cluster; Gesamt-km eines Clusters im Tooltip.
 - Jede HF-Zone (persönliche Garmin-Laufzonen, sonst 10-bpm-Bänder) hat eigene
@@ -59,68 +64,54 @@ python3 -m venv .venv
 
 Seite: http://127.0.0.1:8000
 
-`DATA_SOURCE=demo` (Standard) erzeugt einen reproduzierbaren Demo-Datensatz.
+Ohne Schlüssel zeigt die Seite einen reproduzierbaren Demo-Datensatz und öffnet
+beim ersten Besuch den Einrichtungs-Assistenten.
 
-### Mit echten Garmin-Daten
+## Daten und Garmin-Sync
+
+**Alles liegt im Browser.** Schlüssel, Läufe, Einstellungen und Ansicht stehen im
+`localStorage` des jeweiligen Browsers (`laufanalyse.key`, `.data`, `.settings`,
+`.view`). Der Server hat keine Datenbank, kein Volume und keine Secrets; er leitet
+Anfragen an Garmin nur weiter, weil Garmin keine direkten Browser-Aufrufe (CORS)
+erlaubt. Folgen:
+
+- Jedes Gerät/jeder Browser wird einmal eingerichtet und hat seinen eigenen Bestand.
+- Auto-Sync läuft nur, solange die Seite offen ist (geprüft jede Minute und beim
+  Zurückkehren in den Tab). Ist er aus, gibt es „Jetzt synchronisieren“.
+- Browserdaten löschen = abmelden; nach erneutem Einrichten lädt der erste Sync
+  die gesamte Historie wieder von Garmin.
+
+**Einrichtung** (Assistent beim ersten Besuch, später über das Zahnrad):
 
 1. Personal-API-Schlüssel in Garmin Connect erzeugen:
-   https://connect.garmin.com/app/settings/personalApiToken (Ablauf 30 Tage
-   bis 1 Jahr wählbar; der Schlüssel wird nur einmal angezeigt).
-2. Schlüssel lokal speichern (gleicher Standardpfad wie Garmins offizieller Client):
+   https://connect.garmin.com/app/settings/personalApiToken (Ablauf 30 Tage bis
+   1 Jahr wählbar; der Schlüssel wird nur einmal angezeigt). Mehr braucht es
+   nicht – kein OAuth, kein Garmin-Login in der App.
+2. Schlüssel einfügen; die App prüft ihn sofort bei Garmin.
+3. Erster Sync lädt die komplette Laufhistorie.
 
-   ```sh
-   mkdir -p ~/.config/garmin
-   install -m 600 /dev/null ~/.config/garmin/connect-personal-api-key
-   $EDITOR ~/.config/garmin/connect-personal-api-key
-   ```
+**Ablauf** (Garmin Connect **Personal API**, nur lesend; Endpunkte wie Garmins
+offizieller Client [`garmin/connect-personal-api-python`](https://github.com/garmin/connect-personal-api-python)):
 
-3. Feldnamen prüfen (gibt nur Namen und Typen aus, keine Werte), dann synchronisieren:
+- `POST /api/garmin/check {key}` tauscht den Schlüssel gegen ein Token und meldet
+  nur gültig/ungültig.
+- `POST /api/garmin/sync {key, since}` holt ein Token, liest die Läufe
+  seitenweise (ohne `since` die ganze Historie, sonst ab dem neuesten Lauf minus
+  3 Tage, damit nachträgliche Änderungen ankommen) und die HF-Zonen; Antwort sind
+  fertige Lauf-Datensätze. Läufe ohne Ø Herzfrequenz fehlen.
+- Schlüssel, Token und Garmin-Antworttexte werden nie geloggt oder gespeichert;
+  Fehler kommen als kurze deutsche Meldung (401 Schlüssel ungültig/abgelaufen,
+  429 Rate-Limit, 502 sonst).
 
-   ```sh
-   .venv/bin/python -m app.sync --show-fields
-   .venv/bin/python -m app.sync --once
-   DATA_SOURCE=garmin .venv/bin/uvicorn app.main:app --reload --port 8000
-   ```
-
-## Garmin-Sync
-
-- Garmin Connect **Personal API** (seit Oktober 2026), nur Lesezugriff, nur Pull.
-  Endpunkte und Token-Ablauf wie in Garmins offiziellem Client
-  [`garmin/connect-personal-api-python`](https://github.com/garmin/connect-personal-api-python):
-  Schlüssel → `POST /personalapitoken-service/…/token` (JWT, 24 h, kein Refresh) →
-  `GET /activitylist-service/activities/search/activities?activityType=running`.
-- Läuft im App-Prozess alle `SYNC_INTERVAL_SECONDS` (Standard 900) und beim Start.
-  Erster Lauf: komplette Laufhistorie seitenweise; danach nur ab dem neuesten
-  gespeicherten Lauf minus 3 Tage (erfasst auch nachträgliche Änderungen).
-- Speicher: SQLite (`DATABASE_PATH`), Rohdaten der Aktivitäts-Zusammenfassung
-  werden mitgespeichert. Ohne Ø Herzfrequenz erscheinen Läufe nicht im Diagramm.
-- Das Token bleibt nur im Speicher. Schlüssel, Token und Garmin-Antworttexte
-  werden nie geloggt oder gespeichert; Fehler nur als kurze Zusammenfassung
-  (`/api/status`, Badge auf der Seite).
-- Die Seite fragt jede Minute `/api/status` ab und lädt bei neuer Datenversion
-  nach; eingestellte Fenster bleiben erhalten.
+**HF-Zonen:** Standard sind die persönlichen Laufzonen aus Garmin. Ausgeschaltet
+berechnet die App sie aus der eingegebenen maximalen HF nach Garmins
+%HRmax-Methode (Zonenuntergrenzen 50/60/70/80/90 %); das Diagramm übernimmt
+Änderungen sofort.
 
 | Variable | Standard | Zweck |
 | --- | --- | --- |
-| `DATA_SOURCE` | `demo` | `demo` oder `garmin` |
-| `DATABASE_PATH` | `data/garmin.sqlite3` | SQLite-Datei |
-| `GARMIN_PERSONAL_API_KEY_FILE` | `~/.config/garmin/connect-personal-api-key` | Schlüsseldatei |
-| `GARMIN_PERSONAL_API_KEY` | – | Alternative zur Datei (hat Vorrang) |
-| `SYNC_ENABLED` | `true` | Hintergrund-Sync an/aus |
-| `SYNC_INTERVAL_SECONDS` | `900` | Intervall (min. 60) |
-| `SYNC_PAGE_SIZE` | `100` | Aktivitäten je Abfrage |
-
-## Deployment-Secret
-
-Vor dem ersten Release auf dem Pi (Namespace `apps`) anlegen, Schlüssel nicht
-in die Shell-History schreiben:
-
-```sh
-read -rs GARMIN_KEY && printf '%s' "$GARMIN_KEY" | sudo k3s kubectl -n apps \
-  create secret generic garmin-dashboard --from-file=api-key=/dev/stdin; unset GARMIN_KEY
-```
-
-Schlüssel rotieren: Secret ersetzen, Pod neu starten.
+| `GARMIN_PERSONAL_API_BASE_URL` | `https://personal.connectapi.garmin.com` | Garmin-API (Tests: Fake-Server) |
+| `SYNC_PAGE_SIZE` | `100` | Aktivitäten je Garmin-Abfrage |
 
 ## Pipeline
 

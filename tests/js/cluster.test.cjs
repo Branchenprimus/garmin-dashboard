@@ -92,3 +92,18 @@ test("weeklyVolume sums km per week and keeps empty weeks", () => {
   assert.ok(weeks.every((w, i) => i === 0 || w.start === weeks[i - 1].end));
   assert.equal(new Date(weeks[1].start).getHours(), 0); // still midnight after DST
 });
+
+test("monthly volume covers every calendar month and sums km", () => {
+  const { monthlyVolume } = require("../../app/static/cluster.js");
+  const at = (y, m, d) => new Date(y, m, d, 12).getTime();
+  const months = monthlyVolume([
+    { t: at(2026, 0, 31), distance: 10 },
+    { t: at(2026, 0, 2), distance: 5 },
+    { t: at(2026, 2, 1), distance: 8 },
+  ]);
+  assert.equal(months.length, 3);
+  assert.deepEqual(months.map((m) => m.km), [15, 0, 8]);
+  assert.deepEqual(months.map((m) => m.runs), [2, 0, 1]);
+  assert.equal(months[0].start, new Date(2026, 0, 1).getTime());
+  assert.equal(months[2].end, new Date(2026, 3, 1).getTime());
+});
