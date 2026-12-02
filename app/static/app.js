@@ -1,7 +1,10 @@
 (function () {
   "use strict";
 
-  const MAX_GROUP = 50;
+  const STORAGE_KEY = "laufanalyse.view";
+  const SAVE_DELAY_MS = 300;
+  const WHEEL_ZOOM_RATE = 0.01; // zoom factor = exp(delta * rate)
+  const WHEEL_ZOOM_MAX = 40; // per frame: one mouse-wheel notch (~100) zooms at most ~1.5x
   const GARMIN_ACTIVITY_URL = "https://connect.garmin.com/app/activity/";
   const OPEN_ALL_WITHOUT_ASKING = 10;
   const POLL_MS = 60 * 1000;
@@ -16,8 +19,7 @@
     chart: document.getElementById("chart"),
     stats: document.getElementById("stats"),
     source: document.getElementById("source"),
-    group: document.getElementById("group"),
-    groupValue: document.getElementById("group-value"),
+    levels: document.getElementById("group-levels"),
     reset: document.getElementById("reset"),
     popover: document.getElementById("popover"),
     popoverTitle: document.getElementById("popover-title"),
@@ -55,6 +57,7 @@
     zones: null, // personal Garmin HR zones {floors: [z1..z5]}
     bands: [], // HR bands (zones) used to split and connect points
     group: 1,
+    hiddenBands: new Set(), // band keys switched off in the legend
     dataFrame: 0,
     statsFrame: 0,
     filtered: [],
@@ -461,8 +464,8 @@
           minValueSpan: 0.25,
           labelFormatter: fmtPace,
         }),
-        // Drag on the plot pans both axes with the pointer (like trading charts);
-        // wheel zooms time, Shift+wheel zooms pace. Linked to the sliders above.
+        // Drag on the plot pans both axes with the pointer (like trading charts).
+        // Wheel / touchpad is handled by onWheel (scroll pans, pinch zooms). Linked to the sliders above.
         {
           id: "inX",
           type: "inside",
@@ -470,7 +473,7 @@
           filterMode: "none",
           throttle: 0,
           minValueSpan: 7 * DAY,
-          zoomOnMouseWheel: true,
+          zoomOnMouseWheel: false,
           moveOnMouseMove: true,
           moveOnMouseWheel: false,
         },
@@ -481,7 +484,7 @@
           filterMode: "none",
           throttle: 0,
           minValueSpan: 0.25,
-          zoomOnMouseWheel: "shift",
+          zoomOnMouseWheel: false,
           moveOnMouseMove: true,
           moveOnMouseWheel: false,
         },
@@ -548,6 +551,7 @@
     }
     if (!known) readWindows();
     scheduleStats();
+    scheduleSave();
   }
 
   function readWindows() {
@@ -561,8 +565,10 @@
 
   function onHrRange(params) {
     if (Array.isArray(params.selected)) {
-      state.hrRange = [params.selected[0], params.selected[1]];
+      // Handles at the ends of the bar mean "no filter", so newer runs outside the old range stay visible.
+      state.hrRange = RunView.normalizeHr([params.selected[0], params.selected[1]], state.bounds.hr);
       scheduleRecompute();
+      scheduleSave();
     }
   }
 
@@ -573,12 +579,7 @@
     const hr = hrRange();
     state.filtered = state.runs.filter((r) => r.hr >= hr[0] && r.hr <= hr[1] && r.pace <= state.bounds.pace[1]);
 
-    const maxGroup = Math.max(1, Math.min(MAX_GROUP, state.filtered.length));
-    el.group.max = String(maxGroup);
-    if (state.group > maxGroup) state.group = maxGroup;
-    el.group.value = String(state.group);
-    el.groupValue.textContent = String(state.group);
-    el.group.setAttribute("aria-valuetext", state.group === 1 ? "1 Lauf je Punkt" : `${state.group} aufeinanderfolgende Läufe je Punkt`);
+    syncLevels();
 
     const perBand = RunCluster.clusterByBand(state.filtered, state.bands, state.group);
     state.clusters = [];
@@ -596,7 +597,7 @@
       series.push({ id: `line-${band.key}`, data: points.length > 1 ? points.map((v) => [v[0], v[1]]) : [] });
       if (points.length) legend.push(bandName(band));
     });
-    chart.setOption({ series, legend: { data: legend } }, { silent: true });
+    chart.setOption({ series, legend: { data: legend, selected: legendSelected() } }, { silent: true });
     updateStats();
   }
 
@@ -627,12 +628,208 @@
   function resetView() {
     state.xPct = [0, 100];
     state.yPct = [0, 100];
-    state.hrRange = null;
     state.group = 1;
+    state.hiddenBands.clear(); // legendAllSelect emits legendselectall, not legendselectchanged
     chart.dispatchAction({ type: "dataZoom", dataZoomId: "dzX", start: 0, end: 100 });
     chart.dispatchAction({ type: "dataZoom", dataZoomId: "dzY", start: 0, end: 100 });
     chart.dispatchAction({ type: "selectDataRange", visualMapIndex: 0, selected: state.bounds.hr.slice() });
+    state.hrRange = null;
     scheduleRecompute();
+    saveView();
+  }
+
+  // ---- Saved view (localStorage, per browser) ----
+
+  let saveTimer = 0;
+
+  function saveView() {
+    clearTimeout(saveTimer);
+    saveTimer = 0;
+    if (!state.bounds) return;
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(RunView.encodeView(state, state.bounds)));
+    } catch (e) { /* private mode or blocked storage: the view just isn't kept */ }
+  }
+
+  function scheduleSave() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveView, SAVE_DELAY_MS);
+  }
+
+  function restoreView() {
+    let raw = null;
+    try { raw = localStorage.getItem(STORAGE_KEY); } catch (e) { return; }
+    const view = raw && RunView.decodeView(raw, state.bounds);
+    if (!view) return;
+    state.xPct = view.xPct;
+    state.yPct = view.yPct;
+    state.hrRange = view.hrRange;
+    state.group = view.group;
+    state.hiddenBands = new Set(view.hiddenBands);
+  }
+
+  // ---- Legend (HR zones on/off), kept by band key because names contain bpm ----
+
+  function legendSelected() {
+    const selected = {};
+    for (const band of state.bands) selected[bandName(band)] = !state.hiddenBands.has(band.key);
+    return selected;
+  }
+
+  function onLegendChange(params) {
+    for (const band of state.bands) {
+      const on = params.selected[bandName(band)];
+      if (on === false) state.hiddenBands.add(band.key);
+      else if (on === true) state.hiddenBands.delete(band.key);
+    }
+    scheduleSave();
+  }
+
+  // ---- Cluster levels: one button per level, the icon shows n runs merged into one point ----
+
+  function levelIcon(n) {
+    const cols = Math.ceil(Math.sqrt(n));
+    const rows = Math.ceil(n / cols);
+    const cell = 20 / Math.max(cols, rows);
+    const r = Math.min(4, cell * 0.36);
+    const top = 12 - (rows * cell) / 2;
+    const dots = [];
+    for (let i = 0; i < n; i++) {
+      const row = Math.floor(i / cols);
+      const inRow = row === rows - 1 ? n - row * cols : cols; // centre a shorter last row
+      const left = 12 - (inRow * cell) / 2;
+      const cx = left + (i % cols + 0.5) * cell;
+      const cy = top + (row + 0.5) * cell;
+      dots.push(`<circle cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="${r.toFixed(2)}"/>`);
+    }
+    return `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">${dots.join("")}</svg>`;
+  }
+
+  function buildLevels() {
+    el.levels.replaceChildren(...RunView.LEVELS.map((n) => {
+      const label = document.createElement("label");
+      label.className = "level";
+      label.title = n === 1 ? "Jeder Lauf ein Punkt" : `${n} aufeinanderfolgende Läufe je Punkt`;
+      const input = document.createElement("input");
+      input.type = "radio";
+      input.name = "group";
+      input.value = String(n);
+      input.setAttribute("aria-label", n === 1 ? "1 Lauf je Punkt" : `${n} Läufe je Punkt`);
+      input.addEventListener("change", () => {
+        if (!input.checked) return;
+        state.group = n;
+        syncLevels();
+        scheduleRecompute();
+        scheduleSave();
+      });
+      const num = document.createElement("span");
+      num.className = "level__n";
+      num.textContent = String(n);
+      label.insertAdjacentHTML("beforeend", levelIcon(n));
+      label.prepend(input);
+      label.append(num);
+      return label;
+    }));
+  }
+
+  function syncLevels() {
+    for (const label of el.levels.children) {
+      const input = label.firstChild;
+      const on = Number(input.value) === state.group;
+      input.checked = on;
+      label.classList.toggle("is-active", on);
+    }
+  }
+
+  // ---- Wheel / touchpad: scroll pans, pinch (ctrlKey) zooms time, Shift+pinch zooms pace ----
+
+  const wheel = { dx: 0, dy: 0, zoom: 0, zoomPace: false, anchor: [0.5, 0.5], frame: 0 };
+
+  function gridRect() {
+    const g = layout().grid;
+    return {
+      left: g.left,
+      top: g.top,
+      width: Math.max(1, chart.getWidth() - g.left - g.right),
+      height: Math.max(1, chart.getHeight() - g.top - g.bottom),
+    };
+  }
+
+  function pointerInGrid(e) {
+    const box = el.chart.getBoundingClientRect();
+    const x = e.clientX - box.left;
+    const y = e.clientY - box.top;
+    return chart.containPixel("grid", [x, y]) ? [x, y] : null;
+  }
+
+  function queueZoom(delta, at, pace) {
+    const g = gridRect();
+    wheel.zoom += delta;
+    wheel.zoomPace = pace;
+    wheel.anchor = [(at[0] - g.left) / g.width, (at[1] - g.top) / g.height];
+    if (!wheel.frame) wheel.frame = requestAnimationFrame(applyWheel);
+  }
+
+  function onWheel(e) {
+    if (!state.bounds) return;
+    // Pinch must never zoom the whole page, even over the legend or the sliders.
+    if (e.ctrlKey) e.preventDefault();
+    const at = pointerInGrid(e);
+    if (!at) return;
+    e.preventDefault();
+    // Firefox reports line units only if deltaMode is read before the deltas.
+    const mode = e.deltaMode;
+    const unit = mode === 1 ? 16 : mode === 2 ? gridRect().height : 1;
+    let dx = e.deltaX * unit;
+    let dy = e.deltaY * unit;
+    if (e.ctrlKey) {
+      queueZoom(dy || dx, at, e.shiftKey);
+      return;
+    }
+    if (e.shiftKey && dx === 0) { dx = dy; dy = 0; } // Shift+mouse wheel scrolls sideways
+    wheel.dx += dx;
+    wheel.dy += dy;
+    if (!wheel.frame) wheel.frame = requestAnimationFrame(applyWheel);
+  }
+
+  function applyWheel() {
+    wheel.frame = 0;
+    const g = gridRect();
+    const b = state.bounds;
+    let x = state.xPct;
+    let y = state.yPct;
+    // Content follows like a scrolled page: positive dx -> later dates, positive dy -> slower pace (y is inverted).
+    if (wheel.dx) x = RunView.panWindow(x, (wheel.dx / g.width) * (x[1] - x[0]));
+    if (wheel.dy) y = RunView.panWindow(y, (wheel.dy / g.height) * (y[1] - y[0]));
+    if (wheel.zoom) {
+      const delta = Math.max(-WHEEL_ZOOM_MAX, Math.min(WHEEL_ZOOM_MAX, wheel.zoom));
+      const factor = Math.exp(delta * WHEEL_ZOOM_RATE);
+      // Same minimum spans as the dataZoom minValueSpan, so state matches the real window.
+      if (wheel.zoomPace) y = RunView.zoomWindow(y, factor, wheel.anchor[1], (0.25 / (b.pace[1] - b.pace[0])) * 100);
+      else x = RunView.zoomWindow(x, factor, wheel.anchor[0], ((7 * DAY) / (b.t[1] - b.t[0])) * 100);
+    }
+    wheel.dx = 0;
+    wheel.dy = 0;
+    wheel.zoom = 0;
+    const batch = [];
+    if (x[0] !== state.xPct[0] || x[1] !== state.xPct[1]) batch.push({ dataZoomId: "dzX", start: x[0], end: x[1] });
+    if (y[0] !== state.yPct[0] || y[1] !== state.yPct[1]) batch.push({ dataZoomId: "dzY", start: y[0], end: y[1] });
+    if (batch.length) chart.dispatchAction({ type: "dataZoom", batch });
+  }
+
+  // Safari (macOS) reports trackpad pinch as gesture events instead of ctrl+wheel.
+  // Only with a fine pointer: on iOS the same events accompany touch pinch, which ECharts handles.
+  function bindSafariPinch() {
+    if (!window.matchMedia || !window.matchMedia("(pointer: fine)").matches) return;
+    let last = 1;
+    el.chart.addEventListener("gesturestart", (e) => { e.preventDefault(); last = 1; });
+    el.chart.addEventListener("gesturechange", (e) => {
+      e.preventDefault();
+      const at = pointerInGrid(e);
+      if (!at || !(e.scale > 0)) return;
+      queueZoom(Math.log(last / e.scale) / WHEEL_ZOOM_RATE, at, e.shiftKey);
+      last = e.scale;
+    });
   }
 
   function showStatus(status) {
@@ -713,6 +910,10 @@
     chart.on("datazoom", onDataZoom);
     chart.on("datarangeselected", onHrRange);
     chart.on("click", onPointClick);
+    chart.on("legendselectchanged", onLegendChange);
+    el.chart.addEventListener("wheel", onWheel, { passive: false });
+    bindSafariPinch();
+    window.addEventListener("pagehide", () => { if (saveTimer) saveView(); });
     chart.getZr().on("mousedown", (e) => {
       const ev = e.event;
       pressAt = ev ? [ev.clientX, ev.clientY] : null;
@@ -743,10 +944,7 @@
       }
     }).observe(el.chart);
 
-    el.group.addEventListener("input", () => {
-      state.group = Number(el.group.value) || 1;
-      scheduleRecompute();
-    });
+    buildLevels();
     el.reset.addEventListener("click", resetView);
   }
 
@@ -783,6 +981,7 @@
     state.bands = bands;
     const weekData = state.weeks.map((w, i) => [w.start, w.end, w.km, w.runs, i]);
     if (!chart) {
+      restoreView();
       createChart();
       chart.setOption({ series: [{ id: "weeks", data: weekData }] });
     } else {
@@ -801,6 +1000,7 @@
       });
     }
     recompute();
+    scheduleSave();
   }
 
   function getJson(url) {

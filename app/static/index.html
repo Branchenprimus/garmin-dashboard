@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow">
   <title>Laufanalyse</title>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/static/app.css?v=7">
+  <link rel="stylesheet" href="/static/app.css?v=8">
 </head>
 <body>
   <header class="bar">
@@ -31,11 +31,8 @@
       <div id="chart" class="chart" role="img" aria-label="Läufe nach Datum und Pace, gefärbt nach durchschnittlicher Herzfrequenz"></div>
     </section>
     <aside class="cluster" aria-label="Clustering">
-      <label class="cluster__label" for="group">Cluster</label>
-      <output class="cluster__value" id="group-value" for="group">1</output>
-      <input class="cluster__slider" id="group" type="range" min="1" max="1" step="1" value="1"
-             aria-describedby="group-help">
-      <p class="cluster__help" id="group-help">Läufe je Punkt, zeitlich</p>
+      <span class="cluster__label" id="group-label" title="Zeitlich aufeinanderfolgende Läufe je Punkt">Cluster</span>
+      <div class="cluster__levels" id="group-levels" role="radiogroup" aria-labelledby="group-label"></div>
     </aside>
   </main>
 
@@ -52,6 +49,7 @@
   <noscript><p class="noscript">Für die Diagramme wird JavaScript benötigt.</p></noscript>
   <script src="/static/vendor/echarts.min.js?v=5.6.0"></script>
   <script src="/static/cluster.js?v=5"></script>
-  <script src="/static/app.js?v=15"></script>
+  <script src="/static/view.js?v=1"></script>
+  <script src="/static/app.js?v=16"></script>
 </body>
 </html>

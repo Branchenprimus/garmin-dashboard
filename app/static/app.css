@@ -23,6 +23,7 @@
 
 html, body {
   margin: 0;
+  overscroll-behavior-x: none; /* two-finger swipes pan the chart, not browser history */
   height: 100%;
   background: var(--surface-0);
   color: var(--text-primary);
@@ -80,42 +81,53 @@ body {
   cursor: pointer;
 }
 .button:hover { border-color: var(--accent); }
-.button:focus-visible, .cluster__slider:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .stage {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 84px;
+  grid-template-columns: minmax(0, 1fr) 52px;
   min-height: 0;
 }
 
 .chart-wrap { position: relative; min-width: 0; min-height: 0; }
 .chart { position: absolute; inset: 0; }
 
-/* Padding mirrors the chart grid's top/bottom so the slider spans the plot area. */
+/* Bottom padding mirrors the chart grid so the levels span the plot area. */
 .cluster {
-  display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
-  justify-items: center;
-  gap: 4px;
-  padding: 12px 8px 98px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  min-height: 0;
+  padding: 12px 4px 98px;
   border-left: 1px solid var(--border);
   background: var(--surface-1);
+  overflow-y: auto;
 }
-.cluster__label { color: var(--text-secondary); font-size: 0.85rem; }
-.cluster__value { font-size: 1.25rem; font-weight: 650; font-variant-numeric: tabular-nums; }
-.cluster__help { margin: 0; color: var(--text-muted); font-size: 0.75rem; text-align: center; line-height: 1.2; }
+.cluster__label { color: var(--text-secondary); font-size: 0.72rem; text-align: center; }
+.cluster__levels { display: flex; flex-direction: column; gap: 3px; flex: 1 1 auto; min-height: 0; }
 
-.cluster__slider {
-  writing-mode: vertical-lr;
-  direction: rtl; /* minimum at the bottom */
-  width: 32px;
-  height: 100%;
-  min-height: 80px;
-  margin: 6px 0;
-  accent-color: var(--hr-3);
+.level {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 26px;
+  max-height: 58px;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  justify-items: center;
+  align-items: center;
+  padding: 3px 2px 2px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: var(--text-muted);
   cursor: pointer;
-  touch-action: none;
 }
+.level:hover { color: var(--text-primary); background: var(--surface-2); }
+.level.is-active { color: var(--accent); background: var(--surface-2); border-color: var(--accent); }
+.level:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+.level input { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; pointer-events: none; }
+.level svg { width: 100%; height: 100%; max-width: 30px; min-height: 0; fill: currentColor; }
+.level__n { font-size: 0.7rem; font-weight: 650; line-height: 1; font-variant-numeric: tabular-nums; }
 
 .noscript { padding: 16px; }
 
@@ -125,15 +137,18 @@ body {
   .bar__stats { order: 3; width: 100%; font-size: 0.85rem; }
   .bar__tools { gap: 10px; }
   .button { min-height: 32px; padding: 4px 10px; }
-  .stage { grid-template-columns: minmax(0, 1fr) 60px; }
-  .cluster { padding: 8px 4px 92px; }
-  .cluster__value { font-size: 1.05rem; }
+  .stage { grid-template-columns: minmax(0, 1fr) 44px; }
+  .cluster { padding: 8px 3px 92px; }
+  .level svg { max-width: 26px; }
+  .cluster__label { font-size: 0.6rem; letter-spacing: -0.01em; }
 }
 
 @media (max-height: 480px) and (orientation: landscape) {
   .bar { padding: 4px 12px; }
   .bar__stats { width: auto; order: 0; }
-  .cluster__help { display: none; }
+  .cluster { padding: 6px 3px 8px; gap: 0; }
+  .cluster__label, .level__n { display: none; }
+  .level { min-height: 18px; padding: 1px; grid-template-rows: minmax(0, 1fr); }
 }
 
 .tt { display: grid; gap: 2px; line-height: 1.35; }

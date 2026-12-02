@@ -19,11 +19,18 @@ Punktdiagramm aller Laufeinheiten (Datum × Ø Herzfrequenz).
 | Bedienelement | Wirkung |
 | --- | --- |
 | Ziehen im Diagramm | verschiebt Datum und Pace 1:1 mit der Maus (wie Trading-Charts) |
-| Mausrad / Shift+Mausrad | zoomt die Zeit- bzw. Pace-Achse |
+| Touchpad zwei Finger / Mausrad | hoch/runter verschiebt die Pace-Achse, links/rechts (bzw. Shift+Mausrad) die Zeitachse |
+| Touchpad-Pinch / Strg+Mausrad | ändert die Größe des Zeitfensters um den Cursor; mit Shift die Pace-Achse (Touchscreen-Pinch zoomt wie bisher beide Achsen) |
 | Linker / unterer Slider | Pace- bzw. Datumsfenster; Griffe ändern die Größe, Fläche verschiebt |
 | Farbbalken oben | Farbskala der Ø Herzfrequenz und zugleich HF-Filter (zwei Griffe) |
 | Legende | Garmin-HF-Zonen ein-/ausblenden |
-| Rechter Slider | Stufe *n* fasst je *n* zeitlich aufeinanderfolgende Läufe **innerhalb einer HF-Zone** zusammen |
+| Rechte Leiste | 10 Cluster-Stufen (1, 2, 3, 4, 5, 6, 8, 10, 15, 20) als Mini-Grafik mit *n* Punkten; Klick auf Stufe *n* fasst je *n* zeitlich aufeinanderfolgende Läufe **innerhalb einer HF-Zone** zusammen |
+| Zurücksetzen | Standardansicht wiederherstellen |
+
+Die Ansicht (Zeit- und Pace-Fenster, HF-Filter, Cluster-Stufe, ausgeblendete Zonen)
+wird im Browser gespeichert (`localStorage`, Schlüssel `laufanalyse.view`) und beim
+nächsten Aufruf wiederhergestellt. Ein Fenster, das am Rand anliegt, bleibt dort
+verankert, sodass neu synchronisierte Läufe sichtbar werden.
 
 - y-Achse: höhenbereinigte Pace (Garmin Grade Adjusted Pace), schneller oben.
 - Wochen: senkrechte Linien an jedem Montag (ab 6 px Abstand) und darunter eine
