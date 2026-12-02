@@ -56,21 +56,43 @@
     popoverClose: document.getElementById("popover-close"),
   };
 
-  const css = getComputedStyle(document.documentElement);
-  const token = (name) => css.getPropertyValue(name).trim();
-  const theme = {
-    bg: token("--surface-0"),
-    surface: token("--surface-1"),
-    surface2: token("--surface-2"),
-    border: token("--border"),
-    grid: token("--grid"),
-    text: token("--text-primary"),
-    text2: token("--text-secondary"),
-    muted: token("--text-muted"),
-    accent: token("--accent"),
-    weekLine: token("--week-line"),
-    ramp: ["--hr-1", "--hr-2", "--hr-3", "--hr-4", "--hr-5"].map(token),
-  };
+  // Colours come from the CSS tokens of the active theme (theme.js / app.css) and are read again
+  // whenever the theme changes.
+  const theme = {};
+  function readTheme() {
+    const css = getComputedStyle(document.documentElement);
+    const token = (name) => css.getPropertyValue(name).trim();
+    Object.assign(theme, {
+      light: Boolean(window.Theme && Theme.light),
+      bg: token("--surface-0"),
+      surface: token("--surface-1"),
+      surface2: token("--surface-2"),
+      border: token("--border"),
+      grid: token("--grid"),
+      text: token("--text-primary"),
+      text2: token("--text-secondary"),
+      muted: token("--text-muted"),
+      accent: token("--accent"),
+      weekLine: token("--week-line"),
+      ramp: ["--hr-1", "--hr-2", "--hr-3", "--hr-4", "--hr-5"].map(token),
+    });
+    const accent = hexToRgb(theme.accent);
+    theme.filler = `rgba(${accent.join(", ")}, 0.18)`;
+    theme.volume = volumeRamp(theme.bg, theme.accent, theme.light);
+  }
+
+  // Sequential km ramp in the theme's accent hue (deliberately not the HR ramp): from close to the
+  // background (little) to beyond the accent (much) - lighter on dark themes, darker on light ones.
+  function volumeRamp(bg, accent, light) {
+    const mix = (a, b, f) => {
+      const x = hexToRgb(a);
+      const y = hexToRgb(b);
+      return `#${x.map((v, k) => Math.round(v + (y[k] - v) * f).toString(16).padStart(2, "0")).join("")}`;
+    };
+    const end = light ? "#000000" : "#ffffff";
+    return [mix(bg, accent, 0.22), mix(bg, accent, 0.45), mix(bg, accent, 0.72), accent, mix(accent, end, light ? 0.45 : 0.55)];
+  }
+  readTheme();
 
   const state = {
     sport: "run",
@@ -156,15 +178,13 @@
   const WEEK_MIN_PX = 12;
   // Single quotes only: ECharts writes the family into SVG attributes as is (export).
   const FONT = getComputedStyle(document.body).fontFamily.replace(/"/g, "'");
-  // Sequential green (deliberately not the HR ramp), dark -> light = less -> more km.
-  const VOLUME_RAMP = ["#22392e", "#2f5a45", "#4a8a69", "#7dbb98", "#bfe5cf"];
 
   function volumeColor(km, ref) {
     if (!(km > 0)) return null;
-    const x = Math.min(1, km / (ref || 1)) * (VOLUME_RAMP.length - 1);
-    const i = Math.min(VOLUME_RAMP.length - 2, Math.floor(x));
-    const lo = hexToRgb(VOLUME_RAMP[i]);
-    const hi = hexToRgb(VOLUME_RAMP[i + 1]);
+    const x = Math.min(1, km / (ref || 1)) * (theme.volume.length - 1);
+    const i = Math.min(theme.volume.length - 2, Math.floor(x));
+    const lo = hexToRgb(theme.volume[i]);
+    const hi = hexToRgb(theme.volume[i + 1]);
     const f = x - i;
     return lo.map((v, k) => Math.round(v + (hi[k] - v) * f));
   }
@@ -194,7 +214,7 @@
     };
     const label = sp().kmDigits && km > 0 && km < 10 ? number1.format(km) : String(Math.round(km));
     const light = rgb && rgb[0] * 0.299 + rgb[1] * 0.587 + rgb[2] * 0.114 > 140;
-    const fill = !rgb ? theme.muted : light ? "#0d110f" : theme.text;
+    const fill = !rgb ? theme.muted : light ? "#14181a" : "#f4f3ef";
     const text = (rotation, px) => ({
       type: "text",
       ignore: false,
@@ -248,7 +268,7 @@
     if (!state.volumeRef) { key.hidden = true; return; }
     const months = stripShowsMonths();
     key.querySelector(".volume-key__name").textContent = months ? "Monats-km" : "Wochen-km";
-    key.querySelector(".volume-key__ramp").style.background = `linear-gradient(90deg, ${VOLUME_RAMP.join(", ")})`;
+    key.querySelector(".volume-key__ramp").style.background = `linear-gradient(90deg, ${theme.volume.join(", ")})`;
     key.querySelector(".volume-key__max").textContent = `${Math.round(months ? state.monthRef : state.volumeRef)}+`;
     key.hidden = false;
   }
@@ -504,11 +524,11 @@
       brushSelect: false,
       backgroundColor: theme.surface2,
       borderColor: theme.border,
-      fillerColor: "rgba(154, 209, 180, 0.16)",
+      fillerColor: theme.filler,
       // Wide pill handles that stick out of the slider: easy to grab with mouse and finger.
       handleIcon: HANDLE_ICON,
       handleSize: "150%",
-      handleStyle: { color: theme.text, borderColor: theme.surface, borderWidth: 1.5, shadowBlur: 4, shadowColor: "rgba(0, 0, 0, 0.5)" },
+      handleStyle: { color: theme.text, borderColor: theme.surface, borderWidth: 1.5, shadowBlur: 4, shadowColor: theme.light ? "rgba(0, 0, 0, 0.25)" : "rgba(0, 0, 0, 0.5)" },
       moveHandleSize: 9,
       moveHandleStyle: { color: theme.accent, opacity: 0.6 },
       emphasis: { handleStyle: { color: theme.accent }, moveHandleStyle: { color: theme.accent, opacity: 1 } },
@@ -686,7 +706,7 @@
 
     syncLevels();
 
-    const perBand = RunCluster.clusterByBand(state.filtered, state.bands, state.group);
+    const perBand = RunCluster.clusterByBand(state.filtered, state.bands, state.group, { inverse: sp().inverse });
     state.clusters = [];
     const series = [{ id: "context", data: state.group > 1 ? state.filtered.map((r) => [r.t, r.pace]) : [] }];
     const legend = [];
@@ -698,8 +718,14 @@
         return [c.t, c.pace, c.n, c.hr, state.clusters.length - 1];
       });
       series.push({ id: `pts-${band.key}`, data: points });
-      // A line needs at least two points; it connects the band's points in time.
-      series.push({ id: `line-${band.key}`, data: points.length > 1 ? points.map((v) => [v[0], v[1]]) : [] });
+      // A line needs at least two points; it connects the band's points in time but not across a
+      // training break ("-" leaves a hole in an ECharts line).
+      const line = [];
+      clusters.forEach((c, i) => {
+        if (c.gapBefore) line.push([c.tMin, "-"]);
+        line.push([points[i][0], points[i][1]]);
+      });
+      series.push({ id: `line-${band.key}`, data: points.length > 1 ? line : [] });
       if (points.length) legend.push(bandName(band));
     });
     state.series = series;
@@ -723,7 +749,7 @@
       ["Zeitraum", `${shortDate.format(t[0])} – ${shortDate.format(t[1])}`],
       [s.metric, `${s.fmt(fast)} – ${s.fmt(slow)} ${s.unit}`],
       ["HF-Filter", state.hrRange ? `${Math.round(hr[0])}–${Math.round(hr[1])} bpm` : `aus (${Math.round(hr[0])}–${Math.round(hr[1])} bpm)`],
-      ["Cluster", state.group > 1 ? `${state.clusters.length} Punkte à ${state.group} ${s.many}` : `${s.each} ein Punkt`],
+      ["Cluster", state.group > 1 ? `${state.clusters.length} Punkte aus je ~${state.group} ${s.many}` : `${s.each} ein Punkt`],
     ];
     if (state.hiddenBands.size) rows.push(["Ausgeblendet", Array.from(state.hiddenBands).map((k) => k.toUpperCase()).sort().join(", ")]);
     if (state.outliers) rows.push(["Ausreißer", `${state.outliers} ${state.outliers === 1 ? s.one : s.many} außerhalb der Achse ausgeblendet`]);
@@ -1055,18 +1081,21 @@
       b.title = "Garmin verbinden";
       return;
     }
+    // The watch's name as in the Garmin app (from the last sync), else "Garmin".
+    const device = typeof store.data.device === "string" && store.data.device ? store.data.device : "Garmin";
+    const last = store.data.lastSuccess ? `Zuletzt synchronisiert: ${timeFormat.format(new Date(store.data.lastSuccess))}` : "";
     if (sync.running) {
       b.classList.add("badge--busy");
-      b.textContent = "Garmin · synchronisiere …";
+      b.textContent = `${device} · synchronisiere …`;
       b.title = "Synchronisierung läuft";
     } else if (store.data.lastError) {
       b.classList.add("badge--error");
-      b.textContent = "Garmin · Sync-Fehler ⓘ";
+      b.textContent = `${device} · Sync-Fehler ⓘ`;
       b.title = "Fehler anzeigen";
     } else if (store.data.lastSuccess) {
       b.classList.add("badge--ok");
-      b.textContent = `Garmin · ${timeFormat.format(new Date(store.data.lastSuccess))}`;
-      b.title = "Letzte erfolgreiche Synchronisierung";
+      b.textContent = device;
+      b.title = last;
     } else {
       b.classList.add("badge--busy");
       b.textContent = "Garmin · noch nicht synchronisiert";
@@ -1163,6 +1192,7 @@
       const body = await postJson("/api/garmin/sync", { key: store.key, since: full ? null : Local.syncSince(store.data.runs) });
       store.data.runs = Local.mergeRuns(store.data.runs, body.runs, body.full);
       if (body.hr_zones) store.data.zones = body.hr_zones;
+      if (typeof body.device === "string" && body.device) store.data.device = body.device;
       store.data.complete = true;
       store.data.lastSuccess = Date.now();
       store.data.lastError = null;
@@ -1416,6 +1446,7 @@
     const weekData = state.weeks.map((w, i) => [w.start, w.end, w.km, w.runs, i]);
     const monthData = state.months.map((m, i) => [m.start, m.end, m.km, m.runs, i]);
     const stripSeries = [{ id: "weeks", data: weekData }, { id: "months", data: monthData }];
+    state.stripSeries = stripSeries;
     if (!chart) {
       restoreView();
       createChart();
@@ -1440,6 +1471,17 @@
     recompute();
     renderVolumeKey();
     scheduleSave();
+  }
+
+  // New theme: read its tokens and rebuild the chart option from the current state (windows,
+  // HR filter, cluster and hidden zones all live in state, so nothing is lost).
+  function applyTheme() {
+    readTheme();
+    renderVolumeKey();
+    if (!chart || !state.bounds) return;
+    chart.setOption(baseOption(), { notMerge: true });
+    chart.setOption({ series: state.stripSeries });
+    recompute(); // also refreshes the export preview (view listeners)
   }
 
   // ---- Sport switch (run / bike / swim): all sports are loaded, switching only redraws ----
@@ -1550,7 +1592,7 @@
       const textStyle = (text, x, align) => ({
         type: "text", x, y: y0, style: { text, fill: theme.text2, font: `13px ${FONT}`, align, verticalAlign: "middle" },
       });
-      const stops = VOLUME_RAMP.map((color, i) => ({ offset: i / (VOLUME_RAMP.length - 1), color }));
+      const stops = theme.volume.map((color, i) => ({ offset: i / (theme.volume.length - 1), color }));
       opt.graphic = [
         textStyle(`${months ? "Monats" : "Wochen"}-km  0`, EXPORT_W - right - 132, "right"),
         {
@@ -1597,8 +1639,8 @@
     fontFamily: FONT,
     exportTitle,
     exportName,
-    background: theme.bg,
-    ramp: theme.ramp,
+    get background() { return theme.bg; },
+    get ramp() { return theme.ramp; },
     openSettings: () => {},
     openWizard: () => {},
   };
@@ -1613,6 +1655,7 @@
     const pop = document.getElementById("status-pop");
     if (!pop.hidden && !pop.contains(e.target) && e.target !== el.source) hideStatusPop();
   }, true);
+  if (window.Theme) Theme.onChange(applyTheme);
   renderStatus();
   showData();
   setInterval(checkAutoSync, SYNC_CHECK_MS);

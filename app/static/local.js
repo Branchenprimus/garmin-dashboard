@@ -75,16 +75,18 @@
     return key ? `…${String(key).trim().slice(-4)}` : "";
   }
 
-  // `runs` holds every activity (each with its sport); `zones` are Garmin's per sport.
+  // `runs` holds every activity (each with its sport); `zones` are Garmin's per sport; `device` is
+  // the watch's name (optional, added without a version bump: older data simply has none yet).
   function emptyData() {
-    return { v: DATA_VERSION, runs: [], zones: null, complete: false, lastSuccess: null, lastAttempt: null, lastError: null };
+    return { v: DATA_VERSION, runs: [], zones: null, device: null, complete: false, lastSuccess: null, lastAttempt: null, lastError: null };
   }
 
   function normalizeData(raw) {
     if (!raw || typeof raw !== "object" || raw.v !== DATA_VERSION) return emptyData();
     const runs = Array.isArray(raw.runs) ? raw.runs.filter((r) => isRun(r) && SPORTS.includes(r.sport)) : [];
     const zones = raw.zones && typeof raw.zones === "object" && !Array.isArray(raw.zones.floors) ? raw.zones : null;
-    return Object.assign(emptyData(), raw, { runs, zones });
+    const device = typeof raw.device === "string" && raw.device ? raw.device.slice(0, 60) : null;
+    return Object.assign(emptyData(), raw, { runs, zones, device });
   }
 
   // ---- storage (browser only); every access may throw in private mode or with blocked storage ----

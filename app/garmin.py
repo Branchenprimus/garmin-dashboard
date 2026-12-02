@@ -137,8 +137,36 @@ class GarminClient:
     def get_hr_zones(self) -> dict | None:
         return parse_hr_zones(self._get_json(HR_ZONES_PATH, {}))
 
+    def get_device_name(self, device_id: object = None) -> str | None:
+        return device_name(self._get_json(DEVICES_PATH, {}), device_id)
+
 
 HR_ZONES_PATH = "/biometric-service/heartRateZones/v2"
+DEVICES_PATH = "/device-service/deviceregistration/devices"
+
+# Name fields of a registered device, most personal first ("Jans Forerunner" before "Forerunner 265").
+_DEVICE_NAME_FIELDS = ("displayName", "deviceName", "productDisplayName")
+
+
+def device_name(data: object, device_id: object = None) -> str | None:
+    """Name of the watch as the Garmin app shows it.
+
+    The device that recorded the newest activity (device_id) if it is registered, else the
+    primary activity tracker, else the first device. None without a usable name.
+    """
+    devices = [d for d in data if isinstance(d, dict)] if isinstance(data, list) else []
+    if not devices:
+        return None
+    chosen = None
+    if device_id not in (None, ""):
+        chosen = next((d for d in devices if str(d.get("deviceId")) == str(device_id)), None)
+    if chosen is None:
+        chosen = next((d for d in devices if d.get("primaryActivityTrackerIndicator") is True), devices[0])
+    for field in _DEVICE_NAME_FIELDS:
+        name = chosen.get(field)
+        if isinstance(name, str) and name.strip():
+            return name.strip()[:60]
+    return None
 
 # Our sport key -> Garmin activity type (parent type: includes trail/treadmill, road/indoor, pool/open water)
 # and Garmin's HR-zone sport.

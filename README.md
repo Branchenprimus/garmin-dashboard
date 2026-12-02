@@ -32,7 +32,8 @@ Läufe, Radfahrten oder Schwimmeinheiten (Datum × Pace bzw. Tempo, Farbe = Ø H
 | Zurücksetzen | Standardansicht wiederherstellen |
 | Entwicklung (Tabelle mit Pfeil) | Kennzahlen des Zeitfensters gegen den gleich langen Zeitraum davor, als Kacheln mit Änderung (grün besser, rot schlechter) und Wochenverlauf; unten die aktuelle Ansicht in Zahlen. Siehe „Entwicklung“ |
 | Export (Quadrat mit Pfeil) | Vorschau und Download: PNG (1920 × 1080), SVG oder Vektor-PDF der aktuellen Ansicht in 16:9, ohne Regler und Bedienelemente, mit optionaler Titelzeile. Dateiname `garmin-datenanalyse-<sportart>-<datum>.<format>` |
-| Zahnrad | Einstellungen: Garmin-Schlüssel, Auto-Sync, HF-Zonen (bei Garmin-Zonen mit der max. HF laut Garmin) |
+| Zahnrad | Einstellungen: Farbschema, Garmin-Schlüssel, Auto-Sync, HF-Zonen (bei Garmin-Zonen mit der max. HF laut Garmin) |
+| Status-Pille (neben dem Titel) | Name der Uhr wie in der Garmin-App (Gerät der neuesten Aktivität, sonst das primäre Gerät; ohne Zugriff auf die Geräteliste „Garmin“). Tooltip: letzte Synchronisierung. Bei Fehlern ⓘ antippen |
 | Seitenleiste | Entwicklung, Export und Einstellungen schieben sich von rechts herein und stauchen das Diagramm. Breite an der linken Kante ziehen (oder mit Fokus auf der Kante ←/→, Doppelklick = Standard); sie bleibt im Browser gespeichert. Erneuter Klick aufs Icon, × oder Esc schließt. Auf dem Handy füllt sie den Bildschirm |
 | Status oben links | grün = synchronisiert (Zeitpunkt), grau = Sync läuft, rot = Fehler (Klick zeigt ihn, mit „Erneut versuchen“) |
 
@@ -60,8 +61,23 @@ verankert, sodass neu synchronisierte Läufe sichtbar werden.
   sonst 10-bpm-Bänder; mit eigener max. HF gelten dieselben Zonen für alle) hat eigene
   Punkte und eine Trendlinie, die ihre Punkte zeitlich verbindet. Ab Stufe 2
   bleiben die Einzelläufe blass im Hintergrund.
-- Ein Clusterpunkt liegt auf Ø Datum und Ø Pace seiner Läufe; die neueste Gruppe
-  ist immer vollständig, ein Rest fällt auf die ältesten Läufe.
+- Clusterbildung je HF-Zone (bewusst kein k-means/DBSCAN: es geht um den Verlauf
+  über die Zeit bei gleicher Belastung, nicht um Gruppen im Merkmalsraum):
+  1. Nie über eine Trainingspause hinweg: Die Aktivitäten einer Zone werden dort
+     getrennt, wo der Abstand länger ist als 3 Wochen und als das Dreifache des
+     üblichen (Median-)Abstands dieser Zone. Die Trendlinie hat dort eine Lücke.
+  2. Innerhalb eines Abschnitts Blöcke von *n* aufeinanderfolgenden Aktivitäten,
+     vom Neuesten aus gezählt (der neueste Punkt ist immer vollständig). Ein Rest
+     unter einem halben Block wird dem ältesten Block zugeschlagen statt als
+     verrauschter Einzelpunkt zu stehen; Punkte haben daher *n* bis 1,5·*n*
+     Aktivitäten.
+  3. Physikalisch richtige Mittel: Pace = Gesamtzeit / Gesamtstrecke (nach Strecke
+     gewichtet), Rad-Tempo = Gesamtstrecke / Gesamtzeit, HF nach Zeit gewichtet. Ein
+     25-km-Lauf zählt also mehr als 3 km Auslaufen. Fehlt einer Aktivität die
+     Strecke, gilt für den Punkt das einfache Mittel.
+- Zugeordnet wird nach der Ø HF der Aktivität; ein Intervalltraining mit Ø HF in Z3
+  landet also in Z3, auch wenn es Z2- und Z5-Abschnitte hatte (Garmin liefert in der
+  Suche keine Zeit-in-Zone je Aktivität).
 - Verschieben und Zoomen ändern nur die Ansicht; Daten werden nur bei HF-Filter
   oder Clusterstufe neu berechnet. Deshalb laufen Punkte im selben Frame mit.
 - Die Pace-Achse endet kurz nach den langsamsten 2 % (Gehpausen, GPS-Fehler);
@@ -74,7 +90,17 @@ Alle Kennzahlen gelten für die gewählte Sportart und das aktuelle Zeitfenster 
 Aktivitäten darin, unabhängig vom HF-Filter) und vergleichen mit dem gleich langen
 Zeitraum direkt davor. Liegt das Fenster am Anfang der Daten, gibt es keinen Vergleich.
 Der Verlauf unter jeder Kachel zeigt die Wochen des Fensters (höchstens 26 Punkte),
-oben ist immer besser.
+oben ist immer besser. Die Kacheln rechnen beim Verschieben und Zoomen live mit
+(einmal je Bildschirm-Frame).
+
+## Farbschemata
+
+Wald (Standard), One Dark, Dracula, Nord, Monokai (dunkel), Solarized Light und
+GitHub Light (hell), angelehnt an die bekannten Editor-Themes. Gewählt in den
+Einstellungen, gespeichert im Browser unter `laufanalyse.theme` (eigener Schlüssel,
+Garmin-Schlüssel und Einstellungen bleiben unberührt). Das Schema gilt auch für
+Exporte. Die Farben sind CSS-Variablen je `[data-theme]` in `app.css`; die
+HF-Skala wird auf dunklen Schemata nach oben heller, auf hellen dunkler.
 
 | Gruppe | Kennzahl |
 | --- | --- |

@@ -1,5 +1,12 @@
 :root {
-  color-scheme: dark;
+  --font: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+/* Colour themes (picked in the settings, see theme.js). The selectors also match the small
+   previews in the theme picker, which carry data-theme themselves.
+   --hr-1..5: heart-rate ramp low -> high; on dark themes lightness rises, on light ones it falls,
+   so high heart rates always stand out most from the background. */
+:root, [data-theme="forest"] {
   --surface-0: #0d110f;
   --surface-1: #141a17;
   --surface-2: #1d2521;
@@ -9,18 +16,166 @@
   --text-secondary: #c2bdb1;
   --text-muted: #8d897f;
   --accent: #9ad1b4;
+  --on-accent: #0d110f;
   --ok: #7fd39b;
   --error: #ff7a7a;
   --danger-bg: #3a1f22;
   --week-line: #2b3631;
-  /* Heart-rate ramp: low -> high, lightness rises monotonically. */
+  --shadow: rgba(0, 0, 0, 0.5);
+  --backdrop: var(--backdrop);
   --hr-1: #4b57da;
   --hr-2: #bd56c6;
   --hr-3: #f6657a;
   --hr-4: #ff9c4a;
   --hr-5: #ffdc62;
-  --font: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
 }
+
+[data-theme="one-dark"] {
+  --surface-0: #1e2227;
+  --surface-1: #282c34;
+  --surface-2: #2f343e;
+  --border: #3e4451;
+  --grid: #2a2f37;
+  --text-primary: #dcdfe4;
+  --text-secondary: #abb2bf;
+  --text-muted: #8a909c;
+  --accent: #61afef;
+  --on-accent: #1e2227;
+  --ok: #98c379;
+  --error: #e06c75;
+  --danger-bg: #3d2429;
+  --week-line: #323843;
+  --shadow: rgba(0, 0, 0, 0.5);
+  --backdrop: rgba(10, 12, 15, 0.62);
+  --hr-1: #4f6fd6;
+  --hr-2: #b064d6;
+  --hr-3: #e06c75;
+  --hr-4: #d19a66;
+  --hr-5: #e5c07b;
+}
+
+[data-theme="dracula"] {
+  --surface-0: #1e1f29;
+  --surface-1: #282a36;
+  --surface-2: #343746;
+  --border: #44475a;
+  --grid: #2d2f3d;
+  --text-primary: #f8f8f2;
+  --text-secondary: #cfd0e0;
+  --text-muted: #9196b8;
+  --accent: #bd93f9;
+  --on-accent: #1e1f29;
+  --ok: #50fa7b;
+  --error: #ff5555;
+  --danger-bg: #44222c;
+  --week-line: #363948;
+  --shadow: var(--shadow);
+  --backdrop: rgba(12, 12, 18, 0.62);
+  --hr-1: #5a6cf0;
+  --hr-2: #b37bf7;
+  --hr-3: #ff79c6;
+  --hr-4: #ffb86c;
+  --hr-5: #f1fa8c;
+}
+
+[data-theme="nord"] {
+  --surface-0: #2b303b;
+  --surface-1: #333a47;
+  --surface-2: #3b4252;
+  --border: #4c566a;
+  --grid: #363d4a;
+  --text-primary: #eceff4;
+  --text-secondary: #d8dee9;
+  --text-muted: #a0a9ba;
+  --accent: #88c0d0;
+  --on-accent: #2b303b;
+  --ok: #a3be8c;
+  --error: #e0858d;
+  --danger-bg: #4a3339;
+  --week-line: #3f4756;
+  --shadow: var(--shadow);
+  --backdrop: rgba(20, 23, 29, 0.62);
+  --hr-1: #6c8fd0;
+  --hr-2: #b48ead;
+  --hr-3: #d0707a;
+  --hr-4: #d08770;
+  --hr-5: #ebcb8b;
+}
+
+[data-theme="monokai"] {
+  --surface-0: #1e1f1c;
+  --surface-1: #272822;
+  --surface-2: #34352e;
+  --border: #49483e;
+  --grid: #2d2e28;
+  --text-primary: #f8f8f2;
+  --text-secondary: #cfcfc2;
+  --text-muted: #949386;
+  --accent: #a6e22e;
+  --on-accent: #1e1f1c;
+  --ok: #a6e22e;
+  --error: #f92672;
+  --danger-bg: #44202d;
+  --week-line: #35362f;
+  --shadow: var(--shadow);
+  --backdrop: rgba(10, 10, 8, 0.62);
+  --hr-1: #5c7cfa;
+  --hr-2: #ae81ff;
+  --hr-3: #f92672;
+  --hr-4: #fd971f;
+  --hr-5: #e6db74;
+}
+
+[data-theme="solarized-light"] {
+  --surface-0: #fdf6e3;
+  --surface-1: #eee8d5;
+  --surface-2: #e7e0ca;
+  --border: #d3cbb4;
+  --grid: #ece5d0;
+  --text-primary: #073642;
+  --text-secondary: #4a5f66;
+  --text-muted: #6f7f80;
+  --accent: #268bd2;
+  --on-accent: #fdf6e3;
+  --ok: #5f7a00;
+  --error: #c9302c;
+  --danger-bg: #f6ddd3;
+  --week-line: #e6dec7;
+  --shadow: rgba(88, 110, 117, 0.3);
+  --backdrop: rgba(7, 54, 66, 0.35);
+  --hr-1: #6aaee6;
+  --hr-2: #6c71c4;
+  --hr-3: #d33682;
+  --hr-4: #dc322f;
+  --hr-5: #8f2a0e;
+}
+
+[data-theme="github-light"] {
+  --surface-0: #ffffff;
+  --surface-1: #f6f8fa;
+  --surface-2: #eef1f4;
+  --border: #d0d7de;
+  --grid: #eef1f4;
+  --text-primary: #1f2328;
+  --text-secondary: #424a53;
+  --text-muted: #636c76;
+  --accent: #0969da;
+  --on-accent: #ffffff;
+  --ok: #1a7f37;
+  --error: #cf222e;
+  --danger-bg: #ffebe9;
+  --week-line: #e8ebef;
+  --shadow: rgba(31, 35, 40, 0.2);
+  --backdrop: rgba(31, 35, 40, 0.35);
+  --hr-1: #54aeff;
+  --hr-2: #8250df;
+  --hr-3: #bf3989;
+  --hr-4: #cf222e;
+  --hr-5: #7d2500;
+}
+
+:root { color-scheme: dark; }
+:root[data-theme="solarized-light"], :root[data-theme="github-light"] { color-scheme: light; }
 
 * { box-sizing: border-box; }
 
@@ -64,6 +219,9 @@ body {
   font-size: 0.8rem;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  max-width: 30ch; /* long watch names */
+  overflow: hidden;
+  text-overflow: ellipsis;
   cursor: pointer;
 }
 .badge:hover { border-color: var(--text-muted); }
@@ -105,8 +263,8 @@ body {
 }
 .sport svg .fill { fill: currentColor; stroke: none; }
 .sport:hover:not(:disabled) { color: var(--text-primary); background: var(--surface-2); }
-.sport[aria-pressed="true"] { color: #0d110f; background: var(--accent); }
-.sport[aria-pressed="true"]:hover { color: #0d110f; background: var(--accent); filter: brightness(1.08); }
+.sport[aria-pressed="true"] { color: var(--on-accent); background: var(--accent); }
+.sport[aria-pressed="true"]:hover { color: var(--on-accent); background: var(--accent); filter: brightness(1.08); }
 .sport:disabled { opacity: 0.35; cursor: default; }
 .sport:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
@@ -126,7 +284,7 @@ body {
 }
 .button:hover { border-color: var(--accent); }
 .button:disabled { opacity: 0.55; cursor: default; }
-.button--primary { background: var(--accent); border-color: var(--accent); color: #0d110f; font-weight: 600; }
+.button--primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
 .button--primary:hover { filter: brightness(1.08); }
 .button--danger { color: var(--error); }
 .button--danger:hover { border-color: var(--error); background: var(--danger-bg); }
@@ -237,7 +395,7 @@ body {
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--surface-2);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 12px 32px var(--shadow);
 }
 .popover[hidden] { display: none; }
 .popover__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -310,10 +468,10 @@ body {
   border-radius: 16px;
   background: var(--surface-1);
   color: var(--text-primary);
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 24px 60px var(--shadow);
   overflow-y: auto;
 }
-.dialog::backdrop { background: rgba(5, 8, 6, 0.62); }
+.dialog::backdrop { background: var(--backdrop); }
 .dialog__head {
   position: sticky;
   top: 0;
@@ -591,3 +749,31 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .panel { transition: none; }
 }
+
+/* Theme picker: each option previews its own palette (it carries data-theme). */
+.themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.theme-opt {
+  position: relative;
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-1);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+.theme-opt input { position: absolute; opacity: 0; pointer-events: none; }
+.theme-opt:has(input:checked) { outline: 2px solid var(--accent); outline-offset: 1px; }
+.theme-opt:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 3px; }
+.theme-opt__preview { display: grid; gap: 6px; padding: 8px; border-radius: 6px; background: var(--surface-0); }
+.theme-opt__bar { height: 6px; border-radius: 3px; background: var(--accent); width: 55%; }
+.theme-opt__ramp { display: flex; gap: 3px; }
+.theme-opt__ramp span { flex: 1; height: 10px; border-radius: 2px; }
+.theme-opt__ramp span:nth-child(1) { background: var(--hr-1); }
+.theme-opt__ramp span:nth-child(2) { background: var(--hr-2); }
+.theme-opt__ramp span:nth-child(3) { background: var(--hr-3); }
+.theme-opt__ramp span:nth-child(4) { background: var(--hr-4); }
+.theme-opt__ramp span:nth-child(5) { background: var(--hr-5); }
+.theme-opt__name { display: flex; justify-content: space-between; gap: 6px; font-size: 0.92rem; font-weight: 600; }
+.theme-opt__kind { color: var(--text-muted); font-weight: 400; }

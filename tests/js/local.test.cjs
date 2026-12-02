@@ -84,3 +84,14 @@ test("a new data format drops only the run copy, never key or settings", () => {
     delete globalThis.localStorage;
   }
 });
+
+test("the watch name is kept with the data, without a version bump", () => {
+  const { normalizeData, emptyData } = require("../../app/static/local.js");
+  assert.equal(emptyData().device, null);
+  const raw = Object.assign(emptyData(), { device: "Jans Forerunner" });
+  assert.equal(normalizeData(raw).device, "Jans Forerunner");
+  assert.equal(normalizeData(Object.assign(emptyData(), { device: 42 })).device, null);
+  const old = emptyData();
+  delete old.device; // stored before the field existed
+  assert.equal(normalizeData(old).device, null);
+});

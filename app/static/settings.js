@@ -79,7 +79,7 @@
       name.scope = "row";
       const swatch = document.createElement("span");
       swatch.className = "zones__swatch";
-      swatch.style.background = app.ramp[i];
+      swatch.style.background = `var(--hr-${i + 1})`; // follows the theme
       name.append(swatch, `Z${i + 1}`);
       const bpm = document.createElement("td");
       bpm.textContent = i < 4 ? `${lo}–${zones.floors[i + 1] - 1}` : max ? `${lo}–${max}` : `≥ ${lo}`;
@@ -186,6 +186,41 @@
     s.keyInput.value = "";
     setMsg(s.keyMsg, "");
   });
+
+  // Theme picker: one radio per theme; each option previews its own palette via data-theme.
+  function buildThemes() {
+    const box = $("themes");
+    if (!box || !window.Theme) return;
+    box.replaceChildren(...Theme.list.map((t) => {
+      const opt = document.createElement("label");
+      opt.className = "theme-opt";
+      opt.dataset.theme = t.id;
+      const input = document.createElement("input");
+      input.type = "radio";
+      input.name = "theme";
+      input.value = t.id;
+      input.checked = t.id === Theme.current;
+      input.addEventListener("change", () => { if (input.checked) Theme.set(t.id); });
+      const preview = document.createElement("span");
+      preview.className = "theme-opt__preview";
+      preview.setAttribute("aria-hidden", "true");
+      const bar = document.createElement("span");
+      bar.className = "theme-opt__bar";
+      const ramp = document.createElement("span");
+      ramp.className = "theme-opt__ramp";
+      for (let i = 0; i < 5; i++) ramp.append(document.createElement("span"));
+      preview.append(bar, ramp);
+      const name = document.createElement("span");
+      name.className = "theme-opt__name";
+      const kind = document.createElement("span");
+      kind.className = "theme-opt__kind";
+      kind.textContent = t.kind;
+      name.append(t.label, kind);
+      opt.append(input, preview, name);
+      return opt;
+    }));
+  }
+  buildThemes();
 
   Panel.onOpen("settings", renderSettings);
   app.openSettings = () => Panel.open("settings");

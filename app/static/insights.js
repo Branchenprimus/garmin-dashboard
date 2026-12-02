@@ -171,11 +171,11 @@
     }));
   }
 
+  // Live: at most once per frame, so the tiles follow the time window while it is dragged.
   let renderTimer = 0;
   function scheduleRender() {
-    if (!Panel.isOpen("insights")) return;
-    clearTimeout(renderTimer);
-    renderTimer = setTimeout(render, 120);
+    if (!Panel.isOpen("insights") || renderTimer) return;
+    renderTimer = requestAnimationFrame(render);
   }
 
   Panel.onOpen("insights", render);

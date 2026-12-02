@@ -11,18 +11,71 @@ test("group size 1 keeps every run, ordered by time", () => {
   assert.deepEqual(clusters.map((c) => c.t), [0, 1, 2, 3, 4, 5, 6]);
 });
 
-test("groups consecutive runs and keeps the newest group full", () => {
+test("groups consecutive runs, keeps the newest group full, merges a small remainder", () => {
   const clusters = clusterByTime(runs, 3);
-  assert.deepEqual(clusters.map((c) => c.n), [1, 3, 3]);
-  assert.deepEqual(clusters.map((c) => [c.tMin, c.tMax]), [[0, 0], [1, 3], [4, 6]]);
-  const latest = clusters[2];
+  // 7 = 1 + 3 + 3: the lone oldest run would be a noisy point of its own, it joins the next block.
+  assert.deepEqual(clusters.map((c) => c.n), [4, 3]);
+  assert.deepEqual(clusters.map((c) => [c.tMin, c.tMax]), [[0, 3], [4, 6]]);
+  const latest = clusters[1];
   assert.equal(latest.t, 5);
   assert.ok(Math.abs(latest.pace - 5.5) < 1e-9);
-  assert.equal(latest.hr, 135);
+  // Time weighted: the slower run (longer time) pulls the mean slightly towards its HR.
+  const w = [5.6, 5.5, 5.4];
+  assert.ok(Math.abs(latest.hr - (134 * w[0] + 135 * w[1] + 136 * w[2]) / (w[0] + w[1] + w[2])) < 1e-9);
   assert.equal(latest.hrMin, 134);
   assert.equal(latest.hrMax, 136);
   assert.equal(latest.distance, 10);
   assert.equal(latest.totalDistance, 30);
+});
+
+test("a remainder of at least half a block stays a point of its own", () => {
+  assert.deepEqual(clusterByTime(runs, 4).map((c) => c.n), [3, 4]);
+  assert.deepEqual(clusterByTime(runs, 5).map((c) => c.n), [7]); // 2 < ceil(5/2) = 3 -> merged
+});
+
+test("pace is total time over total distance, HR time weighted", () => {
+  const mixed = [
+    { t: 1, pace: 6, hr: 140, distance: 20, duration: 120 },
+    { t: 2, pace: 4, hr: 160, distance: 5, duration: 20 },
+  ];
+  const [c] = clusterByTime(mixed, 2);
+  assert.ok(Math.abs(c.pace - 140 / 25) < 1e-9); // 5:36, not the plain mean 5:00
+  assert.ok(Math.abs(c.hr - (140 * 120 + 160 * 20) / 140) < 1e-9);
+});
+
+test("speed is total distance over total time (bike)", () => {
+  const rides = [
+    { t: 1, pace: 30, hr: 140, distance: 60 }, // 2 h
+    { t: 2, pace: 20, hr: 140, distance: 20 }, // 1 h
+  ];
+  const [c] = clusterByTime(rides, 2, { inverse: false });
+  assert.ok(Math.abs(c.pace - 80 / 3) < 1e-9);
+});
+
+test("missing distances fall back to plain means", () => {
+  const [c] = clusterByTime([{ t: 1, pace: 6, hr: 140, distance: 0 }, { t: 2, pace: 4, hr: 150, distance: 10 }], 2);
+  assert.equal(c.pace, 5);
+  assert.equal(c.hr, 145);
+});
+
+test("groups never span a training break", () => {
+  const DAY = 86400000;
+  // Every 2 days, then a 60 day break, then every 2 days again.
+  const days = [0, 2, 4, 6, 8, 68, 70, 72];
+  const rs = days.map((d) => ({ t: d * DAY, pace: 5, hr: 140, distance: 10 }));
+  const clusters = clusterByTime(rs, 4);
+  assert.deepEqual(clusters.map((c) => c.n), [5, 3]);
+  assert.deepEqual(clusters.map((c) => c.gapBefore), [false, true]);
+  assert.equal(clusters[0].tMax, 8 * DAY);
+  // Every run on its own: no segments, no gaps.
+  assert.ok(clusterByTime(rs, 1).every((c) => !c.gapBefore));
+});
+
+test("the break threshold follows the band's usual rhythm", () => {
+  const DAY = 86400000;
+  // A band trained every 14 days: a 30 day gap is normal there (3 x 14 = 42 days), no break.
+  const rs = [0, 14, 28, 42, 72, 86].map((d) => ({ t: d * DAY, pace: 5, hr: 170, distance: 8 }));
+  assert.ok(clusterByTime(rs, 3).every((c) => !c.gapBefore));
 });
 
 test("group size larger than the run count gives one point", () => {

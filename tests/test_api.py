@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from app.config import Settings
 from app.demo_data import generate_activities, generate_runs
-from app.garmin import HR_ZONES_PATH, TOKEN_PATH, activity_from_item, parse_hr_zones, run_from_activity
+from app.garmin import DEVICES_PATH, HR_ZONES_PATH, TOKEN_PATH, activity_from_item, device_name, parse_hr_zones, run_from_activity
 from app.main import app, create_app
 
 API_KEY = "test-key-not-real"
@@ -42,6 +42,12 @@ class FakeGarmin:
         self.search_params: list[dict] = []
         self.token_status = 200
         self.zones_status = 200
+        self.devices_status = 200
+        self.devices = [
+            {"deviceId": 7, "displayName": "Alte Uhr", "productDisplayName": "Forerunner 245"},
+            {"deviceId": 8, "displayName": "Jans Forerunner", "productDisplayName": "Forerunner 265",
+             "primaryActivityTrackerIndicator": True},
+        ]
         self.zones = [
             {"sport": "RUNNING", "trainingMethod": "HR_MAX", "zone1Floor": 95, "zone2Floor": 114, "zone3Floor": 133,
              "zone4Floor": 152, "zone5Floor": 171, "maxHeartRateUsed": 190},
@@ -55,6 +61,8 @@ class FakeGarmin:
                 return httpx.Response(self.token_status, text="secret-body")
             return httpx.Response(200, text=jwt(2_000_000_000))
         assert request.headers["authorization"].startswith("Bearer header.")
+        if request.url.path == DEVICES_PATH:
+            return httpx.Response(self.devices_status, json=self.devices if self.devices_status == 200 else {})
         if request.url.path == HR_ZONES_PATH:
             return httpx.Response(self.zones_status, json=self.zones if self.zones_status == 200 else {})
         params = dict(request.url.params)
@@ -190,6 +198,27 @@ def test_incremental_sync_asks_only_from_since():
     assert [r["id"] for r in body["runs"]] == ["1004", "1005"]
     assert fake.search_params[0]["startDate"] == "2026-11-04"
     assert fake.search_params[0]["endDate"] > date.today().isoformat()
+
+
+def test_sync_names_the_watch_of_the_newest_activity():
+    old = activity(1, "2026-11-01") | {"deviceId": 8}
+    new = activity(2, "2026-11-05") | {"deviceId": 7}
+    fake = FakeGarmin([old, new])
+    with fake.app() as client:
+        assert client.post("/api/garmin/sync", json={"key": API_KEY}).json()["device"] == "Alte Uhr"
+        fake.devices_status = 403  # no access to the device list: sync still works, no name
+        res = client.post("/api/garmin/sync", json={"key": API_KEY})
+    assert res.status_code == 200
+    assert res.json()["device"] is None
+
+
+def test_device_name_fallbacks():
+    devices = [{"deviceId": 1, "productDisplayName": "Edge 540"}, {"deviceId": 2, "displayName": " ", "productDisplayName": "fenix 8", "primaryActivityTrackerIndicator": True}]
+    assert device_name(devices, 1) == "Edge 540"
+    assert device_name(devices, 99) == "fenix 8"  # unknown id: primary tracker, product name
+    assert device_name(devices) == "fenix 8"
+    assert device_name({}, 1) is None
+    assert device_name([], None) is None
 
 
 def test_zone_failure_does_not_fail_sync():

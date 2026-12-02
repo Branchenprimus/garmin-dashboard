@@ -17,16 +17,22 @@ MAX_PAGES = 500
 
 
 def fetch_runs(client: GarminClient, *, page_size: int, since: date | None, today: date | None = None) -> dict:
-    """All run, bike and swim activities (since=None) or those from `since` on, plus HR zones per sport."""
+    """All run, bike and swim activities (since=None) or those from `since` on, plus HR zones per sport
+    and the name of the watch that recorded the newest activity."""
     end = (today or date.today()) + timedelta(days=1) if since else None
     runs: list[dict] = []
     fetched = 0
+    newest: tuple[str, object] | None = None  # (start, deviceId) of the newest activity seen
     for sport, (activity_type, _) in SPORTS.items():
         for page in range(MAX_PAGES):
             batch = client.search_activities(
                 start=page * page_size, limit=page_size, start_date=since, end_date=end, activity_type=activity_type
             )
             fetched += len(batch)
+            for item in batch:
+                start = item.get("startTimeLocal")
+                if isinstance(start, str) and item.get("deviceId") is not None and (newest is None or start > newest[0]):
+                    newest = (start, item.get("deviceId"))
             runs.extend(run for run in (activity_from_item(item, sport) for item in batch) if run)
             if len(batch) < page_size:
                 break
@@ -37,5 +43,10 @@ def fetch_runs(client: GarminClient, *, page_size: int, since: date | None, toda
     except GarminError as exc:  # zones are optional; the browser keeps the last ones
         _LOGGER.warning("Garmin HR zones not read: %s", exc)
         zones = None
+    try:
+        device = client.get_device_name(newest[1] if newest else None)
+    except GarminError as exc:  # the name is only for the status pill
+        _LOGGER.warning("Garmin device name not read: %s", exc)
+        device = None
     runs.sort(key=lambda r: r["start"])
-    return {"runs": runs, "hr_zones": zones, "fetched": fetched, "full": since is None}
+    return {"runs": runs, "hr_zones": zones, "device": device, "fetched": fetched, "full": since is None}

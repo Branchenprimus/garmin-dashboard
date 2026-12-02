@@ -1,28 +1,61 @@
-// Groups runs in time: sort by date and take blocks of `groupSize` consecutive runs,
-// counted back from the newest run so the latest point is always a full group
-// (a smaller remainder falls on the oldest runs). groupSize 1 keeps every run.
+// Groups activities in time, per HR band (see clusterByBand). Rules, in this order:
+//  1. Never across a break: a band's activities are first split into segments wherever the gap
+//     to the previous one is clearly longer than usual for that band (see breakGap).
+//  2. Within a segment, blocks of `groupSize` consecutive activities, counted back from the
+//     newest, so the latest point is always a full group. A remainder smaller than half a block
+//     joins the oldest block of its segment instead of standing alone as a noisy point.
+//  3. Physically correct means: pace = total time / total distance (distance weighted), speed =
+//     total distance / total time (time weighted), HR time weighted. A 25 km run counts more
+//     than a 3 km jog, just as it does on the watch's lap summary.
+// groupSize 1 keeps every activity.
 (function (root) {
   "use strict";
 
-  function summarize(members) {
+  const DAY = 24 * 60 * 60 * 1000;
+  const MIN_BREAK = 21 * DAY; // a gap of three weeks is always a break
+  const BREAK_FACTOR = 3; // ... and so is one three times the band's typical (median) gap
+
+  // Time of an activity in minutes: recorded duration, else derived from distance and metric.
+  function minutes(run, inverse) {
+    if (run.duration > 0) return run.duration;
+    if (!(run.distance > 0) || !(run.pace > 0)) return 0;
+    return inverse ? run.pace * run.distance : (run.distance / run.pace) * 60;
+  }
+
+  function summarize(members, inverse) {
     const n = members.length;
     let sumT = 0, sumPace = 0, sumHr = 0, sumDistance = 0;
+    let wPace = 0, wPaceSum = 0, wHr = 0, wHrSum = 0;
     let hrMin = Infinity, hrMax = -Infinity, paceMin = Infinity, paceMax = -Infinity;
     for (const run of members) {
       sumT += run.t;
       sumPace += run.pace;
       sumHr += run.hr;
       sumDistance += run.distance;
+      if (run.distance > 0) {
+        // Pace weighted by distance; speed by time (= distance / speed).
+        const w = inverse ? run.distance : run.distance / run.pace;
+        wPace += w;
+        wPaceSum += w * run.pace;
+      }
+      const m = minutes(run, inverse);
+      if (m > 0) {
+        wHr += m;
+        wHrSum += m * run.hr;
+      }
       if (run.hr < hrMin) hrMin = run.hr;
       if (run.hr > hrMax) hrMax = run.hr;
       if (run.pace < paceMin) paceMin = run.pace;
       if (run.pace > paceMax) paceMax = run.pace;
     }
+    // Weights only if every member has one; otherwise a plain mean (no silent half-weighting).
+    const allDist = members.every((r) => r.distance > 0);
+    const allTime = members.every((r) => minutes(r, inverse) > 0);
     return {
       n,
       t: sumT / n,
-      pace: sumPace / n,
-      hr: sumHr / n,
+      pace: allDist && wPace > 0 ? wPaceSum / wPace : sumPace / n,
+      hr: allTime && wHr > 0 ? wHrSum / wHr : sumHr / n,
       hrMin,
       hrMax,
       paceMin,
@@ -31,18 +64,65 @@
       tMax: members[n - 1].t,
       distance: sumDistance / n,
       totalDistance: sumDistance,
+      gapBefore: false,
       members,
     };
   }
 
-  function clusterByTime(runs, groupSize) {
+  function median(xs) {
+    const s = xs.slice().sort((a, b) => a - b);
+    const m = s.length >> 1;
+    return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+  }
+
+  // Gap (ms) from which two activities of a band count as separated by a break.
+  function breakGap(sorted) {
+    if (sorted.length < 3) return MIN_BREAK;
+    const gaps = [];
+    for (let i = 1; i < sorted.length; i++) gaps.push(sorted[i].t - sorted[i - 1].t);
+    return Math.max(MIN_BREAK, BREAK_FACTOR * median(gaps));
+  }
+
+  function segments(sorted, gap) {
+    const out = [];
+    let cur = [];
+    for (const run of sorted) {
+      if (cur.length && run.t - cur[cur.length - 1].t > gap) {
+        out.push(cur);
+        cur = [];
+      }
+      cur.push(run);
+    }
+    if (cur.length) out.push(cur);
+    return out;
+  }
+
+  // Index ranges [start, end) of the blocks of one segment, oldest first.
+  function blocks(len, size) {
+    const out = [];
+    for (let end = len; end > 0; end -= size) out.push([Math.max(0, end - size), end]);
+    out.reverse();
+    if (out.length > 1 && out[0][1] - out[0][0] < Math.ceil(size / 2)) {
+      out[1][0] = 0; // the small remainder joins the next (older end) block
+      out.shift();
+    }
+    return out;
+  }
+
+  function clusterByTime(runs, groupSize, opts) {
     const size = Math.max(1, Math.floor(Number(groupSize) || 1));
+    const inverse = !opts || opts.inverse !== false;
     const sorted = runs.slice().sort((a, b) => a.t - b.t);
     const clusters = [];
-    for (let end = sorted.length; end > 0; end -= size) {
-      clusters.push(summarize(sorted.slice(Math.max(0, end - size), end)));
-    }
-    return clusters.reverse();
+    const segs = size === 1 ? [sorted] : segments(sorted, breakGap(sorted));
+    segs.forEach((seg, k) => {
+      blocks(seg.length, size).forEach(([a, b], i) => {
+        const c = summarize(seg.slice(a, b), inverse);
+        c.gapBefore = k > 0 && i === 0;
+        clusters.push(c);
+      });
+    });
+    return clusters;
   }
 
   function filterRuns(runs, w) {
@@ -78,15 +158,16 @@
     return -1;
   }
 
-  // Splits runs by HR band, then groups consecutive runs within each band.
-  // Returns per-band cluster lists (each chronological, ready to be connected by a line).
-  function clusterByBand(runs, bands, groupSize) {
+  // Splits runs by HR band, then groups them in time within each band (clusterByTime).
+  // Returns per-band cluster lists (each chronological; a line breaks where gapBefore is set).
+  // opts.inverse: the metric is a pace (lower = faster, default) rather than a speed.
+  function clusterByBand(runs, bands, groupSize, opts) {
     const perBand = bands.map(() => []);
     for (const run of runs) {
       const i = bandIndex(run.hr, bands);
       if (i >= 0) perBand[i].push(run);
     }
-    return perBand.map((bandRuns) => clusterByTime(bandRuns, groupSize));
+    return perBand.map((bandRuns) => clusterByTime(bandRuns, groupSize, opts));
   }
 
   // Monday 00:00 local time of the week containing t.
