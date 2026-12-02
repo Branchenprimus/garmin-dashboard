@@ -836,19 +836,15 @@
     el.levels.replaceChildren(...RunView.LEVELS.map((n) => {
       const label = document.createElement("label");
       label.className = "level";
-      label.title = n === 1 ? "Jede Aktivität ein Punkt" : `${n} aufeinanderfolgende Aktivitäten je Punkt`;
+      const key = levelKey(n);
+      label.title = `${n === 1 ? "Jede Aktivität ein Punkt" : `${n} aufeinanderfolgende Aktivitäten je Punkt`} (Taste ${key})`;
+      label.setAttribute("aria-keyshortcuts", key);
       const input = document.createElement("input");
       input.type = "radio";
       input.name = "group";
       input.value = String(n);
       input.setAttribute("aria-label", n === 1 ? "1 Aktivität je Punkt" : `${n} Aktivitäten je Punkt`);
-      input.addEventListener("change", () => {
-        if (!input.checked) return;
-        state.group = n;
-        syncLevels();
-        scheduleRecompute();
-        scheduleSave();
-      });
+      input.addEventListener("change", () => { if (input.checked) setGroup(n); });
       const num = document.createElement("span");
       num.className = "level__n";
       num.textContent = String(n);
@@ -857,6 +853,30 @@
       label.append(num);
       return label;
     }));
+  }
+
+  function setGroup(n) {
+    if (n === state.group) return;
+    state.group = n;
+    syncLevels();
+    scheduleRecompute();
+    scheduleSave();
+  }
+
+  // Keys 1–9 and 0 pick the 10 levels in order (7 -> 8, 8 -> 10, 9 -> 15, 0 -> 20).
+  function levelKey(n) {
+    return String((RunView.LEVELS.indexOf(n) + 1) % 10);
+  }
+
+  function onLevelKey(e) {
+    if (e.ctrlKey || e.metaKey || e.altKey || !/^[0-9]$/.test(e.key) || !chart || !state.bounds) return;
+    const t = e.target;
+    if (document.querySelector("dialog[open]") || (t && (t.isContentEditable || /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) && t.type !== "radio")) return;
+    const n = RunView.LEVELS[(Number(e.key) + 9) % 10];
+    if (n == null) return;
+    e.preventDefault();
+    hidePopover();
+    setGroup(n);
   }
 
   function syncLevels() {
@@ -908,6 +928,8 @@
     if (zoom) e.preventDefault();
     if (debugWheel) showWheelDebug(e, mode, zoom);
     if (!state.bounds || !chart) return;
+    // Dialogs and popovers lie over the chart: their content scrolls normally.
+    if (document.querySelector("dialog[open]") || (e.target.closest && e.target.closest(".popover"))) return;
     const at = pointerInGrid(e);
     if (!at) return;
     e.preventDefault();
@@ -1304,6 +1326,7 @@
     }).observe(el.chart);
 
     buildLevels();
+    document.addEventListener("keydown", onLevelKey);
     el.reset.addEventListener("click", resetView);
     for (const button of el.sports.querySelectorAll("[data-sport]")) {
       button.addEventListener("click", () => setSport(button.dataset.sport));

@@ -28,7 +28,7 @@ Läufe, Radfahrten oder Schwimmeinheiten (Datum × Pace bzw. Tempo, Farbe = Ø H
 | Linker / unterer Slider | Pace- bzw. Datumsfenster; Griffe ändern die Größe, Fläche verschiebt |
 | Farbbalken oben | Farbskala der Ø Herzfrequenz und zugleich HF-Filter (zwei Griffe) |
 | Legende | Garmin-HF-Zonen ein-/ausblenden |
-| Rechte Leiste | 10 Cluster-Stufen (1, 2, 3, 4, 5, 6, 8, 10, 15, 20) als Mini-Grafik mit *n* Punkten; Klick auf Stufe *n* fasst je *n* zeitlich aufeinanderfolgende Läufe **innerhalb einer HF-Zone** zusammen |
+| Rechte Leiste | 10 Cluster-Stufen (1, 2, 3, 4, 5, 6, 8, 10, 15, 20) als Mini-Grafik mit *n* Punkten; Klick auf Stufe *n* fasst je *n* zeitlich aufeinanderfolgende Aktivitäten **innerhalb einer HF-Zone** zusammen. Tastatur: 1–9 und 0 wählen die Stufen der Reihe nach (1→1 … 6→6, 7→8, 8→10, 9→15, 0→20) |
 | Zurücksetzen | Standardansicht wiederherstellen |
 | Export (Quadrat mit Pfeil) | Dialog mit Vorschau: PNG (1920 × 1080), SVG oder Vektor-PDF der aktuellen Ansicht in 16:9, ohne Regler und Bedienelemente, mit optionaler Titelzeile. Dateiname `laufanalyse-<sportart>-<datum>.<format>` |
 | Zahnrad | Einstellungen: aktuelle Ansicht in Zahlen (sichtbare Einheiten, Zeitraum, Achsenbereich, HF-Filter, Cluster, Ausreißer), Garmin-Schlüssel, Auto-Sync, HF-Zonen |
