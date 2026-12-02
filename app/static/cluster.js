@@ -159,7 +159,7 @@
   }
 
   // Splits runs by HR band, then groups them in time within each band (clusterByTime).
-  // Returns per-band cluster lists (each chronological; a line breaks where gapBefore is set).
+  // Returns per-band cluster lists (each chronological; gapBefore marks the first after a break).
   // opts.inverse: the metric is a pace (lower = faster, default) rather than a speed.
   function clusterByBand(runs, bands, groupSize, opts) {
     const perBand = bands.map(() => []);

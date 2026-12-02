@@ -65,7 +65,8 @@ verankert, sodass neu synchronisierte Läufe sichtbar werden.
   über die Zeit bei gleicher Belastung, nicht um Gruppen im Merkmalsraum):
   1. Nie über eine Trainingspause hinweg: Die Aktivitäten einer Zone werden dort
      getrennt, wo der Abstand länger ist als 3 Wochen und als das Dreifache des
-     üblichen (Median-)Abstands dieser Zone. Die Trendlinie hat dort eine Lücke.
+     üblichen (Median-)Abstands dieser Zone. Die Trendlinie verbindet die Punkte
+     trotzdem durchgehend.
   2. Innerhalb eines Abschnitts Blöcke von *n* aufeinanderfolgenden Aktivitäten,
      vom Neuesten aus gezählt (der neueste Punkt ist immer vollständig). Ein Rest
      unter einem halben Block wird dem ältesten Block zugeschlagen statt als

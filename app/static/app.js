@@ -718,14 +718,9 @@
         return [c.t, c.pace, c.n, c.hr, state.clusters.length - 1];
       });
       series.push({ id: `pts-${band.key}`, data: points });
-      // A line needs at least two points; it connects the band's points in time but not across a
-      // training break ("-" leaves a hole in an ECharts line).
-      const line = [];
-      clusters.forEach((c, i) => {
-        if (c.gapBefore) line.push([c.tMin, "-"]);
-        line.push([points[i][0], points[i][1]]);
-      });
-      series.push({ id: `line-${band.key}`, data: points.length > 1 ? line : [] });
+      // A line needs at least two points; it connects all of the band's points in time, across
+      // training breaks too (the clusters themselves never span a break).
+      series.push({ id: `line-${band.key}`, data: points.length > 1 ? points.map((v) => [v[0], v[1]]) : [] });
       if (points.length) legend.push(bandName(band));
     });
     state.series = series;
