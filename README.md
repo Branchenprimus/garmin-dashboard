@@ -118,6 +118,16 @@ oben ist immer besser. Die Kacheln rechnen beim Verschieben und Zoomen live mit
 | Konstanz | Anteil Wochen mit Training; Wochen in Folge (eine laufende leere Woche bricht die Serie nicht); längste Pause |
 | Garmin | VO2max (letzter Wert), Ø aerober Trainingseffekt, Trainingsbelastung und Höhenmeter je Woche – nur wenn Garmin sie liefert |
 
+## Farbschemata
+
+Wald (Standard), One Dark, Dracula, Nord, Monokai (dunkel), Solarized Light und
+GitHub Light (hell), angelehnt an die bekannten Editor-Themes, mit kräftigen Farben.
+Gewählt in den Einstellungen unter „Darstellung“, gespeichert im Browser unter
+`laufanalyse.theme` (eigener Schlüssel, Garmin-Schlüssel und Einstellungen bleiben
+unberührt). Das Schema gilt auch für Exporte. Die Farben sind CSS-Variablen je
+`[data-theme]` in `app.css`; die HF-Skala wird auf dunklen Schemata nach oben heller,
+auf hellen dunkler.
+
 ## Lokal entwickeln
 
 ```sh
