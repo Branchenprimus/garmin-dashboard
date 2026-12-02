@@ -6,15 +6,19 @@
   <meta name="robots" content="noindex, nofollow">
   <title>Laufanalyse</title>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/static/app.css?v=11">
+  <link rel="stylesheet" href="/static/app.css?v=12">
 </head>
 <body>
   <header class="bar">
     <div class="bar__title">
       <h1>Laufanalyse</h1>
       <button type="button" class="badge" id="source" hidden></button>
+      <div class="sports" id="sports" role="group" aria-label="Sportart" hidden>
+        <button type="button" class="sport" data-sport="run" aria-pressed="true" aria-label="Laufen"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="15.5" cy="4.2" r="2.1" class="fill"/><path d="M6.2 10.4 9.6 7.9h4.2l2.4 3.4 3.2.7M13.8 7.9l-2.9 6.2 3.6 2.6-1 5M10.9 14.1l-1.6 3.4H4.6"/></svg></button>
+        <button type="button" class="sport" data-sport="bike" aria-pressed="false" aria-label="Radfahren"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="5.5" cy="16.5" r="3.7"/><circle cx="18.5" cy="16.5" r="3.7"/><path d="M5.5 16.5 9.3 9.2h7.1L18.5 16.5M9.3 9.2l3.4 7.3H5.5M16.4 9.2 15.4 6h-2.2M12.7 16.5l3.7-7.3M7.6 6.8h3.3"/></svg></button>
+        <button type="button" class="sport" data-sport="swim" aria-pressed="false" aria-label="Schwimmen"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="17.6" cy="7.6" r="2.1" class="fill"/><path d="M3.5 12.6 9 9l3.2 3.4M9 9l4.6-3.1 3 1.4"/><path d="M2 16.6c1.7 0 1.7-1.1 3.3-1.1s1.7 1.1 3.4 1.1 1.7-1.1 3.3-1.1 1.7 1.1 3.3 1.1 1.7-1.1 3.4-1.1 1.6 1.1 3.3 1.1M2 20.6c1.7 0 1.7-1.1 3.3-1.1s1.7 1.1 3.4 1.1 1.7-1.1 3.3-1.1 1.7 1.1 3.3 1.1 1.7-1.1 3.4-1.1 1.6 1.1 3.3 1.1"/></svg></button>
+      </div>
     </div>
-    <p class="bar__stats" id="stats" aria-live="polite">Lade Läufe …</p>
     <div class="bar__tools">
       <div class="volume-key" id="volume-key" hidden>
         <span class="volume-key__name">Wochen-km</span>
@@ -23,6 +27,9 @@
         <span class="volume-key__max"></span>
       </div>
       <button type="button" class="button" id="reset">Zurücksetzen</button>
+      <button type="button" class="button button--icon button--stroke" id="open-export" aria-label="Exportieren" title="Exportieren (PNG, SVG, PDF)">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3.5" y="3.5" width="17" height="17" rx="3.5"/><path d="M12 7.5v8.5M8.2 12.4 12 16.2l3.8-3.8"/></svg>
+      </button>
       <button type="button" class="button button--icon" id="open-settings" aria-label="Einstellungen" title="Einstellungen">
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.4 7.4 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.4 7.4 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a7.5 7.5 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.4 7.4 0 0 0 1.7 1l.4 2.5h4l.4-2.5a7.4 7.4 0 0 0 1.7-1l2.4 1 2-3.4zM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg>
       </button>
@@ -30,11 +37,12 @@
   </header>
 
   <main class="stage">
-    <section class="chart-wrap" aria-label="Punktdiagramm: Pace je Lauf, Farbe zeigt die Herzfrequenz">
-      <div id="chart" class="chart" role="img" aria-label="Läufe nach Datum und Pace, gefärbt nach durchschnittlicher Herzfrequenz"></div>
+    <section class="chart-wrap" aria-label="Punktdiagramm: Pace oder Tempo je Aktivität, Farbe zeigt die Herzfrequenz">
+      <div id="chart" class="chart" role="img" aria-label="Aktivitäten nach Datum und Pace, gefärbt nach durchschnittlicher Herzfrequenz"></div>
+      <p class="empty" id="empty" aria-live="polite">Lade Aktivitäten …</p>
     </section>
     <aside class="cluster" aria-label="Clustering">
-      <span class="cluster__label" id="group-label" title="Zeitlich aufeinanderfolgende Läufe je Punkt">Cluster</span>
+      <span class="cluster__label" id="group-label" title="Zeitlich aufeinanderfolgende Aktivitäten je Punkt">Cluster</span>
       <div class="cluster__levels" id="group-levels" role="radiogroup" aria-labelledby="group-label"></div>
     </aside>
   </main>
@@ -66,6 +74,11 @@
       <h2 id="settings-title">Einstellungen</h2>
       <button type="button" class="popover__close" data-close aria-label="Schließen">×</button>
     </div>
+
+    <section class="dialog__section" aria-labelledby="s-view">
+      <h3 id="s-view">Aktuelle Ansicht</h3>
+      <dl class="stats" id="stats" aria-live="polite"></dl>
+    </section>
 
     <section class="dialog__section" aria-labelledby="s-garmin">
       <h3 id="s-garmin">Garmin-Verbindung</h3>
@@ -122,8 +135,40 @@
       </table>
     </section>
 
-    <p class="dialog__foot">Schlüssel, Läufe und Einstellungen liegen nur in diesem Browser. Der Server leitet
+    <p class="dialog__foot">Schlüssel, Aktivitäten und Einstellungen liegen nur in diesem Browser. Der Server leitet
       Anfragen an Garmin nur weiter und speichert nichts.</p>
+  </dialog>
+
+  <dialog class="dialog export" id="export" aria-labelledby="export-title">
+    <div class="dialog__head">
+      <h2 id="export-title">Exportieren</h2>
+      <button type="button" class="popover__close" data-close aria-label="Schließen">×</button>
+    </div>
+    <section class="dialog__section">
+      <figure class="export__preview">
+        <img id="export-img" alt="Vorschau des Exports" width="1280" height="720">
+      </figure>
+      <div class="export__formats" role="radiogroup" aria-label="Format">
+        <label class="format"><input type="radio" name="export-format" value="png" checked>
+          <span class="format__name">PNG</span><span class="format__hint">Bild, 1920 × 1080</span></label>
+        <label class="format"><input type="radio" name="export-format" value="svg">
+          <span class="format__name">SVG</span><span class="format__hint">Vektor, für Web und Grafik</span></label>
+        <label class="format"><input type="radio" name="export-format" value="pdf">
+          <span class="format__name">PDF</span><span class="format__hint">Vektor, zum Drucken und Teilen</span></label>
+      </div>
+      <label class="switch">
+        <input type="checkbox" role="switch" id="export-show-title" checked>
+        <span class="switch__track" aria-hidden="true"></span>
+        <span>Titelzeile</span>
+      </label>
+      <input class="input" id="export-title-input" type="text" maxlength="120" aria-label="Titel">
+      <p class="setting__hint">Exportiert wird die aktuelle Ansicht (Sportart, Zeitfenster, Achsenbereich, HF-Filter, Cluster,
+        ausgeblendete Zonen) im Format 16:9 – ohne Regler und Bedienelemente.</p>
+      <div class="button-row">
+        <button type="button" class="button button--primary" id="export-download">Herunterladen</button>
+      </div>
+      <p class="setting__msg" id="export-msg" role="status"></p>
+    </section>
   </dialog>
 
   <dialog class="dialog wizard" id="wizard" aria-labelledby="wizard-title">
@@ -138,7 +183,7 @@
     </ol>
 
     <div class="wizard__panel" data-panel="1">
-      <p>Die Laufanalyse liest deine Läufe über die <strong>Garmin Connect Personal API</strong>, nur lesend.
+      <p>Die Laufanalyse liest deine Läufe, Radfahrten und Schwimmeinheiten über die <strong>Garmin Connect Personal API</strong>, nur lesend.
         Dafür brauchst du einen persönlichen API-Schlüssel – ein Garmin-Login ist nicht nötig.</p>
       <ol class="wizard__list">
         <li>In Garmin Connect einen Schlüssel erzeugen. Laufzeit wählen (30 Tage bis 1 Jahr);
@@ -156,8 +201,8 @@
     </div>
 
     <div class="wizard__panel" data-panel="2" hidden>
-      <p class="wizard__progress" id="wizard-progress" role="status">Lade deine Läufe von Garmin …</p>
-      <p class="setting__hint">Beim ersten Mal wird die gesamte Laufhistorie geladen; das kann etwas dauern.</p>
+      <p class="wizard__progress" id="wizard-progress" role="status">Lade deine Aktivitäten von Garmin …</p>
+      <p class="setting__hint">Beim ersten Mal wird die gesamte Historie geladen; das kann etwas dauern.</p>
     </div>
 
     <div class="wizard__panel" data-panel="3" hidden>
@@ -173,9 +218,10 @@
   <noscript><p class="noscript">Für die Diagramme wird JavaScript benötigt.</p></noscript>
   <script src="/static/vendor/echarts.min.js?v=5.6.0"></script>
   <script src="/static/cluster.js?v=6"></script>
-  <script src="/static/view.js?v=1"></script>
-  <script src="/static/local.js?v=2"></script>
-  <script src="/static/app.js?v=19"></script>
-  <script src="/static/settings.js?v=1"></script>
+  <script src="/static/view.js?v=2"></script>
+  <script src="/static/local.js?v=3"></script>
+  <script src="/static/app.js?v=20"></script>
+  <script src="/static/settings.js?v=2"></script>
+  <script src="/static/export.js?v=1"></script>
 </body>
 </html>

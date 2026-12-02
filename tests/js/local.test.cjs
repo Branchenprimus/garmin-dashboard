@@ -49,9 +49,16 @@ test("sync is due after the interval", () => {
 });
 
 test("stored data is validated", () => {
-  assert.deepEqual(L.normalizeData({ v: 2 }), L.emptyData());
-  const d = L.normalizeData({ v: 1, runs: [{ id: "1", start: "x" }, null, { id: 2 }], complete: true });
-  assert.equal(d.runs.length, 1);
+  assert.deepEqual(L.normalizeData({ v: 1, runs: [{ id: "1", start: "x" }] }), L.emptyData()); // runs-only format
+  const d = L.normalizeData({
+    v: 2,
+    runs: [{ id: "1", start: "x", sport: "run" }, { id: "3", start: "x", sport: "bike" }, { id: "4", start: "x" }, null, { id: 2 }],
+    zones: { run: { floors: [1, 2, 3, 4, 5] } },
+    complete: true,
+  });
+  assert.deepEqual(d.runs.map((r) => r.id), ["1", "3"]);
+  assert.deepEqual(d.zones.run.floors, [1, 2, 3, 4, 5]);
+  assert.equal(L.normalizeData({ v: 2, zones: { floors: [1, 2, 3, 4, 5] } }).zones, null); // old flat zones
   assert.equal(d.complete, true);
   assert.equal(L.keyHint(" abcdef123456 "), "…3456");
 });
@@ -60,7 +67,7 @@ test("a new data format drops only the run copy, never key or settings", () => {
   const store = new Map([
     ["laufanalyse.key", JSON.stringify("abc-key-123")],
     ["laufanalyse.settings", JSON.stringify({ autoSync: false, intervalMin: 60, garminZones: false, maxHr: 188 })],
-    ["laufanalyse.data", JSON.stringify({ v: 99, runs: [{ id: "1", start: "x" }] })],
+    ["laufanalyse.data", JSON.stringify({ v: 1, runs: [{ id: "1", start: "x" }] })],
   ]);
   globalThis.localStorage = {
     getItem: (k) => (store.has(k) ? store.get(k) : null),

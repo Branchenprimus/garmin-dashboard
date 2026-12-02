@@ -13,6 +13,9 @@
   const MAX_HR_RANGE = [120, 230];
   const OVERLAP_DAYS = 3; // incremental syncs re-read a few days to catch edited runs
   const DEFAULT_SETTINGS = { autoSync: true, intervalMin: 30, garminZones: true, maxHr: null };
+  const SPORTS = ["run", "bike", "swim"];
+  // v1: runs only. v2: runs, rides and swims ({sport}), zones per sport ({run, bike, swim}).
+  const DATA_VERSION = 2;
 
   function validMaxHr(value) {
     const n = Math.round(Number(value));
@@ -71,13 +74,16 @@
     return key ? `…${String(key).trim().slice(-4)}` : "";
   }
 
+  // `runs` holds every activity (each with its sport); `zones` are Garmin's per sport.
   function emptyData() {
-    return { v: 1, runs: [], zones: null, complete: false, lastSuccess: null, lastAttempt: null, lastError: null };
+    return { v: DATA_VERSION, runs: [], zones: null, complete: false, lastSuccess: null, lastAttempt: null, lastError: null };
   }
 
   function normalizeData(raw) {
-    if (!raw || typeof raw !== "object" || raw.v !== 1) return emptyData();
-    return Object.assign(emptyData(), raw, { runs: Array.isArray(raw.runs) ? raw.runs.filter(isRun) : [] });
+    if (!raw || typeof raw !== "object" || raw.v !== DATA_VERSION) return emptyData();
+    const runs = Array.isArray(raw.runs) ? raw.runs.filter((r) => isRun(r) && SPORTS.includes(r.sport)) : [];
+    const zones = raw.zones && typeof raw.zones === "object" && !Array.isArray(raw.zones.floors) ? raw.zones : null;
+    return Object.assign(emptyData(), raw, { runs, zones });
   }
 
   // ---- storage (browser only); every access may throw in private mode or with blocked storage ----
@@ -105,7 +111,7 @@
   }
 
   const api = {
-    INTERVALS, ZONE_PCT, MAX_HR_RANGE, DEFAULT_SETTINGS,
+    INTERVALS, ZONE_PCT, MAX_HR_RANGE, DEFAULT_SETTINGS, SPORTS, DATA_VERSION,
     validMaxHr, zonesFromMax, normalizeSettings, effectiveZones, mergeRuns, syncSince, isDue, keyHint,
     emptyData, normalizeData, load, save, remove,
   };

@@ -88,3 +88,19 @@ test("broken or foreign data gives the default view", () => {
   assert.equal(back.group, 6);
   assert.deepEqual(back.hiddenBands, ["z2"]);
 });
+
+test("y window is kept per sport; old views open as the run view", () => {
+  const bounds = { t: [0, 1000], pace: [4, 8], hr: [100, 180] };
+  const bike = { lo: 20, hi: 30, pinLo: false, pinHi: true };
+  const stored = encodeView({ sport: "swim", xPct: [10, 90], yPct: [25, 75], hrRange: null, group: 2, yWindows: { bike, swim: { lo: 0, hi: 1 } } }, bounds);
+  assert.equal(stored.sport, "swim");
+  assert.deepEqual(stored.ys.bike, bike);
+  assert.deepEqual(stored.ys.swim, stored.y); // the current sport's window wins over the stale one
+  const back = decodeView(JSON.stringify(stored), bounds);
+  assert.equal(back.sport, "swim");
+  assert.deepEqual(back.yWindows.bike, bike);
+  assert.deepEqual(back.yPct.map(Math.round), [25, 75]);
+  const old = decodeView({ v: 1, x: { lo: 0, hi: 1000 }, y: { lo: 5, hi: 6 }, group: 1 }, bounds);
+  assert.equal(old.sport, "run");
+  assert.deepEqual(old.yWindows.run, { lo: 5, hi: 6, pinLo: false, pinHi: false });
+});

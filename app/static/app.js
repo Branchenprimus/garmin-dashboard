@@ -15,9 +15,36 @@
   const timeFormat = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
   const number1 = new Intl.NumberFormat("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
+  // Per sport: y metric (state.runs[].pace holds it), its axis and the strip's reference volumes.
+  // inverse: smaller is faster and goes on top (paces); bike speed is not inverted (faster on top too).
+  const SPORTS = {
+    run: {
+      label: "Laufen", one: "Lauf", many: "Läufe", each: "jeder Lauf", slug: "laufen",
+      axis: "Pace (min/km, höhenbereinigt)", metric: "Pace", unit: "min/km", inverse: true,
+      fmt: fmtPace, axisFmt: fmtPace, step: 0.25, pad: 0.1, slowPad: 0.75, minSpan: 0.25,
+      weekRef: 5, monthRef: 20, kmDigits: 0,
+    },
+    bike: {
+      label: "Radfahren", one: "Fahrt", many: "Fahrten", each: "jede Fahrt", slug: "radfahren",
+      axis: "Ø Geschwindigkeit (km/h)", metric: "Tempo", unit: "km/h", inverse: false,
+      fmt: (v) => number1.format(v), axisFmt: (v) => String(Math.round(v)), step: 1, pad: 0.5, slowPad: 4, minSpan: 1,
+      weekRef: 30, monthRef: 120, kmDigits: 0,
+    },
+    swim: {
+      label: "Schwimmen", one: "Einheit", many: "Einheiten", each: "jede Einheit", slug: "schwimmen",
+      axis: "Pace (min/100 m)", metric: "Pace", unit: "min/100 m", inverse: true,
+      fmt: fmtPace, axisFmt: fmtPace, step: 1 / 12, pad: 0.05, slowPad: 0.3, minSpan: 0.1,
+      weekRef: 1, monthRef: 4, kmDigits: 1,
+    },
+  };
+  const SPORT_KEYS = Object.keys(SPORTS);
+  const sp = () => SPORTS[state.sport];
+
   const el = {
     chart: document.getElementById("chart"),
     stats: document.getElementById("stats"),
+    empty: document.getElementById("empty"),
+    sports: document.getElementById("sports"),
     source: document.getElementById("source"),
     levels: document.getElementById("group-levels"),
     reset: document.getElementById("reset"),
@@ -32,6 +59,7 @@
   const css = getComputedStyle(document.documentElement);
   const token = (name) => css.getPropertyValue(name).trim();
   const theme = {
+    bg: token("--surface-0"),
     surface: token("--surface-1"),
     surface2: token("--surface-2"),
     border: token("--border"),
@@ -45,7 +73,13 @@
   };
 
   const state = {
-    runs: [],
+    sport: "run",
+    all: [], // every activity of every sport, parsed; switching sports needs no loading
+    zonesBySport: {}, // effective HR zones per sport
+    yWindows: {}, // y window per sport, absolute ({lo, hi, pinLo, pinHi}), for sports not shown
+    series: [], // current series data (for the export)
+    legend: [],
+    runs: [], // activities of the current sport
     clusters: [],
     bounds: null, // { t, pace, hr } axis/scale extents
     outliers: 0, // runs slower than the pace extent
@@ -106,7 +140,7 @@
         ? { left: 8, width: el.chart.clientWidth - 16, top: 54, formatter: (name) => name.split(" ")[0] }
         : { left: 92, width: Math.max(160, el.chart.clientWidth - 92 - 440), top: 16, formatter: "{name}" },
       // On phones the slider sits where the axis title would be.
-      yName: narrow ? "" : "Pace (min/km, höhenbereinigt)",
+      yName: narrow ? "" : sp().axis,
     };
   }
 
@@ -120,7 +154,8 @@
   const STRIP_H = 30;
   // Narrower weeks can't hold a readable number, not even rotated: the strip then shows months.
   const WEEK_MIN_PX = 12;
-  const FONT = getComputedStyle(document.body).fontFamily;
+  // Single quotes only: ECharts writes the family into SVG attributes as is (export).
+  const FONT = getComputedStyle(document.body).fontFamily.replace(/"/g, "'");
   // Sequential green (deliberately not the HR ramp), dark -> light = less -> more km.
   const VOLUME_RAMP = ["#22392e", "#2f5a45", "#4a8a69", "#7dbb98", "#bfe5cf"];
 
@@ -157,7 +192,7 @@
         ? { fill: `rgb(${rgb.join(",")})`, stroke: null, lineWidth: 0 }
         : { fill: theme.surface2, stroke: theme.border, lineWidth: 1 },
     };
-    const label = String(Math.round(km));
+    const label = sp().kmDigits && km > 0 && km < 10 ? number1.format(km) : String(Math.round(km));
     const light = rgb && rgb[0] * 0.299 + rgb[1] * 0.587 + rgb[2] * 0.114 > 140;
     const fill = !rgb ? theme.muted : light ? "#0d110f" : theme.text;
     const text = (rotation, px) => ({
@@ -225,7 +260,7 @@
     const last = new Date(w.end - DAY / 2);
     return `<div class="tt"><strong>KW ${week}/${year}</strong>`
       + `<span>${shortDate.format(w.start)} – ${shortDate.format(last)}</span>`
-      + `<span><b>${number1.format(w.km)}</b> km · ${w.runs} ${w.runs === 1 ? "Lauf" : "Läufe"}</span></div>`;
+      + `<span><b>${number1.format(w.km)}</b> km · ${w.runs} ${w.runs === 1 ? sp().one : sp().many}</span></div>`;
   }
 
   function monthTooltip(params) {
@@ -234,7 +269,7 @@
     const d = new Date(m.start);
     const weeks = (m.end - m.start) / (7 * DAY);
     return `<div class="tt"><strong>${MONTHS[d.getMonth()]} ${d.getFullYear()}</strong>`
-      + `<span><b>${number1.format(m.km)}</b> km · ${m.runs} ${m.runs === 1 ? "Lauf" : "Läufe"}</span>`
+      + `<span><b>${number1.format(m.km)}</b> km · ${m.runs} ${m.runs === 1 ? sp().one : sp().many}</span>`
       + `<span>Ø ${number1.format(m.km / weeks)} km je Woche</span>`
       + `<span class="tt__hint">Reinzoomen zeigt die Wochen</span></div>`;
   }
@@ -246,19 +281,20 @@
     const c = state.clusters[params.value[4]];
     if (!c) return "";
     const zone = state.bands[c.band] ? `<span>${escapeHtml(bandName(state.bands[c.band]))}</span>` : "";
+    const s = sp();
     if (c.n === 1) {
       const r = c.members[0];
-      const real = Math.abs(r.realPace - r.pace) * 60 >= 2 ? ` <span>(real ${fmtPace(r.realPace)})</span>` : "";
+      const real = state.sport === "run" && Math.abs(r.realPace - r.pace) * 60 >= 2 ? ` <span>(real ${fmtPace(r.realPace)})</span>` : "";
       return `<div class="tt"><strong>${escapeHtml(dayFormat.format(r.t))}</strong>`
         + `<span>${escapeHtml(r.name)}</span>`
-        + `<span>Pace <b>${fmtPace(r.pace)}</b> min/km${real}</span>`
+        + `<span>${s.metric} <b>${s.fmt(r.pace)}</b> ${s.unit}${real}</span>`
         + `<span>Ø HF <b>${Math.round(r.hr)}</b> bpm</span>${zone}`
         + `<span>${number1.format(r.distance)} km</span>${clickHint(1)}</div>`;
     }
-    return `<div class="tt"><strong>${c.n} Läufe · ${shortDate.format(c.tMin)} – ${shortDate.format(c.tMax)}</strong>`
-      + `<span>Ø Pace <b>${fmtPace(c.pace)}</b> min/km (${fmtPace(c.paceMin)}–${fmtPace(c.paceMax)})</span>`
+    return `<div class="tt"><strong>${c.n} ${s.many} · ${shortDate.format(c.tMin)} – ${shortDate.format(c.tMax)}</strong>`
+      + `<span>Ø ${s.metric} <b>${s.fmt(c.pace)}</b> ${s.unit} (${s.fmt(c.paceMin)}–${s.fmt(c.paceMax)})</span>`
       + `<span>Ø HF <b>${Math.round(c.hr)}</b> bpm (${Math.round(c.hrMin)}–${Math.round(c.hrMax)})</span>${zone}`
-      + `<span>Ø ${number1.format(c.distance)} km je Lauf · ${number1.format(c.totalDistance)} km gesamt</span>${clickHint(c.n)}</div>`;
+      + `<span>Ø ${number1.format(c.distance)} km je ${s.one} · ${number1.format(c.totalDistance)} km gesamt</span>${clickHint(c.n)}</div>`;
   }
 
   function clickHint(n) {
@@ -291,7 +327,7 @@
   function showPopover(runs, point, hint) {
     chart.dispatchAction({ type: "hideTip" });
     const linked = runs.filter(activityUrl);
-    el.popoverTitle.textContent = `${linked.length} Läufe`;
+    el.popoverTitle.textContent = `${linked.length} ${sp().many}`;
     el.popoverHint.textContent = hint || "";
     el.popoverHint.hidden = !hint;
     el.popoverList.replaceChildren(...linked.map((run) => {
@@ -302,7 +338,7 @@
       a.rel = "noopener noreferrer";
       a.append(dayFormat.format(run.t));
       const meta = document.createElement("span");
-      meta.textContent = `${fmtPace(run.pace)} · ${Math.round(run.hr)} bpm`;
+      meta.textContent = `${sp().fmt(run.pace)} ${sp().unit} · ${Math.round(run.hr)} bpm`;
       a.append(meta);
       li.append(a);
       return li;
@@ -445,6 +481,15 @@
     return state.bands.map((_, i) => 1 + i * 2);
   }
 
+  // The sport-dependent part of the y axis: faster is always on top.
+  function yAxisSport() {
+    const s = sp();
+    return {
+      inverse: s.inverse,
+      axisLabel: { color: theme.text2, fontSize: 13, showMinLabel: false, showMaxLabel: false, formatter: s.axisFmt },
+    };
+  }
+
   function baseOption() {
     const b = state.bounds;
     const l = layout();
@@ -466,7 +511,7 @@
     return {
       animation: false,
       backgroundColor: "transparent",
-      textStyle: { fontFamily: getComputedStyle(document.body).fontFamily, color: theme.text2 },
+      textStyle: { fontFamily: FONT, color: theme.text2 },
       grid: l.grid,
       xAxis: {
         type: "time",
@@ -486,9 +531,8 @@
           },
         },
       },
-      yAxis: {
+      yAxis: Object.assign({
         type: "value",
-        inverse: true, // faster pace at the top
         min: b.pace[0],
         max: b.pace[1],
         name: l.yName,
@@ -497,8 +541,7 @@
         nameTextStyle: { color: theme.text2, fontSize: 13 },
         axisLine: { show: false },
         splitLine: { lineStyle: { color: theme.grid } },
-        axisLabel: { color: theme.text2, fontSize: 13, showMinLabel: false, showMaxLabel: false, formatter: fmtPace },
-      },
+      }, yAxisSport()),
       dataZoom: [
         Object.assign({}, zoomStyle, l.xZoom, {
           id: "dzX",
@@ -516,8 +559,8 @@
           orient: "vertical",
           start: state.yPct[0],
           end: state.yPct[1],
-          minValueSpan: 0.25,
-          labelFormatter: fmtPace,
+          minValueSpan: sp().minSpan,
+          labelFormatter: sp().fmt,
         }),
         // Drag on the plot pans both axes with the pointer (like trading charts).
         // Wheel / touchpad is handled by onWheel (scroll pans, pinch zooms). Linked to the sliders above.
@@ -538,7 +581,7 @@
           yAxisIndex: 0,
           filterMode: "none",
           throttle: 0,
-          minValueSpan: 0.25,
+          minValueSpan: sp().minSpan,
           zoomOnMouseWheel: false,
           moveOnMouseMove: true,
           moveOnMouseWheel: false,
@@ -632,7 +675,7 @@
   function recompute() {
     state.dataFrame = 0;
     const hr = hrRange();
-    state.filtered = state.runs.filter((r) => r.hr >= hr[0] && r.hr <= hr[1] && r.pace <= state.bounds.pace[1]);
+    state.filtered = state.runs.filter((r) => r.hr >= hr[0] && r.hr <= hr[1] && inPaceBounds(r));
 
     syncLevels();
 
@@ -652,6 +695,8 @@
       series.push({ id: `line-${band.key}`, data: points.length > 1 ? points.map((v) => [v[0], v[1]]) : [] });
       if (points.length) legend.push(bandName(band));
     });
+    state.series = series;
+    state.legend = legend;
     chart.setOption({ series, legend: { data: legend, selected: legendSelected() } }, { silent: true });
     updateStats();
   }
@@ -663,14 +708,36 @@
     const p = windowValues(state.yPct, state.bounds.pace);
     const hr = hrRange();
     const visible = RunCluster.filterRuns(state.filtered, { t, pace: p, hr });
-    const parts = [
-      `${visible.length} von ${state.runs.length} Läufen`,
-      `${shortDate.format(t[0])} – ${shortDate.format(t[1])}`,
-      `HF ${Math.round(hr[0])}–${Math.round(hr[1])}`,
+    const s = sp();
+    const [fast, slow] = s.inverse ? p : [p[1], p[0]];
+    const rows = [
+      ["Sportart", s.label],
+      ["Sichtbar", `${visible.length} von ${state.runs.length} ${s.many}`],
+      ["Zeitraum", `${shortDate.format(t[0])} – ${shortDate.format(t[1])}`],
+      [s.metric, `${s.fmt(fast)} – ${s.fmt(slow)} ${s.unit}`],
+      ["HF-Filter", state.hrRange ? `${Math.round(hr[0])}–${Math.round(hr[1])} bpm` : `aus (${Math.round(hr[0])}–${Math.round(hr[1])} bpm)`],
+      ["Cluster", state.group > 1 ? `${state.clusters.length} Punkte à ${state.group} ${s.many}` : `${s.each} ein Punkt`],
     ];
-    if (state.group > 1) parts.push(`${state.clusters.length} Punkte à ${state.group}`);
-    if (state.outliers) parts.push(`${state.outliers} Ausreißer ausgeblendet`);
-    el.stats.textContent = parts.join(" · ");
+    if (state.hiddenBands.size) rows.push(["Ausgeblendet", Array.from(state.hiddenBands).map((k) => k.toUpperCase()).sort().join(", ")]);
+    if (state.outliers) rows.push(["Ausreißer", `${state.outliers} ${state.outliers === 1 ? s.one : s.many} außerhalb der Achse ausgeblendet`]);
+    renderStats(rows);
+  }
+
+  function renderStats(rows) {
+    el.stats.replaceChildren(...rows.flatMap(([k, v]) => {
+      const dt = document.createElement("dt");
+      dt.textContent = k;
+      const dd = document.createElement("dd");
+      dd.textContent = v;
+      return [dt, dd];
+    }));
+  }
+
+  // Empty chart: a message over the plot area (also in the settings' view summary).
+  function showEmpty(text) {
+    el.empty.textContent = text || "";
+    el.empty.hidden = !text;
+    if (text) renderStats([["Ansicht", text]]);
   }
 
   function scheduleRecompute() {
@@ -685,6 +752,7 @@
     state.xPct = [0, 100];
     state.yPct = [0, 100];
     state.group = 1;
+    state.yWindows = {};
     state.hiddenBands.clear(); // legendAllSelect emits legendselectall, not legendselectchanged
     chart.dispatchAction({ type: "dataZoom", dataZoomId: "dzX", start: 0, end: 100 });
     chart.dispatchAction({ type: "dataZoom", dataZoomId: "dzY", start: 0, end: 100 });
@@ -718,7 +786,9 @@
     const view = raw && RunView.decodeView(raw, state.bounds);
     if (!view) return;
     state.xPct = view.xPct;
-    state.yPct = view.yPct;
+    state.yWindows = view.yWindows;
+    // The saved sport may have no activities any more; then its neighbour's own window applies.
+    state.yPct = view.sport === state.sport ? view.yPct : RunView.decodeWindow(view.yWindows[state.sport], state.bounds.pace);
     state.hrRange = view.hrRange;
     state.group = view.group;
     state.hiddenBands = new Set(view.hiddenBands);
@@ -738,6 +808,7 @@
       if (on === false) state.hiddenBands.add(band.key);
       else if (on === true) state.hiddenBands.delete(band.key);
     }
+    scheduleStats();
     scheduleSave();
   }
 
@@ -765,12 +836,12 @@
     el.levels.replaceChildren(...RunView.LEVELS.map((n) => {
       const label = document.createElement("label");
       label.className = "level";
-      label.title = n === 1 ? "Jeder Lauf ein Punkt" : `${n} aufeinanderfolgende Läufe je Punkt`;
+      label.title = n === 1 ? "Jede Aktivität ein Punkt" : `${n} aufeinanderfolgende Aktivitäten je Punkt`;
       const input = document.createElement("input");
       input.type = "radio";
       input.name = "group";
       input.value = String(n);
-      input.setAttribute("aria-label", n === 1 ? "1 Lauf je Punkt" : `${n} Läufe je Punkt`);
+      input.setAttribute("aria-label", n === 1 ? "1 Aktivität je Punkt" : `${n} Aktivitäten je Punkt`);
       input.addEventListener("change", () => {
         if (!input.checked) return;
         state.group = n;
@@ -861,12 +932,15 @@
     let y = state.yPct;
     // Content follows like a scrolled page: positive dx -> later dates, positive dy -> slower pace (y is inverted).
     if (wheel.dx) x = RunView.panWindow(x, (wheel.dx / g.width) * (x[1] - x[0]));
-    if (wheel.dy) y = RunView.panWindow(y, (wheel.dy / g.height) * (y[1] - y[0]));
+    // A non-inverted axis (bike speed) has its larger values on top: scrolling down lowers them.
+    const ySign = sp().inverse ? 1 : -1;
+    if (wheel.dy) y = RunView.panWindow(y, ySign * (wheel.dy / g.height) * (y[1] - y[0]));
     if (wheel.zoom) {
       const delta = Math.max(-WHEEL_ZOOM_MAX, Math.min(WHEEL_ZOOM_MAX, wheel.zoom));
       const factor = Math.exp(delta * WHEEL_ZOOM_RATE);
       // Same minimum spans as the dataZoom minValueSpan, so state matches the real window.
-      if (wheel.zoomPace) y = RunView.zoomWindow(y, factor, wheel.anchor[1], (0.25 / (b.pace[1] - b.pace[0])) * 100);
+      const yAnchor = sp().inverse ? wheel.anchor[1] : 1 - wheel.anchor[1];
+      if (wheel.zoomPace) y = RunView.zoomWindow(y, factor, yAnchor, (sp().minSpan / (b.pace[1] - b.pace[0])) * 100);
       else x = RunView.zoomWindow(x, factor, wheel.anchor[0], ((7 * DAY) / (b.t[1] - b.t[0])) * 100);
     }
     wheel.dx = 0;
@@ -1078,72 +1152,103 @@
     if (Local.isDue(store.data.lastAttempt, store.settings.intervalMin, Date.now())) syncNow();
   }
 
-  function currentZones() {
+  // Effective HR zones of a sport: Garmin's per sport, or all from the one max HR.
+  function zonesFor(sport) {
     const garmin = store.key ? store.data.zones : store.demo && store.demo.hr_zones;
-    return Local.effectiveZones(store.settings, garmin);
+    return Local.effectiveZones(store.settings, garmin && garmin[sport]);
+  }
+
+  function allZones() {
+    const zones = {};
+    for (const k of SPORT_KEYS) zones[k] = zonesFor(k);
+    return zones;
+  }
+
+  function currentZones() {
+    return zonesFor(state.sport);
   }
 
   // Shows the local runs, or demo data while no key is set.
   function showData() {
     if (store.key) {
       if (!store.data.runs.length) {
-        el.stats.textContent = sync.running ? "Lade Läufe von Garmin …" : store.data.complete ? "Noch keine Läufe mit Herzfrequenz in Garmin." : "Noch keine Läufe synchronisiert.";
+        showEmpty(sync.running ? "Lade Aktivitäten von Garmin …" : store.data.complete ? "Noch keine Aktivitäten mit Herzfrequenz in Garmin." : "Noch nichts synchronisiert.");
+        renderSports([]);
         return;
       }
-      applyData({ source: "garmin", runs: store.data.runs, hr_zones: currentZones() });
+      applyData({ source: "garmin", runs: store.data.runs, hr_zones: allZones() });
       return;
     }
     if (store.demo) {
-      applyData({ source: "demo", runs: store.demo.runs, hr_zones: currentZones() });
+      applyData({ source: "demo", runs: store.demo.runs, hr_zones: allZones() });
       return;
     }
     fetch("/api/demo", { headers: { Accept: "application/json" }, cache: "no-store" })
       .then((res) => { if (!res.ok) throw new Error(); return res.json(); })
       .then((demo) => { store.demo = demo; if (!store.key) showData(); })
-      .catch(() => { el.stats.textContent = "Demodaten konnten nicht geladen werden."; });
+      .catch(() => showEmpty("Demodaten konnten nicht geladen werden."));
   }
 
+  // `pace` is the sport's y metric: run grade adjusted pace, bike km/h, swim min/100 m.
   function parseRuns(payload) {
     return payload.runs
       .map((r) => {
+        const sport = SPORTS[r.sport] ? r.sport : "run";
         const real = Number(r.pace_min_km);
         const gap = Number(r.gap_min_km);
+        const metric = sport === "bike" ? Number(r.speed_kmh)
+          : sport === "swim" ? Number(r.pace_min_100m)
+          : Number.isFinite(gap) && gap > 0 ? gap : real;
         return {
           id: r.id,
+          sport,
           t: Date.parse(r.start),
           hr: Number(r.avg_hr),
-          pace: Number.isFinite(gap) && gap > 0 ? gap : real,
+          pace: metric,
           realPace: real,
-          name: r.name || "Lauf",
+          name: r.name || SPORTS[sport].one,
           distance: Number(r.distance_km) || 0,
         };
       })
-      .filter((r) => Number.isFinite(r.t) && Number.isFinite(r.hr) && Number.isFinite(r.pace) && r.pace > 0);
+      .filter((r) => r.id != null && Number.isFinite(r.t) && Number.isFinite(r.hr) && Number.isFinite(r.pace) && r.pace > 0);
   }
 
   function quantile(sorted, q) {
     return sorted[Math.min(sorted.length - 1, Math.max(0, Math.round(q * (sorted.length - 1))))];
   }
 
-  // Pace extent ends shortly after the slowest 2 %, so walking breaks or GPS glitches
-  // (e.g. 36 min/km) don't squeeze every real run into a thin band.
-  function computeBounds(runs) {
+  // Time and HR extents span all sports, so the shared time window and HR filter mean the same
+  // in each. The y extent is the sport's own and ends shortly after its slowest 2 %, so walking
+  // breaks or GPS glitches (e.g. 36 min/km) don't squeeze every real run into a thin band.
+  function computeBounds(runs, all) {
     let tMin = Infinity, tMax = -Infinity, hMin = Infinity, hMax = -Infinity;
-    const paces = [];
-    for (const r of runs) {
+    for (const r of all) {
       if (r.t < tMin) tMin = r.t;
       if (r.t > tMax) tMax = r.t;
       if (r.hr < hMin) hMin = r.hr;
       if (r.hr > hMax) hMax = r.hr;
-      paces.push(r.pace);
     }
-    paces.sort((a, b) => a - b);
-    const slowest = Math.min(paces[paces.length - 1], quantile(paces, 0.98) + 0.75);
+    const s = sp();
+    const v = runs.map((r) => r.pace).sort((a, b) => a - b);
+    const down = (x) => Math.floor(x / s.step) * s.step;
+    const up = (x) => Math.ceil(x / s.step) * s.step;
+    let pace;
+    if (s.inverse) {
+      const slowest = Math.min(v[v.length - 1], quantile(v, 0.98) + s.slowPad);
+      pace = [down(v[0] - s.pad), up(slowest + s.pad)];
+    } else {
+      const slowest = Math.max(v[0], quantile(v, 0.02) - s.slowPad);
+      pace = [down(slowest - s.pad), up(v[v.length - 1] + s.pad)];
+    }
     return {
       t: [tMin - 7 * DAY, tMax + 7 * DAY],
-      pace: [Math.floor((paces[0] - 0.1) * 4) / 4, Math.ceil((slowest + 0.1) * 4) / 4],
+      pace: [Math.max(0, pace[0]), pace[1]],
       hr: [Math.floor(hMin) - 1, Math.ceil(hMax) + 1],
     };
+  }
+
+  function inPaceBounds(r) {
+    return r.pace >= state.bounds.pace[0] && r.pace <= state.bounds.pace[1];
   }
 
   // Re-express a window in the new axis bounds. A window touching an edge stays
@@ -1200,19 +1305,40 @@
 
     buildLevels();
     el.reset.addEventListener("click", resetView);
+    for (const button of el.sports.querySelectorAll("[data-sport]")) {
+      button.addEventListener("click", () => setSport(button.dataset.sport));
+    }
   }
 
   function applyData(payload) {
     state.source = payload.source;
-    const runs = parseRuns(payload);
-    if (!runs.length) {
-      el.stats.textContent = payload.source === "garmin" ? "Noch keine Läufe synchronisiert." : "Noch keine Läufe vorhanden.";
+    state.all = parseRuns(payload);
+    state.zonesBySport = payload.hr_zones || {};
+    const counts = renderSports(state.all);
+    if (!state.all.length) {
+      showEmpty(payload.source === "garmin" ? "Noch keine Aktivitäten synchronisiert." : "Noch keine Aktivitäten vorhanden.");
       return;
     }
-    const bounds = computeBounds(runs);
+    if (!chart) {
+      // The saved view decides the sport; it is restored against that sport's bounds below.
+      const saved = savedSport();
+      if (saved) state.sport = saved;
+    }
+    if (!counts[state.sport]) state.sport = SPORT_KEYS.find((k) => counts[k]);
+    showSport(false);
+  }
+
+  // Builds the chart for state.sport from the preloaded activities. sportChanged: the y window
+  // comes from that sport's own saved window instead of the current one.
+  function showSport(sportChanged) {
+    const runs = state.all.filter((r) => r.sport === state.sport);
+    const bounds = computeBounds(runs, state.all);
+    el.empty.hidden = true;
     if (chart && state.bounds) {
       state.xPct = rebaseWindow(state.xPct, state.bounds.t, bounds.t);
-      state.yPct = rebaseWindow(state.yPct, state.bounds.pace, bounds.pace);
+      state.yPct = sportChanged
+        ? RunView.decodeWindow(state.yWindows[state.sport], bounds.pace)
+        : rebaseWindow(state.yPct, state.bounds.pace, bounds.pace);
       if (state.hrRange) {
         const lo = Math.max(bounds.hr[0], state.hrRange[0]);
         const hi = Math.min(bounds.hr[1], state.hrRange[1]);
@@ -1221,15 +1347,16 @@
     }
     state.runs = runs;
     state.bounds = bounds;
-    state.outliers = runs.filter((r) => r.pace > bounds.pace[1]).length;
-    // Weekly volume counts every run (independent of the HR filter): it is the total training load.
+    state.outliers = runs.filter((r) => !inPaceBounds(r)).length;
+    const s = sp();
+    // Weekly volume counts every activity of the sport (independent of the HR filter): the training load.
     state.weeks = RunCluster.weeklyVolume(runs);
     const weekKms = state.weeks.map((w) => w.km).filter((km) => km > 0).sort((x, y) => x - y);
-    state.volumeRef = weekKms.length ? Math.max(5, quantile(weekKms, 0.95)) : null;
+    state.volumeRef = weekKms.length ? Math.max(s.weekRef, quantile(weekKms, 0.95)) : null;
     state.months = RunCluster.monthlyVolume(runs);
     const monthKms = state.months.map((m) => m.km).filter((km) => km > 0).sort((x, y) => x - y);
-    state.monthRef = monthKms.length ? Math.max(20, quantile(monthKms, 0.95)) : null;
-    state.zones = payload.hr_zones || null;
+    state.monthRef = monthKms.length ? Math.max(s.monthRef, quantile(monthKms, 0.95)) : null;
+    state.zones = state.zonesBySport[state.sport] || null;
     const bands = RunCluster.hrBands(state.zones, bounds.hr[0], bounds.hr[1]);
     const bandsChanged = bands.map((b) => `${b.key}:${b.lo}:${b.hi}`).join() !== state.bands.map((b) => `${b.key}:${b.lo}:${b.hi}`).join();
     state.bands = bands;
@@ -1247,17 +1374,141 @@
       chart.setOption({ series: stripSeries });
       chart.setOption({
         xAxis: { min: bounds.t[0], max: bounds.t[1] },
-        yAxis: { min: bounds.pace[0], max: bounds.pace[1] },
+        yAxis: Object.assign({ min: bounds.pace[0], max: bounds.pace[1], name: layout().yName }, yAxisSport()),
         visualMap: { min: bounds.hr[0], max: bounds.hr[1], range: hrRange().slice() },
         dataZoom: [
           { id: "dzX", start: state.xPct[0], end: state.xPct[1] },
-          { id: "dzY", start: state.yPct[0], end: state.yPct[1] },
+          { id: "dzY", start: state.yPct[0], end: state.yPct[1], minValueSpan: s.minSpan, labelFormatter: s.fmt },
+          { id: "inY", minValueSpan: s.minSpan },
         ],
       });
     }
+    el.chart.setAttribute("aria-label", `${s.label}: ${s.many} nach Datum und ${s.metric}, gefärbt nach durchschnittlicher Herzfrequenz`);
     recompute();
     renderVolumeKey();
     scheduleSave();
+  }
+
+  // ---- Sport switch (run / bike / swim): all sports are loaded, switching only redraws ----
+
+  function renderSports(all) {
+    const counts = { run: 0, bike: 0, swim: 0 };
+    for (const r of all) counts[r.sport] += 1;
+    for (const button of el.sports.querySelectorAll("[data-sport]")) {
+      const k = button.dataset.sport;
+      const n = counts[k];
+      button.disabled = !n;
+      button.setAttribute("aria-pressed", String(k === state.sport && n > 0));
+      button.title = n ? `${SPORTS[k].label} · ${n} ${n === 1 ? SPORTS[k].one : SPORTS[k].many}` : `${SPORTS[k].label} · keine Aktivitäten mit HF`;
+    }
+    el.sports.hidden = false;
+    return counts;
+  }
+
+  function setSport(sport) {
+    if (!SPORTS[sport] || sport === state.sport || !chart || !state.bounds) return;
+    hidePopover();
+    chart.dispatchAction({ type: "hideTip" });
+    state.yWindows[state.sport] = RunView.encodeWindow(state.yPct, state.bounds.pace);
+    state.sport = sport;
+    renderSports(state.all);
+    showSport(true);
+    saveView();
+    for (const fn of listeners) fn(); // settings dialog shows this sport's zones
+  }
+
+  function savedSport() {
+    try {
+      const data = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+      return data && SPORTS[data.sport] ? data.sport : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  // ---- Export: the current view at a fixed 16:9 size, without sliders and controls ----
+
+  const EXPORT_W = 1280;
+  const EXPORT_H = 720;
+
+  function exportTitle() {
+    if (!state.bounds) return "";
+    const s = sp();
+    const t = windowValues(state.xPct, state.bounds.t);
+    const hr = hrRange();
+    const parts = [s.label, `${shortDate.format(t[0])} – ${shortDate.format(t[1])}`];
+    if (state.hrRange) parts.push(`HF ${Math.round(hr[0])}–${Math.round(hr[1])}`);
+    if (state.group > 1) parts.push(`${state.group} ${s.many} je Punkt`);
+    return parts.join(" · ");
+  }
+
+  function exportName(ext) {
+    const d = new Date();
+    const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    return `laufanalyse-${sp().slug}-${day}.${ext}`;
+  }
+
+  // Option for an offscreen chart: same data, windows, HR filter, zones and cluster as on screen.
+  // Axes take the window as min/max, so no dataZoom is needed; legend, HR scale and km strip stay.
+  function exportOption({ title }) {
+    const s = sp();
+    const b = state.bounds;
+    const t = windowValues(state.xPct, b.t);
+    const y = windowValues(state.yPct, b.pace);
+    const opt = baseOption();
+    const top = title ? 112 : 76;
+    const left = 92;
+    const right = 32;
+    delete opt.dataZoom;
+    opt.backgroundColor = theme.bg;
+    opt.tooltip = { show: false };
+    opt.grid = { left, right, top, bottom: STRIP_GAP + STRIP_H + 62 }; // room for axis labels and the km key below
+    opt.xAxis.min = t[0];
+    opt.xAxis.max = t[1];
+    Object.assign(opt.yAxis, { min: y[0], max: y[1], name: s.axis, nameGap: 54 });
+    opt.yAxis.axisLabel = Object.assign({}, opt.yAxis.axisLabel, { showMinLabel: true, showMaxLabel: true });
+    // Without handles the bar shows no numbers: put the HR extent into its end labels.
+    Object.assign(opt.visualMap, {
+      calculable: false, right, top: title ? 64 : 22, itemHeight: 240, range: hrRange().slice(),
+      text: [`${Math.round(b.hr[1])} bpm`, `Ø HF  ${Math.round(b.hr[0])}`],
+    });
+    opt.legend = Object.assign({}, opt.legend, {
+      type: "plain",
+      left,
+      top: title ? 66 : 24,
+      width: EXPORT_W - left - 430,
+      formatter: "{name}",
+      data: state.legend.slice(),
+      selected: legendSelected(),
+    });
+    if (title) {
+      opt.title = { text: title, left, top: 20, textStyle: { color: theme.text, fontSize: 22, fontWeight: 600, fontFamily: FONT } };
+    }
+    const data = new Map(state.series.map((x) => [x.id, x.data]));
+    data.set("weeks", state.weeks.map((w, i) => [w.start, w.end, w.km, w.runs, i]));
+    data.set("months", state.months.map((m, i) => [m.start, m.end, m.km, m.runs, i]));
+    opt.series = opt.series.map((x) => Object.assign({}, x, { data: data.get(x.id) || [], silent: true }));
+    // Volume key (the header's "Wochen-km 0 ▭ 40+"), bottom right below the strip.
+    const plotW = EXPORT_W - left - right;
+    const months = (plotW * 7 * DAY) / (t[1] - t[0]) < WEEK_MIN_PX;
+    if (state.volumeRef) {
+      const ref = Math.round(months ? state.monthRef : state.volumeRef);
+      const y0 = EXPORT_H - 20;
+      const textStyle = (text, x, align) => ({
+        type: "text", x, y: y0, style: { text, fill: theme.text2, font: `13px ${FONT}`, align, verticalAlign: "middle" },
+      });
+      const stops = VOLUME_RAMP.map((color, i) => ({ offset: i / (VOLUME_RAMP.length - 1), color }));
+      opt.graphic = [
+        textStyle(`${months ? "Monats" : "Wochen"}-km  0`, EXPORT_W - right - 132, "right"),
+        {
+          type: "rect",
+          shape: { x: EXPORT_W - right - 124, y: y0 - 5, width: 86, height: 10, r: 2 },
+          style: { fill: new echarts.graphic.LinearGradient(0, 0, 1, 0, stops) },
+        },
+        textStyle(`${ref}+`, EXPORT_W - right - 30, "left"),
+      ];
+    }
+    return opt;
   }
 
   // API for the settings dialog and wizard (settings.js).
@@ -1275,6 +1526,15 @@
     syncNow,
     currentZones,
     onChange: (fn) => listeners.add(fn),
+    get sport() { return state.sport; },
+    get sportLabel() { return SPORTS[state.sport].label; },
+    get hasChart() { return Boolean(chart && state.bounds && state.runs.length); },
+    exportSize: [EXPORT_W, EXPORT_H],
+    exportOption,
+    fontFamily: FONT,
+    exportTitle,
+    exportName,
+    background: theme.bg,
     ramp: theme.ramp,
     openSettings: () => {},
     openWizard: () => {},

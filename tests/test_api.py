@@ -7,8 +7,8 @@ import httpx
 from fastapi.testclient import TestClient
 
 from app.config import Settings
-from app.demo_data import generate_runs
-from app.garmin import HR_ZONES_PATH, TOKEN_PATH, parse_hr_zones, run_from_activity
+from app.demo_data import generate_activities, generate_runs
+from app.garmin import HR_ZONES_PATH, TOKEN_PATH, activity_from_item, parse_hr_zones, run_from_activity
 from app.main import app, create_app
 
 API_KEY = "test-key-not-real"
@@ -19,12 +19,12 @@ def jwt(exp: int) -> str:
     return f"header.{payload}.sig"
 
 
-def activity(i: int, day: str, hr: float | None = 140.0, name: str = "Lauf") -> dict:
+def activity(i: int, day: str, hr: float | None = 140.0, name: str = "Lauf", kind: str = "running") -> dict:
     item = {
         "activityId": 1000 + i,
         "activityName": name,
         "startTimeLocal": f"{day} 07:00:00",
-        "activityType": {"typeKey": "running"},
+        "activityType": {"typeKey": kind},
         "distance": 10000.0,
         "duration": 3000.0,
     }
@@ -59,7 +59,7 @@ class FakeGarmin:
             return httpx.Response(self.zones_status, json=self.zones if self.zones_status == 200 else {})
         params = dict(request.url.params)
         self.search_params.append(params)
-        items = self.activities
+        items = [a for a in self.activities if a["activityType"]["typeKey"] == params["activityType"]]
         if "startDate" in params:
             items = [a for a in items if params["startDate"] <= a["startTimeLocal"][:10] <= params["endDate"]]
         start, limit = int(params["start"]), int(params["limit"])
@@ -81,14 +81,19 @@ def test_demo_endpoint_returns_runs_and_zones_without_caching():
     assert response.headers["cache-control"] == "no-store"
     body = response.json()
     assert body["source"] == "demo"
-    assert len(body["runs"]) > 100
-    assert body["hr_zones"]["floors"] == [95, 114, 133, 152, 171]
+    sports = {r["sport"] for r in body["runs"]}
+    assert sports == {"run", "bike", "swim"}
+    assert sum(r["sport"] == "run" for r in body["runs"]) > 100
+    assert body["hr_zones"]["run"]["floors"] == [95, 114, 133, 152, 171]
+    assert set(body["hr_zones"]) == {"run", "bike", "swim"}
 
 
 def test_demo_data_is_deterministic_and_sorted():
-    runs = generate_runs()
-    assert runs == generate_runs()
+    runs = generate_activities()
+    assert runs == generate_activities()
     assert [r["start"] for r in runs] == sorted(r["start"] for r in runs)
+    assert len({r["id"] for r in runs}) == len(runs)
+    assert all(r["sport"] == "run" for r in generate_runs())
 
 
 def test_run_from_activity_maps_fields_and_skips_runs_without_hr():
@@ -97,6 +102,7 @@ def test_run_from_activity_maps_fields_and_skips_runs_without_hr():
     item["avgGradeAdjustedSpeed"] = 1000 / 330  # 5:30 min/km
     assert run_from_activity(item) == {
         "id": "1001",
+        "sport": "run",
         "start": "2026-11-10T07:00:00",
         "name": "Lauf",
         "avg_hr": 140.0,
@@ -111,8 +117,25 @@ def test_run_from_activity_maps_fields_and_skips_runs_without_hr():
     assert run_from_activity({"activityName": "ohne id"}) is None
 
 
-def test_parse_hr_zones_validates():
-    assert parse_hr_zones(FakeGarmin([]).zones) == {"method": "HR_MAX", "floors": [95, 114, 133, 152, 171], "max": 190}
+def test_bike_and_swim_metrics():
+    ride = activity(4, "2026-11-10", kind="cycling") | {"distance": 60000.0, "duration": 7200.0}
+    assert activity_from_item(ride, "bike")["speed_kmh"] == 30.0
+    assert "pace_min_km" not in activity_from_item(ride, "bike")
+    swim = activity(5, "2026-11-10", kind="swimming") | {"distance": 2000.0, "duration": 2400.0, "averageSpeed": 100 / 120}
+    out = activity_from_item(swim, "swim")
+    assert out["pace_min_100m"] == 2.0  # 2:00 min/100 m
+    assert out["distance_km"] == 2.0 and out["sport"] == "swim"
+
+
+def test_parse_hr_zones_per_sport_with_default_fallback():
+    run = {"method": "HR_MAX", "floors": [95, 114, 133, 152, 171], "max": 190}
+    assert parse_hr_zones(FakeGarmin([]).zones) == {"run": run, "bike": None, "swim": None}
+    default = {"sport": "DEFAULT", "zone1Floor": 90, "zone2Floor": 108, "zone3Floor": 126, "zone4Floor": 144, "zone5Floor": 162}
+    cycling = dict(default, sport="CYCLING", zone1Floor=91)
+    zones = parse_hr_zones(FakeGarmin([]).zones + [default, cycling])
+    assert zones["run"] == run
+    assert zones["bike"]["floors"][0] == 91
+    assert zones["swim"]["floors"][0] == 90
     assert parse_hr_zones([{"sport": "DEFAULT", "zone1Floor": 90}]) is None
     assert parse_hr_zones({"not": "a list"}) is None
 
@@ -134,14 +157,21 @@ def test_check_rejects_malformed_key():
         assert client.post("/api/garmin/check", json={}).status_code == 422
 
 
-def test_full_sync_pages_through_history_and_returns_runs_with_zones():
-    fake = FakeGarmin([activity(i, f"2026-11-{i:02d}") for i in range(1, 6)] + [activity(9, "2026-11-09", hr=None)])
+def test_full_sync_pages_through_history_and_returns_all_sports_with_zones():
+    fake = FakeGarmin(
+        [activity(i, f"2026-11-{i:02d}") for i in range(1, 6)]
+        + [activity(9, "2026-11-09", hr=None)]
+        + [activity(20, "2026-11-02", kind="cycling"), activity(30, "2026-11-03", kind="swimming")]
+    )
     with fake.app(page_size=2) as client:
         body = client.post("/api/garmin/sync", json={"key": API_KEY}).json()
     assert body["full"] is True
-    assert body["fetched"] == 6
-    assert [r["id"] for r in body["runs"]] == ["1001", "1002", "1003", "1004", "1005"]  # sorted, HR only
-    assert body["hr_zones"]["floors"][0] == 95
+    assert body["fetched"] == 8
+    # sorted by start, HR only
+    assert [r["id"] for r in body["runs"]] == ["1001", "1002", "1020", "1003", "1030", "1004", "1005"]
+    assert [r["sport"] for r in body["runs"] if r["id"] in ("1020", "1030")] == ["bike", "swim"]
+    assert {p["activityType"] for p in fake.search_params} == {"running", "cycling", "swimming"}
+    assert body["hr_zones"]["run"]["floors"][0] == 95
     assert all("startDate" not in p for p in fake.search_params)
 
 

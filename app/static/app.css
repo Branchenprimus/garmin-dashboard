@@ -63,6 +63,7 @@ body {
   font: inherit;
   font-size: 0.8rem;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
   cursor: pointer;
 }
 .badge:hover { border-color: var(--text-muted); }
@@ -71,12 +72,43 @@ body {
 .badge--busy { color: var(--text-muted); }
 .badge--error { color: var(--error); border-color: color-mix(in srgb, var(--error) 55%, transparent); }
 
-.bar__stats {
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: 0.95rem;
-  font-variant-numeric: tabular-nums;
+/* Sport switch: one segmented control next to the sync pill. */
+.sports {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-0);
 }
+.sports[hidden] { display: none; }
+.sport {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.sport svg {
+  width: 26px;
+  height: 26px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.sport svg .fill { fill: currentColor; stroke: none; }
+.sport:hover:not(:disabled) { color: var(--text-primary); background: var(--surface-2); }
+.sport[aria-pressed="true"] { color: #0d110f; background: var(--accent); }
+.sport[aria-pressed="true"]:hover { color: #0d110f; background: var(--accent); filter: brightness(1.08); }
+.sport:disabled { opacity: 0.35; cursor: default; }
+.sport:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .bar__tools { display: flex; align-items: center; gap: 16px; margin-left: auto; }
 
@@ -101,6 +133,8 @@ body {
 .button--icon { display: inline-grid; place-items: center; width: 36px; padding: 0; }
 .button--icon svg { width: 20px; height: 20px; fill: var(--text-secondary); }
 .button--icon:hover svg { fill: var(--text-primary); }
+.button--stroke svg { fill: none; stroke: var(--text-secondary); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.button--stroke:hover svg { fill: none; stroke: var(--text-primary); }
 .button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .stage {
@@ -111,6 +145,19 @@ body {
 
 .chart-wrap { position: relative; min-width: 0; min-height: 0; }
 .chart { position: absolute; inset: 0; }
+.empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: 24px;
+  color: var(--text-secondary);
+  font-size: 1.05rem;
+  text-align: center;
+  pointer-events: none;
+}
+.empty[hidden] { display: none; }
 
 /* Bottom padding mirrors the chart grid so the levels span the plot area. */
 .cluster {
@@ -154,8 +201,10 @@ body {
 @media (max-width: 640px) {
   .bar { padding: 8px 12px; gap: 6px 12px; }
   .bar h1 { font-size: 1.05rem; }
-  .bar__stats { order: 3; width: 100%; font-size: 0.85rem; }
-  .bar__tools { gap: 10px; }
+  .bar__title { display: contents; } /* h1 + badge, then sports and tools share the next row */
+  .bar__tools { display: contents; }
+  #reset { margin-left: auto; }
+  .volume-key { order: 5; flex-basis: 100%; }
   .button { min-height: 32px; padding: 4px 10px; }
   .stage { grid-template-columns: minmax(0, 1fr) 44px; }
   .cluster { padding: 8px 3px 100px; }
@@ -165,7 +214,6 @@ body {
 
 @media (max-height: 480px) and (orientation: landscape) {
   .bar { padding: 4px 12px; }
-  .bar__stats { width: auto; order: 0; }
   .cluster { padding: 6px 3px 8px; gap: 0; }
   .cluster__label, .level__n { display: none; }
   .level { min-height: 18px; padding: 1px; grid-template-rows: minmax(0, 1fr); }
@@ -390,4 +438,52 @@ body {
   .key-row { flex-direction: column; }
   .dialog { width: calc(100vw - 16px); max-height: calc(100dvh - 16px); }
   .dialog__head, .dialog__section, .dialog__foot, .wizard__panel, .wizard__steps { padding-left: 18px; padding-right: 18px; }
+}
+
+/* ---------- View summary (settings) and export ---------- */
+
+.stats {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 8px 24px;
+  margin: 0;
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+}
+.stats dt { color: var(--text-muted); }
+.stats dd { margin: 0; color: var(--text-primary); }
+
+.export__preview {
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--surface-0);
+  aspect-ratio: 16 / 9;
+}
+.export__preview img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.export__formats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.format {
+  display: grid;
+  gap: 2px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+  cursor: pointer;
+}
+.format input { position: absolute; opacity: 0; pointer-events: none; }
+.format:hover { border-color: var(--text-muted); }
+.format:has(input:checked) { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.format:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.format__name { font-weight: 650; }
+.format__hint { color: var(--text-muted); font-size: 0.85rem; }
+.export .input:disabled { opacity: 0.5; }
+/* Offscreen render target for the export. */
+.export-stage { position: fixed; left: -20000px; top: 0; pointer-events: none; }
+
+@media (max-width: 640px) {
+  .export__formats { grid-template-columns: 1fr; }
+  .sport { width: 38px; height: 32px; }
+  .sport svg { width: 22px; height: 22px; }
 }

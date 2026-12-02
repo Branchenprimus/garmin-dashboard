@@ -66,13 +66,30 @@
     return end - start > EDGE_PCT ? [start, end] : [0, 100];
   }
 
-  // bounds: { t, pace, hr } as used by the chart; values are stored absolute so new data keeps the view.
+  const SPORTS = ["run", "bike", "swim"];
+
+  function validWindow(w) {
+    return w && typeof w === "object" && finite(w.lo, w.hi) ? { lo: w.lo, hi: w.hi, pinLo: Boolean(w.pinLo), pinHi: Boolean(w.pinHi) } : null;
+  }
+
+  // bounds: { t, pace, hr } as used by the chart (pace = the current sport's y metric); values are
+  // stored absolute so new data keeps the view. Time, HR filter, cluster and zones are shared by all
+  // sports; the y window is kept per sport in `ys` (view.yWindows holds the other sports' windows).
   function encodeView(view, bounds) {
     const hr = normalizeHr(view.hrRange, bounds.hr);
+    const sport = SPORTS.includes(view.sport) ? view.sport : "run";
+    const y = encodeWindow(view.yPct, bounds.pace);
+    const ys = {};
+    for (const k of SPORTS) {
+      const w = k === sport ? y : validWindow(view.yWindows && view.yWindows[k]);
+      if (w) ys[k] = w;
+    }
     return {
       v: VERSION,
+      sport,
+      ys,
       x: encodeWindow(view.xPct, bounds.t),
-      y: encodeWindow(view.yPct, bounds.pace),
+      y,
       hr: hr && {
         lo: hr[0],
         hi: hr[1],
@@ -97,16 +114,25 @@
         data.hr.pinHi ? bounds.hr[1] : data.hr.hi,
       ], bounds.hr);
     }
+    // Views saved before sports existed: the run view.
+    const sport = SPORTS.includes(data.sport) ? data.sport : "run";
+    const yWindows = {};
+    for (const k of SPORTS) {
+      const w = validWindow(data.ys && data.ys[k]) || (k === sport ? validWindow(data.y) : null);
+      if (w) yWindows[k] = w;
+    }
     return {
+      sport,
+      yWindows,
       xPct: decodeWindow(data.x, bounds.t),
-      yPct: decodeWindow(data.y, bounds.pace),
+      yPct: decodeWindow(yWindows[sport], bounds.pace),
       hrRange,
       group: nearestLevel(data.group),
       hiddenBands: Array.isArray(data.hidden) ? data.hidden.filter((k) => typeof k === "string") : [],
     };
   }
 
-  const api = { LEVELS, nearestLevel, panWindow, zoomWindow, normalizeHr, encodeView, decodeView };
+  const api = { LEVELS, nearestLevel, panWindow, zoomWindow, normalizeHr, encodeWindow, decodeWindow, encodeView, decodeView };
   if (typeof module === "object" && module.exports) {
     module.exports = api;
   } else {

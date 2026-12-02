@@ -13,12 +13,16 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from app.config import Settings
-from app.demo_data import generate_runs
+from app.demo_data import generate_activities
 from app.garmin import GarminAuthError, GarminClient, GarminError, GarminRateLimited
 from app.proxy import fetch_runs
 
 STATIC_DIR = Path(__file__).parent / "static"
-DEMO_HR_ZONES = {"method": "HR_MAX", "floors": [95, 114, 133, 152, 171], "max": 190}
+DEMO_HR_ZONES = {
+    "run": {"method": "HR_MAX", "floors": [95, 114, 133, 152, 171], "max": 190},
+    "bike": {"method": "HR_MAX", "floors": [92, 110, 128, 147, 165], "max": 183},
+    "swim": {"method": "HR_MAX", "floors": [90, 108, 126, 144, 162], "max": 180},
+}
 if not logging.getLogger().handlers:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s:     %(name)s %(message)s")
 logging.getLogger("httpx").setLevel(logging.WARNING)
@@ -26,7 +30,7 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 
 @lru_cache(maxsize=1)
 def demo_runs() -> tuple[dict, ...]:
-    return tuple(generate_runs())
+    return tuple(generate_activities())
 
 
 class KeyBody(BaseModel):

@@ -24,6 +24,8 @@
     });
   }
 
+  app.wireDialog = wireDialog; // export.js
+
   // ---------------- Settings ----------------
 
   const s = {
@@ -70,8 +72,8 @@
       return;
     }
     s.zonesHint.textContent = app.settings.garminZones
-      ? "Persönliche Laufzonen aus Garmin Connect."
-      : "Berechnet als % der maximalen HF (Garmin-Standard). Das Diagramm übernimmt sie sofort.";
+      ? `Persönliche ${app.sport === "bike" ? "Rad" : app.sport === "swim" ? "Schwimm" : "Lauf"}zonen aus Garmin Connect (gilt für die gewählte Sportart).`
+      : "Berechnet als % der maximalen HF (Garmin-Standard), für alle Sportarten gleich. Das Diagramm übernimmt sie sofort.";
     const max = zones.max || null;
     body.replaceChildren(...zones.floors.map((lo, i) => {
       const tr = document.createElement("tr");
@@ -116,7 +118,7 @@
     else if (app.syncing) line = "Synchronisierung läuft …";
     else if (d.lastError) line = `Letzter Versuch fehlgeschlagen: ${d.lastError}`;
     else if (d.lastSuccess) {
-      line = `Zuletzt synchronisiert: ${time.format(d.lastSuccess)} · ${d.runs.length} Läufe gespeichert.`;
+      line = `Zuletzt synchronisiert: ${time.format(d.lastSuccess)} · ${d.runs.length} Aktivitäten gespeichert.`;
       if (st.autoSync) line += ` Nächster Sync etwa ${clock.format(Math.max(Date.now(), d.lastAttempt + st.intervalMin * 60000))}, solange die Seite offen ist.`;
     }
     s.syncState.textContent = line;
@@ -156,7 +158,7 @@
     s.keyInput.focus();
   });
   s.keyRemove.addEventListener("click", () => {
-    if (!window.confirm("Schlüssel und alle lokal gespeicherten Läufe in diesem Browser löschen?")) return;
+    if (!window.confirm("Schlüssel und alle lokal gespeicherten Aktivitäten in diesem Browser löschen?")) return;
     editingKey = false;
     app.removeKey();
   });
@@ -228,10 +230,10 @@
     w.key.value = "";
     setMsg(w.msg, "");
     step(2);
-    w.progress.textContent = "Lade deine Läufe von Garmin …";
+    w.progress.textContent = "Lade deine Aktivitäten von Garmin …";
     const result = await app.syncNow();
     if (result.ok) {
-      w.done.textContent = `Fertig: ${result.runs} Läufe geladen.`;
+      w.done.textContent = `Fertig: ${result.runs} Aktivitäten geladen.`;
       step(3);
       $("wizard-finish").focus();
     } else {

@@ -140,13 +140,16 @@ class GarminClient:
 
 HR_ZONES_PATH = "/biometric-service/heartRateZones/v2"
 
+# Our sport key -> Garmin activity type (parent type: includes trail/treadmill, road/indoor, pool/open water)
+# and Garmin's HR-zone sport.
+SPORTS = {
+    "run": ("running", "RUNNING"),
+    "bike": ("cycling", "CYCLING"),
+    "swim": ("swimming", "SWIMMING"),
+}
 
-def parse_hr_zones(data: object) -> dict | None:
-    """Pick the running zones (fallback: default) as {"method", "floors": [z1..z5], "max"}."""
-    if not isinstance(data, list):
-        return None
-    by_sport = {d.get("sport"): d for d in data if isinstance(d, dict)}
-    entry = by_sport.get("RUNNING") or by_sport.get("DEFAULT")
+
+def _zone_entry(entry: dict | None) -> dict | None:
     if not entry:
         return None
     floors = [entry.get(f"zone{i}Floor") for i in range(1, 6)]
@@ -160,6 +163,16 @@ def parse_hr_zones(data: object) -> dict | None:
     }
 
 
+def parse_hr_zones(data: object) -> dict | None:
+    """Per sport {"run"|"bike"|"swim": {"method", "floors": [z1..z5], "max"}}; each falls back to DEFAULT."""
+    if not isinstance(data, list):
+        return None
+    by_sport = {d.get("sport"): d for d in data if isinstance(d, dict)}
+    default = _zone_entry(by_sport.get("DEFAULT"))
+    zones = {key: _zone_entry(by_sport.get(garmin)) or default for key, (_, garmin) in SPORTS.items()}
+    return zones if any(zones.values()) else None
+
+
 def _number(value: object) -> float | None:
     if isinstance(value, bool) or value is None:
         return None
@@ -170,15 +183,17 @@ def _number(value: object) -> float | None:
     return number if number > 0 else None
 
 
-def _pace(speed_m_s: object) -> float | None:
+def _pace(speed_m_s: object, metres: float = 1000) -> float | None:
+    """Minutes per `metres` (1000: min/km, 100: min/100 m)."""
     speed = _number(speed_m_s)
-    return round(1000 / speed / 60, 3) if speed else None
+    return round(metres / speed / 60, 3) if speed else None
 
 
-def run_from_activity(item: dict) -> dict | None:
-    """Map one activity-search item to the run shape the browser stores.
+def activity_from_item(item: dict, sport: str = "run") -> dict | None:
+    """Map one activity-search item to the shape the browser stores.
 
     None if it lacks an id, a start time or an average heart rate (the chart needs all three).
+    The y metric depends on the sport: run pace (and grade adjusted pace), bike km/h, swim min/100 m.
     """
     activity_id = item.get("activityId")
     start_local = item.get("startTimeLocal")
@@ -189,17 +204,28 @@ def run_from_activity(item: dict) -> dict | None:
         return None
     distance_m = _number(item.get("distance"))
     duration_s = _number(item.get("duration", item.get("movingDuration")))
-    fallback = round(duration_s / 60 / (distance_m / 1000), 3) if distance_m and duration_s else None
-    real = _pace(item.get("averageSpeed")) or fallback
+    speed = _number(item.get("averageSpeed")) or (distance_m / duration_s if distance_m and duration_s else None)
     name = item.get("activityName")
-    return {
+    out = {
         "id": str(activity_id),
+        "sport": sport,
         "start": start_local.replace(" ", "T"),
-        "name": name if isinstance(name, str) and name else "Lauf",
+        "name": name if isinstance(name, str) and name else {"run": "Lauf", "bike": "Radfahrt", "swim": "Schwimmen"}[sport],
         "avg_hr": avg_hr,
         "distance_km": round((distance_m or 0) / 1000, 2),
         "duration_min": round((duration_s or 0) / 60, 1),
-        "pace_min_km": real,
-        # Grade adjusted pace makes hilly and flat runs comparable; fall back to real pace.
-        "gap_min_km": _pace(item.get("avgGradeAdjustedSpeed")) or real,
     }
+    if sport == "bike":
+        out["speed_kmh"] = round(speed * 3.6, 2) if speed else None
+    elif sport == "swim":
+        out["pace_min_100m"] = _pace(speed, 100)
+    else:
+        real = _pace(speed)
+        out["pace_min_km"] = real
+        # Grade adjusted pace makes hilly and flat runs comparable; fall back to real pace.
+        out["gap_min_km"] = _pace(item.get("avgGradeAdjustedSpeed")) or real
+    return out
+
+
+def run_from_activity(item: dict) -> dict | None:
+    return activity_from_item(item, "run")
