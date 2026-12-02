@@ -25,7 +25,7 @@ Läufe, Radfahrten oder Schwimmeinheiten (Datum × Pace bzw. Tempo, Farbe = Ø H
 | Ziehen im Diagramm | verschiebt Datum und Pace 1:1 mit der Maus (wie Trading-Charts) |
 | Touchpad zwei Finger / Mausrad | hoch/runter verschiebt die Pace-Achse, links/rechts (bzw. Shift+Mausrad) die Zeitachse |
 | Touchpad-Pinch / Strg+Mausrad / Cmd+Mausrad | ändert die Größe des Zeitfensters um den Cursor; mit Shift die Pace-Achse (Touchscreen-Pinch zoomt wie bisher beide Achsen). Safari-Gesten werden ebenfalls ausgewertet; `#debug-wheel` an der URL zeigt die rohen Wheel-Events zur Fehlersuche |
-| Linker / unterer Slider | Pace- bzw. Datumsfenster; Griffe ändern die Größe, Fläche verschiebt |
+| Linker / unterer Slider | Pace- bzw. Datumsfenster; die breiten Griffe an den Enden ändern die Größe, Fläche verschiebt |
 | Farbbalken oben | Farbskala der Ø Herzfrequenz und zugleich HF-Filter (zwei Griffe) |
 | Legende | Garmin-HF-Zonen ein-/ausblenden |
 | Rechte Leiste | 10 Cluster-Stufen (1, 2, 3, 4, 5, 6, 8, 10, 15, 20) als Mini-Grafik mit *n* Punkten; Klick auf Stufe *n* fasst je *n* zeitlich aufeinanderfolgende Aktivitäten **innerhalb einer HF-Zone** zusammen. Tastatur: 1–9 und 0 wählen die Stufen der Reihe nach (1→1 … 6→6, 7→8, 8→10, 9→15, 0→20) |
@@ -41,9 +41,11 @@ verankert, sodass neu synchronisierte Läufe sichtbar werden.
 
 - y-Achse, schneller immer oben: Laufen höhenbereinigte Pace (Garmin Grade
   Adjusted Pace, min/km), Rad Ø Geschwindigkeit (km/h), Schwimmen Pace (min/100 m).
-  Zeit- und HF-Skala umfassen alle Sportarten, damit das gemeinsame Zeitfenster
-  und der HF-Filter überall dasselbe bedeuten. Die km-Leiste zeigt die gewählte
-  Sportart.
+  Die Zeitachse reicht je Sportart von ihrer ersten bis zur letzten Aktivität plus
+  eine Woche Rand; das gemeinsame Zeitfenster wandert beim Umschalten über seine
+  Daten mit (ein Fenster am Rand bleibt am Rand). Die HF-Skala umfasst alle
+  Sportarten, damit der HF-Filter überall dasselbe bedeutet. Die km-Leiste zeigt
+  die gewählte Sportart.
 - Wochen: senkrechte Linien an jedem Montag (ab 6 px Abstand) und darunter eine
   Volumenleiste mit einer Zelle je Woche. Farbe = Wochen-km (Grünskala bis zum
   95. Perzentil), Zahl waagerecht oder, in schmalen Zellen, senkrecht; Tooltip

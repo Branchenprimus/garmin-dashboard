@@ -49,6 +49,7 @@
     maxHr: $("max-hr"),
     zonesHint: $("zones-hint"),
     zonesTable: $("zones-table"),
+    garminMax: $("garmin-max"),
   };
   wireDialog(s.dialog);
 
@@ -125,6 +126,10 @@
     s.syncState.classList.toggle("setting__msg--error", Boolean(hasKey && d.lastError && !app.syncing));
 
     s.garminZones.checked = st.garminZones;
+    // Auto zones: show the max HR Garmin uses for them (per sport).
+    const zones = app.currentZones();
+    s.garminMax.hidden = !(st.garminZones && zones && zones.max);
+    s.garminMax.textContent = s.garminMax.hidden ? "" : `max. HF ${zones.max} bpm laut Garmin (${app.sportLabel})`;
     s.maxHrRow.hidden = st.garminZones;
     if (document.activeElement !== s.maxHr) s.maxHr.value = st.maxHr ? String(st.maxHr) : "";
     renderZones();

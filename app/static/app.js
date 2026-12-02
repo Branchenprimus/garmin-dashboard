@@ -490,6 +490,9 @@
     };
   }
 
+  // Slider handle: a rounded bar 16 wide x 40 high (scaled to handleSize, rotated on the y slider).
+  const HANDLE_ICON = "path://M4,0h8a4,4,0,0,1,4,4v32a4,4,0,0,1-4,4h-8a4,4,0,0,1-4-4v-32a4,4,0,0,1,4-4z";
+
   function baseOption() {
     const b = state.bounds;
     const l = layout();
@@ -502,7 +505,11 @@
       backgroundColor: theme.surface2,
       borderColor: theme.border,
       fillerColor: "rgba(154, 209, 180, 0.16)",
-      handleStyle: { color: theme.text, borderColor: theme.surface },
+      // Wide pill handles that stick out of the slider: easy to grab with mouse and finger.
+      handleIcon: HANDLE_ICON,
+      handleSize: "150%",
+      handleStyle: { color: theme.text, borderColor: theme.surface, borderWidth: 1.5, shadowBlur: 4, shadowColor: "rgba(0, 0, 0, 0.5)" },
+      moveHandleSize: 9,
       moveHandleStyle: { color: theme.accent, opacity: 0.6 },
       emphasis: { handleStyle: { color: theme.accent }, moveHandleStyle: { color: theme.accent, opacity: 1 } },
       textStyle: { color: theme.text2, fontSize: 12 },
@@ -1239,14 +1246,18 @@
     return sorted[Math.min(sorted.length - 1, Math.max(0, Math.round(q * (sorted.length - 1))))];
   }
 
-  // Time and HR extents span all sports, so the shared time window and HR filter mean the same
-  // in each. The y extent is the sport's own and ends shortly after its slowest 2 %, so walking
-  // breaks or GPS glitches (e.g. 36 min/km) don't squeeze every real run into a thin band.
+  // Time extent: the sport's own activities plus one week on each side, so every sport has the
+  // same margin at its ends (the shared time window moves between sports by its dates, see
+  // rebaseWindow). HR extent spans all sports, so the shared HR filter means the same in each.
+  // The y extent ends shortly after the sport's slowest 2 %, so walking breaks or GPS glitches
+  // (e.g. 36 min/km) don't squeeze every real run into a thin band.
   function computeBounds(runs, all) {
     let tMin = Infinity, tMax = -Infinity, hMin = Infinity, hMax = -Infinity;
-    for (const r of all) {
+    for (const r of runs) {
       if (r.t < tMin) tMin = r.t;
       if (r.t > tMax) tMax = r.t;
+    }
+    for (const r of all) {
       if (r.hr < hMin) hMin = r.hr;
       if (r.hr > hMax) hMax = r.hr;
     }
@@ -1273,14 +1284,20 @@
     return r.pace >= state.bounds.pace[0] && r.pace <= state.bounds.pace[1];
   }
 
-  // Re-express a window in the new axis bounds. A window touching an edge stays
-  // pinned to it, so newly synced runs appear without moving the sliders.
+  // Re-express a window in the new axis bounds. A window touching an edge stays pinned to it
+  // (newly synced runs appear, another sport shows its own end) and keeps its width in values.
   function rebaseWindow(pct, oldBounds, newBounds) {
     const [v0, v1] = windowValues(pct, oldBounds);
     const span = newBounds[1] - newBounds[0];
     const toPct = (v) => Math.max(0, Math.min(100, ((v - newBounds[0]) / span) * 100));
-    const start = pct[0] <= 0 ? 0 : toPct(v0);
-    const end = pct[1] >= 100 ? 100 : toPct(v1);
+    const pinLo = pct[0] <= 0;
+    const pinHi = pct[1] >= 100;
+    const width = ((v1 - v0) / span) * 100;
+    let start = toPct(v0);
+    let end = toPct(v1);
+    if (pinLo && pinHi) return [0, 100];
+    if (pinHi) { end = 100; start = Math.max(0, 100 - width); }
+    else if (pinLo) { start = 0; end = Math.min(100, width); }
     return end > start ? [start, end] : [0, 100];
   }
 
