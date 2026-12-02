@@ -55,3 +55,24 @@ test("stored data is validated", () => {
   assert.equal(d.complete, true);
   assert.equal(L.keyHint(" abcdef123456 "), "…3456");
 });
+
+test("a new data format drops only the run copy, never key or settings", () => {
+  const store = new Map([
+    ["laufanalyse.key", JSON.stringify("abc-key-123")],
+    ["laufanalyse.settings", JSON.stringify({ autoSync: false, intervalMin: 60, garminZones: false, maxHr: 188 })],
+    ["laufanalyse.data", JSON.stringify({ v: 99, runs: [{ id: "1", start: "x" }] })],
+  ]);
+  globalThis.localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k),
+  };
+  try {
+    assert.equal(L.load("key"), "abc-key-123");
+    assert.deepEqual(L.normalizeSettings(L.load("settings")), { autoSync: false, intervalMin: 60, garminZones: false, maxHr: 188 });
+    assert.deepEqual(L.normalizeData(L.load("data")), L.emptyData()); // unknown format -> resync
+    assert.ok(store.has("laufanalyse.key") && store.has("laufanalyse.settings")); // loading never deletes
+  } finally {
+    delete globalThis.localStorage;
+  }
+});

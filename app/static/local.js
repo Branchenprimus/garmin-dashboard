@@ -3,6 +3,9 @@
 (function (root) {
   "use strict";
 
+  // Storage contract across releases: "key" and "settings" must survive every redeploy. A new
+  // data format only bumps the "data" version (normalizeData then starts empty and the next
+  // sync refetches everything); never rename, clear or migrate away "key"/"settings".
   const PREFIX = "laufanalyse.";
   const DAY = 24 * 60 * 60 * 1000;
   const INTERVALS = [15, 30, 60, 120, 240]; // auto-sync choices in minutes

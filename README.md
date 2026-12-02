@@ -80,6 +80,11 @@ erlaubt. Folgen:
   Zurückkehren in den Tab). Ist er aus, gibt es „Jetzt synchronisieren“.
 - Browserdaten löschen = abmelden; nach erneutem Einrichten lädt der erste Sync
   die gesamte Historie wieder von Garmin.
+- Updates und Redeploys behalten Schlüssel und Einstellungen: Sie liegen im Browser,
+  nicht im Container. Ändert sich das Datenformat, wird nur die Lauf-Kopie
+  (`.data`) verworfen und beim nächsten Sync neu geladen; `.key` und `.settings`
+  werden nie umbenannt oder gelöscht. Voraussetzung: gleiche Adresse
+  (`garmin.darwin-labs.org`), denn `localStorage` gilt je Domain.
 
 **Einrichtung** (Assistent beim ersten Besuch, später über das Zahnrad):
 

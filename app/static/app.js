@@ -134,65 +134,70 @@
     return lo.map((v, k) => Math.round(v + (hi[k] - v) * f));
   }
 
-  // One strip cell from x0 to x1: colour = km, number horizontal when it fits, else rotated.
-  function stripCell(children, cs, x0, x1, km, ref) {
+  // ECharts reuses a custom item's elements by position on every redraw and keeps any property a
+  // new frame leaves out (e.g. a label's rotation). So every cell always returns the same elements
+  // in the same order, each with all of its geometry set; unused ones are only hidden (`ignore`).
+  const HIDDEN_RECT = { type: "rect", ignore: true, shape: { x: 0, y: 0, width: 0, height: 0, r: 2 }, style: {} };
+  const HIDDEN_TEXT = { type: "text", ignore: true, silent: true, x: 0, y: 0, rotation: 0, style: { text: "" } };
+  const HIDDEN_LINE = { type: "line", ignore: true, silent: true, shape: { x1: 0, y1: 0, x2: 0, y2: 0 }, style: {} };
+
+  // One strip cell from x0 to x1: [rect, label]. Colour = km; number horizontal when it fits, else rotated.
+  function stripCell(cs, x0, x1, km, ref) {
     const left = Math.max(cs.x, x0);
     const right = Math.min(cs.x + cs.width, x1);
-    if (right <= left) return;
+    if (right <= left) return [HIDDEN_RECT, HIDDEN_TEXT];
     const rgb = volumeColor(km, ref);
     const y = cs.y + cs.height + STRIP_GAP;
     const width = Math.max(0, right - left - 1);
-    children.push({
+    const rect = {
       type: "rect",
+      ignore: false,
       shape: { x: left + 0.5, y, width, height: STRIP_H, r: 2 },
-      style: rgb ? { fill: `rgb(${rgb.join(",")})` } : { fill: theme.surface2, stroke: theme.border, lineWidth: 1 },
-    });
+      style: rgb
+        ? { fill: `rgb(${rgb.join(",")})`, stroke: null, lineWidth: 0 }
+        : { fill: theme.surface2, stroke: theme.border, lineWidth: 1 },
+    };
     const label = String(Math.round(km));
     const light = rgb && rgb[0] * 0.299 + rgb[1] * 0.587 + rgb[2] * 0.114 > 140;
     const fill = !rgb ? theme.muted : light ? "#0d110f" : theme.text;
-    const base = { text: label, align: "center", verticalAlign: "middle", fill };
-    const cx = left + width / 2;
-    const cy = y + STRIP_H / 2;
-    if (width >= label.length * 7 + 6) {
-      children.push({ type: "text", silent: true, x: cx, y: cy, style: Object.assign({ font: `600 12px ${FONT}` }, base) });
-    } else if (width >= 11 && STRIP_H >= label.length * 6.5 + 6) {
-      // Rotated (reads bottom to top), so two- and three-digit weeks stay readable in narrow cells.
-      children.push({ type: "text", silent: true, x: cx, y: cy, rotation: Math.PI / 2, style: Object.assign({ font: `600 11px ${FONT}` }, base) });
-    }
+    const text = (rotation, px) => ({
+      type: "text",
+      ignore: false,
+      silent: true,
+      x: left + width / 2,
+      y: y + STRIP_H / 2,
+      rotation, // always set: 0 = horizontal, PI/2 = reads bottom to top
+      style: { text: label, align: "center", verticalAlign: "middle", fill, font: `600 ${px}px ${FONT}` },
+    });
+    if (width >= label.length * 7 + 6) return [rect, text(0, 12)];
+    if (width >= 11 && STRIP_H >= label.length * 6.5 + 6) return [rect, text(Math.PI / 2, 11)];
+    return [rect, HIDDEN_TEXT];
   }
 
   function weekPx(api, t) {
     return api.coord([t + 7 * DAY, state.bounds.pace[0]])[0] - api.coord([t, state.bounds.pace[0]])[0];
   }
 
+  // Week: [week line, rect, label], always all three.
   function renderWeek(params, api) {
     const cs = params.coordSys;
     const x0 = api.coord([api.value(0), state.bounds.pace[0]])[0];
     const x1 = api.coord([api.value(1), state.bounds.pace[0]])[0];
-    if (x1 < cs.x || x0 > cs.x + cs.width) return null;
-    const children = [];
     // Week lines only when weeks are at least 6 px apart; zoomed out the strip alone shows the time.
-    if (x1 - x0 >= 6 && x0 >= cs.x && x0 <= cs.x + cs.width) {
-      children.push({
-        type: "line",
-        silent: true,
-        shape: { x1: x0, y1: cs.y, x2: x0, y2: cs.y + cs.height },
-        style: { stroke: theme.weekLine, lineWidth: 1 },
-      });
-    }
-    if (x1 - x0 >= WEEK_MIN_PX) stripCell(children, cs, x0, x1, api.value(2), state.volumeRef);
-    return { type: "group", children };
+    const line = x1 - x0 >= 6 && x0 >= cs.x && x0 <= cs.x + cs.width
+      ? { type: "line", ignore: false, silent: true, shape: { x1: x0, y1: cs.y, x2: x0, y2: cs.y + cs.height }, style: { stroke: theme.weekLine, lineWidth: 1 } }
+      : HIDDEN_LINE;
+    const cell = x1 - x0 >= WEEK_MIN_PX ? stripCell(cs, x0, x1, api.value(2), state.volumeRef) : [HIDDEN_RECT, HIDDEN_TEXT];
+    return { type: "group", children: [line].concat(cell) };
   }
 
+  // Month: [rect, label], shown only while weeks are too narrow for numbers.
   function renderMonth(params, api) {
     const cs = params.coordSys;
-    if (weekPx(api, api.value(0)) >= WEEK_MIN_PX) return null; // weeks are wide enough
+    if (weekPx(api, api.value(0)) >= WEEK_MIN_PX) return { type: "group", children: [HIDDEN_RECT, HIDDEN_TEXT] };
     const x0 = api.coord([api.value(0), state.bounds.pace[0]])[0];
     const x1 = api.coord([api.value(1), state.bounds.pace[0]])[0];
-    if (x1 < cs.x || x0 > cs.x + cs.width) return null;
-    const children = [];
-    stripCell(children, cs, x0, x1, api.value(2), state.monthRef);
-    return { type: "group", children };
+    return { type: "group", children: stripCell(cs, x0, x1, api.value(2), state.monthRef) };
   }
 
   // Strip mode for the header key, from the current window (same threshold as the renderers).
