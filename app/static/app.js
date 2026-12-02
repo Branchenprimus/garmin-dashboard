@@ -90,7 +90,7 @@
       return `#${x.map((v, k) => Math.round(v + (y[k] - v) * f).toString(16).padStart(2, "0")).join("")}`;
     };
     const end = light ? "#000000" : "#ffffff";
-    return [mix(bg, accent, 0.22), mix(bg, accent, 0.45), mix(bg, accent, 0.72), accent, mix(accent, end, light ? 0.45 : 0.55)];
+    return [mix(bg, accent, 0.32), mix(bg, accent, 0.58), mix(bg, accent, 0.82), accent, mix(accent, end, light ? 0.4 : 0.4)];
   }
   readTheme();
 
@@ -459,8 +459,8 @@
         symbolSize,
         z: 3,
         color,
-        // Slightly translucent with a surface ring, so overlapping long runs stay visible.
-        itemStyle: { opacity: 0.82, borderColor: theme.surface, borderWidth: 1 },
+        // Nearly opaque (saturated colours) with a surface ring, so overlapping points stay apart.
+        itemStyle: { opacity: 0.95, borderColor: theme.surface, borderWidth: 1 },
         emphasis: { scale: 1.35, itemStyle: { borderColor: theme.text, borderWidth: 2 } },
       });
       defs.push({
@@ -472,7 +472,7 @@
         silent: true,
         symbol: "none",
         color,
-        lineStyle: { color, width: 2, opacity: 0.75 },
+        lineStyle: { color, width: 2, opacity: 0.9 },
         emphasis: { disabled: true },
       });
     });

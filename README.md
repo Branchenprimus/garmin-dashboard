@@ -87,20 +87,29 @@ verankert, sodass neu synchronisierte Läufe sichtbar werden.
 ## Entwicklung
 
 Alle Kennzahlen gelten für die gewählte Sportart und das aktuelle Zeitfenster (alle
-Aktivitäten darin, unabhängig vom HF-Filter) und vergleichen mit dem gleich langen
-Zeitraum direkt davor. Liegt das Fenster am Anfang der Daten, gibt es keinen Vergleich.
+Aktivitäten darin, unabhängig vom HF-Filter; reicht das Fenster in die Zukunft, zählt es
+nur bis heute). Womit verglichen wird, entscheidet die App selbst und schreibt es samt
+Grund über die Kacheln (Details im Tooltip jeder Kachel):
+
+| Zeitfenster | Vergleich |
+| --- | --- |
+| bis 8 Wochen | **Basis**: das Dreifache der Fensterlänge direkt davor (z. B. 2 Wochen gegen 6 Wochen davor). Je-Woche-Werte bleiben vergleichbar; längste Einheit, Serie und Pause werden fensterweise gemittelt |
+| bis 6 Monate | **davor**: gleich langer Zeitraum direkt davor. Rad und Schwimmen: zuerst **Vorjahr** (Saison) |
+| bis 1 Jahr | **Vorjahr**: derselbe Zeitraum ein Jahr früher |
+| über 1 Jahr | nur **davor** (das Vorjahr würde sich mit dem Fenster überlappen) |
+
+Ein Vergleich braucht mindestens 3 Aktivitäten und muss zu mindestens der Hälfte in
+der aufgezeichneten Zeit liegen, sonst nimmt die App die nächste Möglichkeit; passt
+keine, steht „kein Vergleich“ da.
+
+Pfeile erscheinen nur, wenn die Änderung größer ist als die übliche Schwankung:
+Mittelwerte (Pace, Effizienz, Trainingseffekt) und Je-Woche-Werte werden mit dem
+Standardfehler beider Zeiträume geprüft (Änderung ≥ 1,65 Standardfehler, also etwa
+95 %); sonst steht „unverändert“ da. Für Werte ohne Streuung gelten Mindeständerungen
+(längste Einheit 5 %, Serie 1 Woche, Pause 2 Tage, VO2max 1).
 Der Verlauf unter jeder Kachel zeigt die Wochen des Fensters (höchstens 26 Punkte),
 oben ist immer besser. Die Kacheln rechnen beim Verschieben und Zoomen live mit
 (einmal je Bildschirm-Frame).
-
-## Farbschemata
-
-Wald (Standard), One Dark, Dracula, Nord, Monokai (dunkel), Solarized Light und
-GitHub Light (hell), angelehnt an die bekannten Editor-Themes. Gewählt in den
-Einstellungen, gespeichert im Browser unter `laufanalyse.theme` (eigener Schlüssel,
-Garmin-Schlüssel und Einstellungen bleiben unberührt). Das Schema gilt auch für
-Exporte. Die Farben sind CSS-Variablen je `[data-theme]` in `app.css`; die
-HF-Skala wird auf dunklen Schemata nach oben heller, auf hellen dunkler.
 
 | Gruppe | Kennzahl |
 | --- | --- |

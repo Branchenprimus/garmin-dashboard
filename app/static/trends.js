@@ -1,5 +1,6 @@
 // Training trends for the "Entwicklung" panel: key figures of the current time window compared
-// with the equally long period right before it, plus a small weekly series per figure.
+// with a period the app picks itself (see chooseComparison), plus a small weekly series per figure.
+// A change only counts when it is larger than the normal scatter of the values (see significant).
 // Pure functions; exported for the Node tests.
 (function (root) {
   "use strict";
@@ -7,9 +8,38 @@
   const DAY = 24 * 60 * 60 * 1000;
   const WEEK = 7 * DAY;
   const MAX_BINS = 26; // sparkline points; longer windows bundle several weeks per point
+  const SHORT_SPAN = 8 * WEEK; // up to here: compare with a longer base before the window
+  const MEDIUM_SPAN = 26 * WEEK; // up to here: the period before; longer: the year before
+  const BASE_FACTOR = 3; // base = three times the window
+  const MIN_COUNT = 3; // a comparison period needs at least this many activities ...
+  const MIN_COVERAGE = 0.5; // ... and must lie at least half within the recorded history
+  const Z = 1.65; // change / standard error from which a change counts (about 95 %, one-sided)
+  const SEASONAL = new Set(["bike", "swim"]);
+  const YEAR = 366 * DAY;
 
   const sum = (xs) => xs.reduce((a, b) => a + b, 0);
   const mean = (xs) => (xs.length ? sum(xs) / xs.length : null);
+  const variance = (xs) => {
+    const m = mean(xs);
+    return xs.length > 1 ? sum(xs.map((x) => (x - m) ** 2)) / (xs.length - 1) : null;
+  };
+
+  function shiftYear(t, years) {
+    const d = new Date(t);
+    d.setFullYear(d.getFullYear() + years);
+    return d.getTime();
+  }
+
+  // Values of fn(runs of the week) for each full 7-day step from a (a last part under half a
+  // week is left out): the week-to-week scatter behind a "per week" figure.
+  function weekly(rs, a, b, fn) {
+    const out = [];
+    for (let w = a; w + WEEK / 2 <= b; w += WEEK) {
+      const end = Math.min(b, w + WEEK);
+      out.push(fn(rs.filter((r) => r.t >= w && r.t < end)) * (WEEK / (end - w)));
+    }
+    return out;
+  }
   const has = (v) => typeof v === "number" && Number.isFinite(v);
 
   // Monday 00:00 local time of the week containing t.
@@ -89,6 +119,12 @@
   // better: "up" | "down" | "none"; delta: "pct" (relative) or "abs" (difference).
   function definitions(sport, inverse, band) {
     const weeks = (a, b) => (b - a) / WEEK;
+    const perBeat = (rs) => rs.map((r) => {
+      const v = metresPerMinute(r, sport);
+      return v && r.hr > 0 ? v / r.hr : null;
+    }).filter(has);
+    // Per-week figures: their scatter is the week-to-week scatter.
+    const perWeek = (fn) => (rs, a, b) => weekly(rs, a, b, fn);
     const efficiency = [];
     if (band) {
       efficiency.push({
@@ -98,6 +134,7 @@
         better: inverse ? "down" : "up",
         delta: "abs",
         value: (rs) => mean(rs.filter((r) => r.hr >= band.lo && r.hr < band.hi).map((r) => r.pace)),
+        samples: (rs) => rs.filter((r) => r.hr >= band.lo && r.hr < band.hi).map((r) => r.pace),
       });
     }
     efficiency.push({
@@ -107,10 +144,8 @@
       format: "ef",
       better: "up",
       delta: "pct",
-      value: (rs) => mean(rs.map((r) => {
-        const v = metresPerMinute(r, sport);
-        return v && r.hr > 0 ? v / r.hr : null;
-      }).filter(has)),
+      value: (rs) => mean(perBeat(rs)),
+      samples: (rs) => perBeat(rs),
     });
     const groups = [
       { key: "efficiency", title: "Effizienz", figures: efficiency },
@@ -118,10 +153,11 @@
         key: "volume",
         title: "Volumen",
         figures: [
-          { key: "kmWeek", label: "km je Woche", format: "km", better: "up", delta: "pct", value: (rs, a, b) => sum(rs.map((r) => r.distance || 0)) / weeks(a, b) },
-          { key: "sessionsWeek", label: "Einheiten je Woche", format: "num1", better: "up", delta: "pct", value: (rs, a, b) => rs.length / weeks(a, b) },
-          { key: "hoursWeek", label: "Stunden je Woche", format: "hours", better: "up", delta: "pct", value: (rs, a, b) => sum(rs.map((r) => r.duration || 0)) / 60 / weeks(a, b) },
-          { key: "longest", label: "Längste Einheit", format: "km", better: "up", delta: "pct", spark: "max", value: (rs) => (rs.length ? Math.max(...rs.map((r) => r.distance || 0)) : null) },
+          { key: "kmWeek", label: "km je Woche", format: "km", better: "up", delta: "pct", value: (rs, a, b) => sum(rs.map((r) => r.distance || 0)) / weeks(a, b), samples: perWeek((w) => sum(w.map((r) => r.distance || 0))) },
+          { key: "sessionsWeek", label: "Einheiten je Woche", format: "num1", better: "up", delta: "pct", value: (rs, a, b) => rs.length / weeks(a, b), samples: perWeek((w) => w.length) },
+          { key: "hoursWeek", label: "Stunden je Woche", format: "hours", better: "up", delta: "pct", value: (rs, a, b) => sum(rs.map((r) => r.duration || 0)) / 60 / weeks(a, b), samples: perWeek((w) => sum(w.map((r) => r.duration || 0)) / 60) },
+          // Grows with the length of the period: a longer base is compared window by window.
+          { key: "longest", label: "Längste Einheit", format: "km", better: "up", delta: "pct", spark: "max", perSpan: true, minChange: { rel: 0.05 }, value: (rs) => (rs.length ? Math.max(...rs.map((r) => r.distance || 0)) : null) },
         ],
       },
       {
@@ -138,20 +174,21 @@
               const { all, active } = weekStats(rs, a, b);
               return all.length ? (100 * all.filter((w) => active.has(w)).length) / all.length : null;
             },
+            samples: perWeek((w) => (w.length ? 100 : 0)),
           },
-          { key: "streak", label: "Wochen in Folge", format: "weeks", better: "up", delta: "abs", spark: false, value: (rs, a, b) => streak(rs, a, b) },
-          { key: "break", label: "Längste Pause", format: "days", better: "down", delta: "abs", spark: false, value: (rs, a, b) => longestBreak(rs, a, b) },
+          { key: "streak", label: "Wochen in Folge", format: "weeks", better: "up", delta: "abs", spark: false, perSpan: true, minChange: { abs: 1 }, value: (rs, a, b) => streak(rs, a, b) },
+          { key: "break", label: "Längste Pause", format: "days", better: "down", delta: "abs", spark: false, perSpan: true, minChange: { abs: 2 }, value: (rs, a, b) => longestBreak(rs, a, b) },
         ],
       },
       {
         key: "garmin",
         title: "Garmin",
         figures: [
-          { key: "vo2max", label: "VO2max", format: "num0", better: "up", delta: "abs", spark: "last", value: (rs) => latest(rs, "vo2max") },
-          { key: "te", label: "Ø Aerober Trainingseffekt", format: "num1", better: "none", delta: "abs", value: (rs) => mean(rs.map((r) => r.teAerobic).filter(has)) },
-          { key: "load", label: "Trainingsbelastung je Woche", format: "int", better: "none", delta: "pct", needs: "load", value: (rs, a, b) => sum(rs.map((r) => r.load || 0)) / weeks(a, b) },
+          { key: "vo2max", label: "VO2max", format: "num0", better: "up", delta: "abs", spark: "last", minChange: { abs: 1 }, value: (rs) => latest(rs, "vo2max") },
+          { key: "te", label: "Ø Aerober Trainingseffekt", format: "num1", better: "none", delta: "abs", value: (rs) => mean(rs.map((r) => r.teAerobic).filter(has)), samples: (rs) => rs.map((r) => r.teAerobic).filter(has) },
+          { key: "load", label: "Trainingsbelastung je Woche", format: "int", better: "none", delta: "pct", needs: "load", value: (rs, a, b) => sum(rs.map((r) => r.load || 0)) / weeks(a, b), samples: perWeek((w) => sum(w.map((r) => r.load || 0))) },
           ...(sport === "swim" ? [] : [
-            { key: "elevation", label: "Höhenmeter je Woche", format: "int", better: "up", delta: "pct", needs: "elevation", value: (rs, a, b) => sum(rs.map((r) => r.elevation || 0)) / weeks(a, b) },
+            { key: "elevation", label: "Höhenmeter je Woche", format: "int", better: "up", delta: "pct", needs: "elevation", value: (rs, a, b) => sum(rs.map((r) => r.elevation || 0)) / weeks(a, b), samples: perWeek((w) => sum(w.map((r) => r.elevation || 0))) },
           ]),
         ],
       },
@@ -161,14 +198,71 @@
 
   const NEEDS = { load: "load", elevation: "elevation" };
 
-  // runs: the sport's activities {t, hr, pace, distance, duration, vo2max?, teAerobic?, load?, elevation?}.
-  function compute({ runs, window, zones, sport, inverse }) {
-    const [t0, t1] = window;
+  // Which period to compare the window [t0, t1) with. Rules, by window length:
+  //  - up to 8 weeks: a base of three times the window right before it (short windows hold few
+  //    activities; one outlier would otherwise decide);
+  //  - up to 6 months: the equally long period before; for bike and swim the same period a year
+  //    earlier first (season);
+  //  - longer: the same period a year earlier; over a year (it would overlap the window itself)
+  //    only the period before.
+  // A candidate needs MIN_COUNT activities and must lie at least half within the recorded
+  // history; otherwise the next one is tried. null if none qualifies.
+  function chooseComparison(runs, t0, t1, sport) {
     const span = t1 - t0;
-    const p0 = t0 - span;
+    const first = runs.reduce((m, r) => Math.min(m, r.t), Infinity);
+    const baseWeeks = Math.round((BASE_FACTOR * span) / WEEK);
+    const C = {
+      base: { kind: "base", range: [t0 - BASE_FACTOR * span, t0], chunks: BASE_FACTOR, short: "Basis", label: `${baseWeeks} Wochen davor`, why: "kurzes Zeitfenster, darum eine dreimal so lange Basis" },
+      prev: { kind: "prev", range: [t0 - span, t0], chunks: 1, short: "davor", label: "gleich langer Zeitraum davor", why: "direkt vorher, gleich lang" },
+      yoy: { kind: "yoy", range: [shiftYear(t0, -1), shiftYear(t1, -1)], chunks: 1, short: "Vorjahr", label: "gleicher Zeitraum im Vorjahr", why: span > MEDIUM_SPAN ? "langes Zeitfenster, darum gleiche Jahreszeit" : "Saisonsport, darum gleiche Jahreszeit" },
+    };
+    let order;
+    if (span <= SHORT_SPAN) order = ["base", "prev", "yoy"];
+    else if (span <= MEDIUM_SPAN) order = SEASONAL.has(sport) ? ["yoy", "prev", "base"] : ["prev", "yoy", "base"];
+    else if (span <= YEAR) order = ["yoy", "prev"];
+    else order = ["prev"];
+    for (let i = 0; i < order.length; i++) {
+      const c = C[order[i]];
+      const [a, b] = c.range;
+      const count = runs.filter((r) => r.t >= a && r.t < b).length;
+      const coverage = (b - Math.max(a, first)) / (b - a);
+      if (count >= MIN_COUNT && coverage >= MIN_COVERAGE) {
+        const reason = i === 0 ? c.why : `${C[order[0]].label} hat zu wenig Daten`;
+        return Object.assign({}, c, { count, reason, fallback: i > 0 });
+      }
+    }
+    return null;
+  }
+
+  // Is value vs. prev more than the normal scatter? Mean-type figures: Welch's standard error of
+  // the two means (per activity or per week) and |diff| / SE >= Z. Figures without a scatter
+  // (maximum, streak, latest value) need a minimum change instead.
+  function significant(f, value, prev, sa, sb) {
+    const diff = value - prev;
+    if (diff === 0) return false;
+    if (sa && sb && sa.length >= 2 && sb.length >= 2) {
+      const se = Math.sqrt(variance(sa) / sa.length + variance(sb) / sb.length);
+      return se > 0 ? Math.abs(diff) / se >= Z : true;
+    }
+    const min = f.minChange || { rel: 0.03 };
+    if (min.abs != null) return Math.abs(diff) >= min.abs;
+    return prev !== 0 ? Math.abs(diff / prev) >= min.rel : true;
+  }
+
+  // runs: the sport's activities {t, hr, pace, distance, duration, vo2max?, teAerobic?, load?, elevation?}.
+  // now: the current time; a window reaching into the future only counts up to now (per-week
+  // figures would otherwise be diluted by days that haven't happened).
+  function compute({ runs, window, zones, sport, inverse, now }) {
+    const [t0, tw] = window;
+    const t1 = Math.max(t0 + DAY, Math.min(tw, now == null ? Date.now() : now));
+    const span = t1 - t0;
     const inside = (a, b) => runs.filter((r) => r.t >= a && r.t < b);
     const cur = inside(t0, t1);
-    const prev = inside(p0, t0);
+    const cmp = chooseComparison(runs, t0, t1, sport);
+    const [p0, p1] = cmp ? cmp.range : [t0 - span, t0];
+    const prev = cmp ? inside(p0, p1) : [];
+    // A base of several window lengths, cut into windows (for figures that grow with the length).
+    const chunks = cmp ? Array.from({ length: cmp.chunks }, (_, i) => [p0 + i * span, p0 + (i + 1) * span]) : [];
     const band = efficiencyBand(zones, runs);
     const nb = Math.max(1, Math.min(MAX_BINS, Math.round(span / WEEK)));
     const binW = span / nb;
@@ -181,7 +275,12 @@
         // Garmin sums would read 0 without any Garmin value: skip the figure instead.
         if (f.needs && !runs.some((r) => has(r[NEEDS[f.needs]]))) continue;
         const value = cur.length ? f.value(cur, t0, t1) : null;
-        const before = prev.length ? f.value(prev, p0, t0) : null;
+        let before = null;
+        if (prev.length) {
+          before = f.perSpan && chunks.length > 1
+            ? mean(chunks.map(([a, b]) => { const rs = inside(a, b); return rs.length ? f.value(rs, a, b) : null; }).filter(has))
+            : f.value(prev, p0, p1);
+        }
         if (!has(value) && !has(before)) continue;
         let spark = null;
         if (f.spark !== false) {
@@ -193,6 +292,12 @@
           });
           if (spark.filter(has).length < 2) spark = null;
         }
+        let level = null;
+        if (has(value) && has(before)) {
+          const sa = f.samples ? f.samples(cur, t0, t1) : null;
+          const sb = f.samples ? f.samples(prev, p0, p1) : null;
+          level = !significant(f, value, before, sa, sb);
+        }
         figures.push({
           key: f.key,
           label: f.label,
@@ -202,6 +307,7 @@
           delta: f.delta,
           value: has(value) ? value : null,
           prev: has(before) ? before : null,
+          level,
           spark,
         });
       }
@@ -210,7 +316,8 @@
 
     return {
       current: [t0, t1],
-      previous: [p0, t0],
+      comparison: cmp,
+      previous: cmp ? cmp.range : null,
       weeks: span / WEEK,
       count: cur.length,
       prevCount: prev.length,
@@ -219,20 +326,21 @@
     };
   }
 
-  // Change of a figure: {diff, rel, good: true|false|null}. Below 1 % relative change counts as level.
+  // Change of a figure: {diff, rel, level, good: true|false|null}. level: within the normal
+  // scatter (from compute); figures built elsewhere fall back to "below 1 %".
   function change(figure) {
     const { value, prev } = figure;
     if (!has(value) || !has(prev)) return null;
     const diff = value - prev;
     const rel = prev !== 0 ? diff / Math.abs(prev) : null;
-    const level = rel != null ? Math.abs(rel) < 0.01 : diff === 0;
+    const level = typeof figure.level === "boolean" ? figure.level : rel != null ? Math.abs(rel) < 0.01 : diff === 0;
     let good = null;
     if (!level && figure.better === "up") good = diff > 0;
     if (!level && figure.better === "down") good = diff < 0;
     return { diff, rel, level, good };
   }
 
-  const api = { compute, change, efficiencyBand, streak, longestBreak, weekStart };
+  const api = { compute, change, chooseComparison, significant, efficiencyBand, streak, longestBreak, weekStart };
   if (typeof module === "object" && module.exports) {
     module.exports = api;
   } else {

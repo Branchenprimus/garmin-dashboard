@@ -37,7 +37,7 @@
 
   // Text of the change, e.g. "+6,2 %", "0:08 schneller", "+5 Pkt.".
   function changeText(f, c, info) {
-    if (c.level || show(f, Math.abs(c.diff), info)[0].replace(/[^1-9]/g, "") === "") return "gleich";
+    if (c.level || show(f, Math.abs(c.diff), info)[0].replace(/[^1-9]/g, "") === "") return "unverändert";
     const sign = c.diff > 0 ? "+" : "−";
     const abs = Math.abs(c.diff);
     if (f.delta === "pct" && c.rel != null) return `${sign}${n1.format(Math.abs(c.rel) * 100)} %`;
@@ -103,11 +103,19 @@
     return e;
   }
 
-  function tile(f, info) {
+  function tile(f, info, cmp) {
     const t = el("div", "tile");
     const label = f.format === "metric" ? `${info.metric} ${f.label}` : f.label;
     t.append(el("div", "tile__label", label));
-    if (f.hint) t.title = f.hint;
+    const short = cmp ? cmp.short : "davor";
+    const tip = [];
+    if (f.hint) tip.push(f.hint);
+    if (cmp) {
+      const [a, b] = cmp.range;
+      tip.push(`Vergleich: ${app.formatDate(a)} – ${app.formatDate(b)} (${cmp.label}, ${cmp.count} ${cmp.count === 1 ? info.one : info.many})`);
+      tip.push("Ein Pfeil erscheint nur, wenn die Änderung größer ist als die übliche Schwankung.");
+    }
+    if (tip.length) t.title = tip.join("\n");
     const value = el("div", "tile__value");
     if (f.value != null) {
       const [v, unit] = show(f, f.value, info);
@@ -123,13 +131,13 @@
       const text = changeText(f, c, info);
       // Pace: the arrow points up when faster, like the chart (faster on top).
       const up = f.format === "metric" && info.inverse ? c.diff < 0 : c.diff > 0;
-      const arrow = text === "gleich" ? "＝" : up ? "▲" : "▼";
-      if (text === "gleich") c.good = null;
+      const arrow = text === "unverändert" ? "＝" : up ? "▲" : "▼";
+      if (text === "unverändert") c.good = null;
       delta.classList.add(c.good === true ? "is-good" : c.good === false ? "is-bad" : "is-neutral");
-      delta.append(el("b", null, `${arrow} ${text}`), ` · davor ${show(f, f.prev, info)[0]}`);
+      delta.append(el("b", null, `${arrow} ${text}`), ` · ${short} ${show(f, f.prev, info)[0]}`);
     } else if (f.prev != null) {
       const [pv, pu] = show(f, f.prev, info);
-      delta.append(`davor ${pv}${pu ? ` ${pu}` : ""}`);
+      delta.append(`${short} ${pv}${pu ? ` ${pu}` : ""}`);
       delta.classList.add("is-neutral");
     } else {
       delta.append("kein Vergleich");
@@ -152,17 +160,20 @@
     }
     const { info } = input;
     const res = Trends.compute({ runs: input.runs, window: input.window, zones: input.zones, sport: input.sport, inverse: info.inverse });
+    const cmp = res.comparison;
     const weeks = Math.round(res.weeks);
     const d = app.formatDate;
     ui.period.textContent = `${info.label} · ${d(res.current[0])} – ${d(res.current[1])} · ${weeks} ${weeks === 1 ? "Woche" : "Wochen"} · ${res.count} ${res.count === 1 ? info.one : info.many}`;
-    ui.compare.textContent = res.prevCount
-      ? `Vergleich mit ${d(res.previous[0])} – ${d(res.previous[1])} (${res.prevCount} ${res.prevCount === 1 ? info.one : info.many}).`
-      : "Davor gibt es keine Aktivitäten: Zeitfenster verkleinern oder nach rechts verschieben, um zu vergleichen.";
+    ui.compare.textContent = cmp
+      ? `Verglichen mit ${cmp.label}: ${d(cmp.range[0])} – ${d(cmp.range[1])} (${cmp.count} ${cmp.count === 1 ? info.one : info.many}). Gewählt, weil: ${cmp.reason}. Pfeile nur bei Änderungen über der üblichen Schwankung.`
+      : res.weeks > 52
+        ? `Kein Vergleich: Das Zeitfenster ist länger als ein Jahr, und davor gibt es nicht genug Daten. Fenster verkleinern, um zu vergleichen.`
+        : `Kein Vergleich: weder davor noch im Vorjahr gibt es genug Daten (mind. 3 ${info.many}).`;
     ui.groups.replaceChildren(...res.groups.map((g) => {
       const sec = el("section", "dialog__section");
       sec.append(el("h3", null, g.title));
       const tiles = el("div", "tiles");
-      tiles.append(...g.figures.map((f) => tile(f, info)));
+      tiles.append(...g.figures.map((f) => tile(f, info, cmp)));
       sec.append(tiles);
       if (g.key === "garmin") {
         sec.append(el("p", "setting__hint", "Werte aus Garmin Connect, soweit Uhr und Aktivität sie liefern. VO2max: letzter Wert im Zeitraum."));

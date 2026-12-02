@@ -6,19 +6,80 @@ const DAY = 864e5;
 const MON = new Date(2026, 0, 5).getTime(); // a Monday, local time
 const run = (day, extra = {}) => Object.assign({ t: MON + day * DAY + 8 * 36e5, hr: 140, pace: 6, distance: 10, duration: 60 }, extra);
 
-test("window is compared with the equally long period before", () => {
-  const runs = [run(0), run(2), run(7, { pace: 5.5 }), run(14), run(16, { pace: 5 }), run(21, { pace: 5 })];
-  const res = T.compute({ runs, window: [MON + 14 * DAY, MON + 28 * DAY], zones: { floors: [100, 130, 150, 160, 170] }, sport: "run", inverse: true });
+const fig = (res, k) => res.groups.flatMap((g) => g.figures).find((f) => f.key === k);
+const ZONES = { floors: [100, 130, 150, 160, 170] };
+
+test("short window without enough history falls back to the period before", () => {
+  const runs = [run(0, { pace: 6.1 }), run(2, { pace: 6 }), run(7, { pace: 5.9 }), run(14, { pace: 5 }), run(16, { pace: 5.1 }), run(21, { pace: 5 })];
+  const res = T.compute({ runs, window: [MON + 14 * DAY, MON + 28 * DAY], zones: ZONES, sport: "run", inverse: true });
+  // The 6-week base would lie mostly before the first activity.
+  assert.equal(res.comparison.kind, "prev");
+  assert.equal(res.comparison.fallback, true);
   assert.equal(res.count, 3);
   assert.equal(res.prevCount, 3);
-  const fig = (k) => res.groups.flatMap((g) => g.figures).find((f) => f.key === k);
-  assert.equal(fig("kmWeek").value, 15);
-  assert.equal(fig("kmWeek").prev, 15);
-  assert.ok(Math.abs(fig("zonePace").value - 16 / 3) < 1e-9);
-  assert.equal(T.change(fig("zonePace")).good, true); // faster pace at Z2 is better
-  assert.equal(T.change(fig("kmWeek")).level, true);
-  assert.equal(fig("activeWeeks").value, 100);
+  assert.equal(fig(res, "kmWeek").value, 15);
+  assert.equal(T.change(fig(res, "kmWeek")).level, true); // same km
+  assert.equal(T.change(fig(res, "zonePace")).good, true); // clearly faster at Z2
+  assert.equal(fig(res, "activeWeeks").value, 100);
   assert.equal(res.groups.find((g) => g.key === "garmin"), undefined); // no Garmin values, no group
+});
+
+test("short window with history compares with a base three times as long", () => {
+  const runs = [];
+  for (let d = 0; d < 56; d += 2) runs.push(run(d));
+  const res = T.compute({ runs, window: [MON + 42 * DAY, MON + 56 * DAY], zones: ZONES, sport: "run", inverse: true });
+  assert.equal(res.comparison.kind, "base");
+  assert.deepEqual(res.comparison.range, [MON, MON + 42 * DAY]);
+  assert.equal(res.comparison.label, "6 Wochen davor");
+  // Per-week figures stay comparable: 3.5 runs a week in both.
+  assert.equal(fig(res, "sessionsWeek").value, fig(res, "sessionsWeek").prev);
+  // Longest break: the base is compared window by window, not as one long period.
+  assert.equal(fig(res, "break").prev, 2);
+});
+
+test("long windows and seasonal sports compare with the year before", () => {
+  const runs = [];
+  for (let d = 0; d < 800; d += 3) runs.push(run(d));
+  const now = MON + 800 * DAY;
+  const long = T.compute({ runs, window: [MON + 500 * DAY, MON + 800 * DAY], zones: null, sport: "run", inverse: true, now });
+  assert.equal(long.comparison.kind, "yoy");
+  // Over a year the year before would overlap the window itself: only the period before.
+  const huge = T.compute({ runs, window: [MON + 300 * DAY, MON + 800 * DAY], zones: null, sport: "run", inverse: true, now });
+  assert.equal(huge.comparison.kind, "prev");
+  assert.equal(T.compute({ runs, window: [MON, MON + 800 * DAY], zones: null, sport: "run", inverse: true, now }).comparison, null);
+  const t0 = MON + 600 * DAY;
+  const bike = T.compute({ runs, window: [t0, t0 + 90 * DAY], zones: null, sport: "bike", inverse: false, now });
+  assert.equal(bike.comparison.kind, "yoy");
+  const d = new Date(t0);
+  d.setFullYear(d.getFullYear() - 1);
+  assert.equal(bike.comparison.range[0], d.getTime());
+  const run3 = T.compute({ runs, window: [t0, t0 + 90 * DAY], zones: null, sport: "run", inverse: true, now });
+  assert.equal(run3.comparison.kind, "prev");
+});
+
+test("no comparison without enough activities anywhere", () => {
+  const res = T.compute({ runs: [run(0), run(20)], window: [MON + 14 * DAY, MON + 28 * DAY], zones: null, sport: "run", inverse: true });
+  assert.equal(res.comparison, null);
+  assert.equal(fig(res, "kmWeek").prev, null);
+});
+
+test("small changes within the normal scatter count as unchanged", () => {
+  // Pace differs by 2 s/km, the runs scatter by 30 s/km: no real change.
+  const noisy = [6, 5.5, 6.5, 6, 5.5, 6.5].map((p, i) => run(i * 2, { pace: p }))
+    .concat([6.03, 5.53, 6.53, 6.03, 5.53, 6.53].map((p, i) => run(14 + i * 2, { pace: p })));
+  const res = T.compute({ runs: noisy, window: [MON + 14 * DAY, MON + 28 * DAY], zones: ZONES, sport: "run", inverse: true });
+  assert.equal(res.comparison.kind, "prev");
+  assert.equal(T.change(fig(res, "zonePace")).level, true);
+  assert.equal(T.change(fig(res, "zonePace")).good, null);
+  assert.equal(T.significant({ minChange: { abs: 1 } }, 52, 51), true);
+  assert.equal(T.significant({ minChange: { abs: 1 } }, 51.5, 51), false);
+});
+
+test("a window reaching into the future only counts up to now", () => {
+  const runs = [run(0), run(2), run(4), run(7), run(9), run(11)];
+  const res = T.compute({ runs, window: [MON + 7 * DAY, MON + 21 * DAY], zones: null, sport: "run", inverse: true, now: MON + 14 * DAY });
+  assert.equal(res.current[1], MON + 14 * DAY);
+  assert.equal(fig(res, "kmWeek").value, 30); // one week, not diluted over two
 });
 
 test("efficiency band falls back to HR quantiles without zones", () => {
@@ -36,7 +97,7 @@ test("streak skips an empty last week, breaks count the open end", () => {
 });
 
 test("bike: higher speed is better, Garmin figures only with values", () => {
-  const runs = [run(0, { pace: 25, vo2max: 50, load: 80 }), run(10, { pace: 28, vo2max: 52, load: 90 })];
+  const runs = [run(0, { pace: 25, vo2max: 50, load: 80 }), run(2, { pace: 25 }), run(4, { pace: 26 }), run(8, { pace: 28, vo2max: 52, load: 90 })];
   const res = T.compute({ runs, window: [MON + 7 * DAY, MON + 14 * DAY], zones: null, sport: "bike", inverse: false });
   const figs = res.groups.flatMap((g) => g.figures);
   const vo2 = figs.find((f) => f.key === "vo2max");
