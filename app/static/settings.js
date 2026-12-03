@@ -36,6 +36,10 @@
     keyActions: $("key-actions"),
     keyChange: $("key-change"),
     keyRemove: $("key-remove"),
+    keyAdd: $("key-add"),
+    keyAlias: $("key-alias"),
+    aliasRow: $("alias-row"),
+    accounts: $("accounts"),
     autoSync: $("auto-sync"),
     interval: $("interval"),
     intervalRow: $("interval-row"),
@@ -60,7 +64,8 @@
     return o;
   }));
 
-  let editingKey = false;
+  // Key form: null (closed), "change" (new key for the active account) or "add" (another account).
+  let keyMode = null;
 
   function renderZones() {
     const zones = app.currentZones();
@@ -97,13 +102,25 @@
   function renderSettings() {
     if (!Panel.isOpen("settings")) return;
     const hasKey = Boolean(app.key);
-    s.keyState.textContent = hasKey
-      ? `Verbunden · Schlüssel endet auf ${app.keyHint().slice(1)}`
-      : "Nicht verbunden – es werden Demodaten angezeigt.";
+    const accounts = app.accounts;
+    const several = accounts.length > 1;
+    const active = accounts.find((a) => a.active);
+    s.keyState.textContent = !hasKey
+      ? "Nicht verbunden – es werden Demodaten angezeigt."
+      : several
+        ? `${accounts.length} Schlüssel · angezeigt: ${active ? active.alias : ""}`
+        : `Verbunden · Schlüssel endet auf ${app.keyHint().slice(1)}`;
     s.keyState.classList.toggle("setting__state--ok", hasKey);
-    s.keyForm.hidden = hasKey && !editingKey;
-    s.keyChange.hidden = !hasKey || editingKey;
-    s.keyRemove.hidden = !hasKey;
+    renderAccounts(accounts);
+    const mode = hasKey ? keyMode : "add";
+    s.keyForm.hidden = !mode;
+    s.aliasRow.hidden = mode !== "add";
+    s.keySave.textContent = mode === "add" && hasKey ? "Prüfen und hinzufügen" : "Prüfen und speichern";
+    s.keyChange.hidden = !hasKey || Boolean(keyMode);
+    s.keyAdd.hidden = !hasKey || Boolean(keyMode);
+    s.keyChange.textContent = several && active ? `Schlüssel von „${active.alias}“ ändern` : "Schlüssel ändern";
+    // With several accounts each row has its own remove button.
+    s.keyRemove.hidden = !hasKey || several;
     s.keyActions.hidden = !hasKey;
 
     const st = app.settings;
@@ -111,8 +128,8 @@
     s.interval.value = String(st.intervalMin);
     s.intervalRow.hidden = !st.autoSync;
     s.syncNowRow.hidden = st.autoSync;
-    s.syncNow.disabled = !hasKey || app.syncing;
-    s.syncNow.textContent = app.syncing ? "Synchronisiere …" : "Jetzt synchronisieren";
+    s.syncNow.disabled = !hasKey || app.syncBusy || app.loading;
+    s.syncNow.textContent = app.syncing ? "Synchronisiere …" : app.syncBusy ? "Anderes Konto synchronisiert …" : "Jetzt synchronisieren";
     const d = app.data;
     let line = "";
     if (!hasKey) line = "Synchronisierung startet, sobald ein Schlüssel hinterlegt ist.";
@@ -149,16 +166,67 @@
       : `Nur beim Laufen: Garmin liefert keine höhenbereinigten Werte für ${app.sportLabel}.`;
   }
 
+  // One row per account: radio shows/switches, the alias is editable in place, remove at the end.
+  // Rebuilt only when the list changes, so typing in an alias field keeps its focus.
+  let accountsSig = "";
+  function renderAccounts(accounts) {
+    s.accounts.hidden = accounts.length < 2;
+    const sig = accounts.map((a) => `${a.id}:${a.alias}:${a.hint}:${a.active}`).join("|");
+    if (sig === accountsSig || s.accounts.contains(document.activeElement)) return;
+    accountsSig = sig;
+    s.accounts.replaceChildren(...accounts.map((a) => {
+      const li = document.createElement("li");
+      li.className = `account${a.active ? " is-active" : ""}`;
+      const radio = document.createElement("input");
+      radio.type = "radio";
+      radio.name = "account";
+      radio.checked = a.active;
+      radio.setAttribute("aria-label", `${a.alias} anzeigen`);
+      radio.addEventListener("change", () => { if (radio.checked) app.switchAccount(a.id); });
+      const alias = document.createElement("input");
+      alias.className = "input";
+      alias.type = "text";
+      alias.maxLength = Local.ALIAS_MAX;
+      alias.value = a.alias;
+      alias.setAttribute("aria-label", "Name");
+      const commit = () => {
+        if (alias.value.trim() && alias.value.trim() !== a.alias) app.renameAccount(a.id, alias.value);
+        else alias.value = a.alias;
+      };
+      alias.addEventListener("change", commit);
+      alias.addEventListener("keydown", (e) => { if (e.key === "Enter") alias.blur(); });
+      alias.addEventListener("blur", () => { accountsSig = ""; renderSettings(); });
+      const hint = document.createElement("span");
+      hint.className = "account__hint";
+      hint.textContent = a.hint;
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "button button--danger account__remove";
+      remove.textContent = "✕";
+      remove.title = "Schlüssel und lokale Daten entfernen";
+      remove.setAttribute("aria-label", `${a.alias} entfernen`);
+      remove.addEventListener("click", () => {
+        if (!window.confirm(`Schlüssel „${a.alias}“ und seine lokal gespeicherten Aktivitäten in diesem Browser löschen?`)) return;
+        app.removeAccount(a.id);
+      });
+      li.append(radio, alias, hint, remove);
+      return li;
+    }));
+  }
+
   async function saveKey() {
     const key = s.keyInput.value.trim();
     if (!key) { setMsg(s.keyMsg, "Bitte einen Schlüssel einfügen.", "error"); return; }
+    const adding = !app.key || keyMode === "add";
     s.keySave.disabled = true;
     setMsg(s.keyMsg, "Prüfe bei Garmin …");
     try {
       await app.checkKey(key);
-      app.setKey(key);
+      if (adding) app.addAccount(key, s.keyAlias.value);
+      else app.setKey(key);
       s.keyInput.value = "";
-      editingKey = false;
+      s.keyAlias.value = "";
+      keyMode = null;
       setMsg(s.keyMsg, "");
       app.syncNow();
     } catch (e) {
@@ -172,13 +240,19 @@
   s.keySave.addEventListener("click", saveKey);
   s.keyInput.addEventListener("keydown", (e) => { if (e.key === "Enter") saveKey(); });
   s.keyChange.addEventListener("click", () => {
-    editingKey = true;
+    keyMode = "change";
     renderSettings();
     s.keyInput.focus();
   });
+  s.keyAdd.addEventListener("click", () => {
+    keyMode = "add";
+    renderSettings();
+    s.keyAlias.focus();
+  });
+  s.keyAlias.addEventListener("keydown", (e) => { if (e.key === "Enter") s.keyInput.focus(); });
   s.keyRemove.addEventListener("click", () => {
     if (!window.confirm("Schlüssel und alle lokal gespeicherten Aktivitäten in diesem Browser löschen?")) return;
-    editingKey = false;
+    keyMode = null;
     app.removeKey();
   });
   s.gap.addEventListener("change", () => app.saveSettings({ gap: s.gap.checked }));
@@ -201,8 +275,9 @@
   });
   s.maxHr.addEventListener("blur", renderSettings);
   Panel.onClose("settings", () => {
-    editingKey = false;
+    keyMode = null;
     s.keyInput.value = "";
+    s.keyAlias.value = "";
     setMsg(s.keyMsg, "");
   });
 

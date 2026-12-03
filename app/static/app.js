@@ -1175,12 +1175,17 @@
   // ---- Local data, Garmin sync and status badge ----
 
   const store = {
-    key: null,
-    settings: Local.normalizeSettings(null),
+    key: null, // the active account's key
+    settings: Local.normalizeSettings(null), // global + the active account's personal settings
+    global: Local.normalizeSettings(null), // as stored under "settings"
+    accounts: [], // [{id, alias, key, personal}], see local.js
+    active: null, // id of the active account
     data: Local.emptyData(),
+    loading: false, // the active account's data is being read from IndexedDB
     demo: null, // demo payload, fetched once when there is no key
   };
-  const sync = { running: false, error: null };
+  const sync = { running: false, error: null, account: null };
+  let loadToken = 0;
   const listeners = new Set(); // settings dialog re-renders on changes
   const viewListeners = new Set(); // export preview and trends follow window, filter and sport
 
@@ -1189,18 +1194,57 @@
     for (const fn of listeners) fn();
   }
 
-  function loadStore() {
-    const key = Local.load("key");
-    store.key = typeof key === "string" && key.trim() ? key.trim() : null;
-    store.settings = Local.normalizeSettings(Local.load("settings"));
-    store.data = Local.normalizeData(Local.load("data"));
+  function activeAccount() {
+    return store.accounts.find((a) => a.id === store.active) || null;
   }
 
-  function saveData() {
-    if (!Local.save("data", store.data)) {
+  function saveAccounts() {
+    Local.save("accounts", Local.serializeAccounts(store.accounts));
+    Local.save("active", store.active);
+  }
+
+  // Key and settings of the active account; its data comes asynchronously (loadData).
+  function applyAccount() {
+    const acc = activeAccount();
+    store.key = acc ? acc.key : null;
+    store.settings = Local.accountSettings(store.global, acc);
+  }
+
+  function loadStore() {
+    const key = Local.load("key");
+    const mainKey = typeof key === "string" && key.trim() ? key.trim() : null;
+    store.global = Local.normalizeSettings(Local.load("settings"));
+    store.accounts = Local.normalizeAccounts(Local.load("accounts"), mainKey);
+    const active = Local.load("active");
+    store.active = store.accounts.some((a) => a.id === active) ? active : store.accounts.length ? store.accounts[0].id : null;
+    applyAccount();
+  }
+
+  // Reads the active account's runs; until then the chart says so and no sync starts.
+  function loadData() {
+    const token = ++loadToken;
+    const id = store.active;
+    store.data = Local.emptyData();
+    if (!id) { store.loading = false; return Promise.resolve(); }
+    store.loading = true;
+    return DataStore.get(id).then((raw) => {
+      if (token !== loadToken) return; // switched again meanwhile
+      store.data = Local.normalizeData(raw);
+      store.loading = false;
+      notify();
+      showData();
+      checkAutoSync();
+    });
+  }
+
+  function saveData(id = store.active, data = store.data) {
+    if (!id) return;
+    DataStore.put(id, data).then((ok) => {
+      if (ok) return;
       // Storage full or blocked: keep working in memory, but say so.
-      store.data.lastError = store.data.lastError || "Lokaler Speicher nicht verfügbar – Daten gehen beim Neuladen verloren";
-    }
+      data.lastError = data.lastError || "Lokaler Speicher nicht verfügbar – Daten gehen beim Neuladen verloren";
+      if (id === store.active) notify();
+    });
   }
 
   function renderStatus() {
@@ -1213,10 +1257,18 @@
       b.title = "Garmin verbinden";
       return;
     }
-    // The watch's name as in the Garmin app (from the last sync), else "Garmin".
-    const device = typeof store.data.device === "string" && store.data.device ? store.data.device : "Garmin";
-    const last = store.data.lastSuccess ? `Zuletzt synchronisiert: ${timeFormat.format(new Date(store.data.lastSuccess))}` : "";
-    if (sync.running) {
+    // One account: the watch's name as in the Garmin app (from the last sync), else "Garmin".
+    // Several: the alias, which says whose data this is; click to switch.
+    const watch = typeof store.data.device === "string" && store.data.device ? store.data.device : "Garmin";
+    const several = store.accounts.length > 1;
+    const acc = activeAccount();
+    const device = several && acc ? acc.alias : watch;
+    const last = [several ? `${watch} · Klick: Konto wechseln` : "", store.data.lastSuccess ? `Zuletzt synchronisiert: ${timeFormat.format(new Date(store.data.lastSuccess))}` : ""].filter(Boolean).join("\n");
+    if (store.loading) {
+      b.classList.add("badge--busy");
+      b.textContent = `${device} · lade …`;
+      b.title = "";
+    } else if (sync.running && sync.account === store.active) {
       b.classList.add("badge--busy");
       b.textContent = `${device} · synchronisiere …`;
       b.title = "Synchronisierung läuft";
@@ -1230,27 +1282,63 @@
       b.title = last;
     } else {
       b.classList.add("badge--busy");
-      b.textContent = "Garmin · noch nicht synchronisiert";
+      b.textContent = `${device} · noch nicht synchronisiert`;
       b.title = "";
     }
   }
 
   function hideStatusPop() {
     document.getElementById("status-pop").hidden = true;
+    document.getElementById("account-pop").hidden = true;
+  }
+
+  function placePop(pop) {
+    pop.hidden = false;
+    const box = el.source.getBoundingClientRect();
+    pop.style.left = `${Math.max(16, Math.min(window.innerWidth - pop.offsetWidth - 16, box.left))}px`;
+    pop.style.top = `${box.bottom + 8}px`;
+  }
+
+  // Account switcher under the badge (only with several accounts).
+  function showAccountPop() {
+    hideStatusPop();
+    const pop = document.getElementById("account-pop");
+    const list = document.getElementById("account-pop-list");
+    list.replaceChildren(...store.accounts.map((a) => {
+      const li = document.createElement("li");
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "account-pop__item";
+      b.setAttribute("role", "menuitemradio");
+      b.setAttribute("aria-checked", String(a.id === store.active));
+      const name = document.createElement("span");
+      name.textContent = a.alias;
+      const hint = document.createElement("span");
+      hint.className = "account-pop__hint";
+      hint.textContent = Local.keyHint(a.key);
+      b.append(name, hint);
+      b.addEventListener("click", () => { hideStatusPop(); switchAccount(a.id); });
+      li.append(b);
+      return li;
+    }));
+    placePop(pop);
+    const current = list.querySelector('[aria-checked="true"]');
+    if (current) current.focus();
   }
 
   function onStatusClick() {
     if (!store.key) { LaufApp.openWizard(); return; }
-    if (store.data.lastError && !sync.running) {
+    if (!document.getElementById("account-pop").hidden) { hideStatusPop(); return; }
+    if (store.data.lastError && !sync.running && !store.loading) {
+      hideStatusPop();
       const pop = document.getElementById("status-pop");
       document.getElementById("status-pop-text").textContent = store.data.lastError;
-      pop.hidden = false;
-      const box = el.source.getBoundingClientRect();
-      pop.style.left = `${Math.max(16, Math.min(window.innerWidth - pop.offsetWidth - 16, box.left))}px`;
-      pop.style.top = `${box.bottom + 8}px`;
+      document.getElementById("status-pop-switch").hidden = store.accounts.length < 2;
+      placePop(pop);
       document.getElementById("status-pop-retry").focus();
       return;
     }
+    if (store.accounts.length > 1) { showAccountPop(); return; }
     LaufApp.openSettings();
   }
 
@@ -1283,65 +1371,170 @@
     return postJson("/api/garmin/check", { key: key.trim() });
   }
 
+  // Which account already has this key (keys are unique across accounts).
+  function accountWithKey(key, except) {
+    return store.accounts.find((a) => a.key === key && a.id !== except) || null;
+  }
+
+  // Replaces the active account's key; without any account, creates the first one ("main").
   function setKey(key) {
-    const changed = store.key !== key.trim();
-    store.key = key.trim();
-    Local.save("key", store.key);
-    if (changed) {
-      // Another account's runs must not mix with this one: start over with a full sync.
-      store.data = Local.emptyData();
-      saveData();
+    key = key.trim();
+    const acc = activeAccount();
+    if (!acc) return addAccount(key, "");
+    const other = accountWithKey(key, acc.id);
+    if (other) throw new Error(`Dieser Schlüssel ist schon als „${other.alias}“ hinterlegt.`);
+    if (acc.key === key) return acc.id;
+    acc.key = key;
+    if (acc.id === "main") Local.save("key", key);
+    saveAccounts();
+    // Another account's runs must not mix with this one: start over with a full sync.
+    store.data = Local.emptyData();
+    saveData();
+    applyAccount();
+    notify();
+    showData();
+    return acc.id;
+  }
+
+  // Adds an account and makes it the active one. The first account (or a free "main" slot)
+  // goes to the classic storage ("key"), so older versions keep working with it.
+  function addAccount(key, alias) {
+    key = key.trim();
+    const other = accountWithKey(key);
+    if (other) throw new Error(`Dieser Schlüssel ist schon als „${other.alias}“ hinterlegt.`);
+    if (store.accounts.length >= Local.MAX_ACCOUNTS) throw new Error(`Höchstens ${Local.MAX_ACCOUNTS} Schlüssel.`);
+    const main = !store.accounts.some((a) => a.id === "main");
+    const id = main ? "main" : Local.newAccountId(store.accounts);
+    const fallback = main && !store.accounts.length ? "Mein Konto" : `Konto ${store.accounts.length + 1}`;
+    // A new person starts with the default personal settings ("main" keeps what "settings" has).
+    const account = { id, alias: Local.cleanAlias(alias, fallback), key, personal: main ? null : Local.personalOf(null) };
+    if (main) {
+      Local.save("key", key);
+      // "main" reads its personal settings from "settings": a new person there starts fresh.
+      if (store.accounts.length) {
+        const fresh = Local.personalOf(null);
+        store.global = Local.normalizeSettings(Object.assign({}, store.global, fresh));
+        Local.save("settings", store.global);
+      }
     }
+    store.accounts.push(account);
+    DataStore.remove(id); // nothing left over from an earlier account in this slot
+    activate(id, true);
+    return id;
+  }
+
+  // fresh: a new account, nothing to read (so a sync can start right away).
+  function activate(id, fresh = false) {
+    store.active = id;
+    saveAccounts();
+    applyAccount();
+    hideStatusPop();
+    let pending = Promise.resolve();
+    if (fresh) {
+      loadToken++;
+      store.loading = false;
+      store.data = Local.emptyData();
+    } else {
+      pending = loadData();
+    }
+    notify();
+    showData();
+    return pending;
+  }
+
+  function switchAccount(id) {
+    if (id === store.active || !store.accounts.some((a) => a.id === id)) return Promise.resolve();
+    return activate(id);
+  }
+
+  function renameAccount(id, alias) {
+    const acc = store.accounts.find((a) => a.id === id);
+    if (!acc) return;
+    acc.alias = Local.cleanAlias(alias, acc.alias);
+    saveAccounts();
     notify();
   }
 
+  // Removes an account with its key and local data; the next one becomes active.
+  function removeAccount(id) {
+    const acc = store.accounts.find((a) => a.id === id);
+    if (!acc) return;
+    store.accounts = store.accounts.filter((a) => a.id !== id);
+    if (id === "main") Local.remove("key");
+    DataStore.remove(id);
+    if (store.active === id) {
+      activate(store.accounts.length ? store.accounts[0].id : null);
+      if (!store.accounts.length) { Local.remove("accounts"); Local.remove("active"); }
+    } else {
+      saveAccounts();
+      notify();
+    }
+  }
+
   function removeKey() {
-    store.key = null;
-    store.data = Local.emptyData();
-    Local.remove("key");
-    Local.remove("data");
-    notify();
-    showData();
+    if (store.active) removeAccount(store.active);
   }
 
   function saveSettings(patch) {
     const before = store.settings;
-    store.settings = Local.normalizeSettings(Object.assign({}, store.settings, patch));
-    Local.save("settings", store.settings);
+    const acc = activeAccount();
+    const personal = {};
+    const global = {};
+    for (const [k, v] of Object.entries(patch)) (Local.PERSONAL.includes(k) ? personal : global)[k] = v;
+    // "main" keeps its personal settings in "settings" (as before accounts existed).
+    if (acc && acc.personal) {
+      acc.personal = Local.personalOf(Object.assign({}, acc.personal, personal));
+      saveAccounts();
+    } else {
+      Object.assign(global, personal);
+    }
+    store.global = Local.normalizeSettings(Object.assign({}, store.global, global));
+    Local.save("settings", store.global);
+    applyAccount();
     if (before.garminZones !== store.settings.garminZones || before.maxHr !== store.settings.maxHr || before.gap !== store.settings.gap) showData();
     notify();
     checkAutoSync();
   }
 
+  // Syncs the active account. Bound to that account and its data: switching meanwhile is fine,
+  // the result is stored for the account it belongs to.
   async function syncNow() {
-    if (sync.running || !store.key) return { ok: false };
+    if (sync.running || !store.key || store.loading) return { ok: false };
+    const id = store.active;
+    const key = store.key;
+    const data = store.data;
     sync.running = true;
-    store.data.lastAttempt = Date.now();
+    sync.account = id;
+    data.lastAttempt = Date.now();
     notify();
-    const full = !store.data.complete;
+    const full = !data.complete;
     let result;
     try {
-      const body = await postJson("/api/garmin/sync", { key: store.key, since: full ? null : Local.syncSince(store.data.runs) });
-      store.data.runs = Local.mergeRuns(store.data.runs, body.runs, body.full);
-      if (body.hr_zones) store.data.zones = body.hr_zones;
-      if (typeof body.device === "string" && body.device) store.data.device = body.device;
-      store.data.complete = true;
-      store.data.lastSuccess = Date.now();
-      store.data.lastError = null;
-      result = { ok: true, runs: store.data.runs.length };
+      const body = await postJson("/api/garmin/sync", { key, since: full ? null : Local.syncSince(data.runs) });
+      data.runs = Local.mergeRuns(data.runs, body.runs, body.full);
+      if (body.hr_zones) data.zones = body.hr_zones;
+      if (typeof body.device === "string" && body.device) data.device = body.device;
+      data.complete = true;
+      data.lastSuccess = Date.now();
+      data.lastError = null;
+      result = { ok: true, runs: data.runs.length };
     } catch (e) {
-      store.data.lastError = e.status === 401 ? `${e.message}. Neuen Schlüssel in den Einstellungen hinterlegen.` : e.message;
-      result = { ok: false, error: store.data.lastError };
+      data.lastError = e.status === 401 ? `${e.message}. Neuen Schlüssel in den Einstellungen hinterlegen.` : e.message;
+      result = { ok: false, error: data.lastError };
     }
     sync.running = false;
-    saveData();
+    sync.account = null;
+    // Unless the account was removed or got a new key meanwhile.
+    const acc = store.accounts.find((a) => a.id === id);
+    if (acc && acc.key === key) saveData(id, data);
     notify();
-    showData();
+    if (store.data === data) showData();
+    else checkAutoSync(); // the account now shown may be due as well
     return result;
   }
 
   function checkAutoSync() {
-    if (!store.key || !store.settings.autoSync || sync.running || document.hidden) return;
+    if (!store.key || store.loading || !store.settings.autoSync || sync.running || document.hidden) return;
     if (Local.isDue(store.data.lastAttempt, store.settings.intervalMin, Date.now())) syncNow();
   }
 
@@ -1364,8 +1557,13 @@
   // Shows the local runs, or demo data while no key is set.
   function showData() {
     if (store.key) {
+      if (store.loading) {
+        showEmpty("Lade gespeicherte Aktivitäten …");
+        renderSports([]);
+        return;
+      }
       if (!store.data.runs.length) {
-        showEmpty(sync.running ? "Lade Aktivitäten von Garmin …" : store.data.complete ? "Noch keine Aktivitäten mit Herzfrequenz in Garmin." : "Noch nichts synchronisiert.");
+        showEmpty(sync.running && sync.account === store.active ? "Lade Aktivitäten von Garmin …" : store.data.complete ? "Noch keine Aktivitäten mit Herzfrequenz in Garmin." : "Noch nichts synchronisiert.");
         renderSports([]);
         return;
       }
@@ -1754,9 +1952,16 @@
   // API for the settings dialog and wizard (settings.js).
   const LaufApp = {
     get key() { return store.key; },
+    get accounts() { return store.accounts.map((a) => ({ id: a.id, alias: a.alias, hint: Local.keyHint(a.key), active: a.id === store.active })); },
+    get loading() { return store.loading; },
+    addAccount,
+    switchAccount,
+    renameAccount,
+    removeAccount,
     get settings() { return store.settings; },
     get data() { return store.data; },
-    get syncing() { return sync.running; },
+    get syncing() { return sync.running && sync.account === store.active; },
+    get syncBusy() { return sync.running; },
     get demoZones() { return store.demo && store.demo.hr_zones; },
     keyHint: () => Local.keyHint(store.key),
     checkKey,
@@ -1809,12 +2014,20 @@
   document.getElementById("status-pop-close").addEventListener("click", hideStatusPop);
   document.getElementById("status-pop-retry").addEventListener("click", () => { hideStatusPop(); syncNow(); });
   document.getElementById("status-pop-settings").addEventListener("click", () => { hideStatusPop(); LaufApp.openSettings(); });
+  document.getElementById("status-pop-switch").addEventListener("click", showAccountPop);
+  document.getElementById("account-pop-close").addEventListener("click", hideStatusPop);
+  document.getElementById("account-pop-manage").addEventListener("click", () => { hideStatusPop(); LaufApp.openSettings(); });
   document.addEventListener("pointerdown", (e) => {
-    const pop = document.getElementById("status-pop");
-    if (!pop.hidden && !pop.contains(e.target) && e.target !== el.source) hideStatusPop();
+    for (const pop of [document.getElementById("status-pop"), document.getElementById("account-pop")]) {
+      if (!pop.hidden && !pop.contains(e.target) && !el.source.contains(e.target)) hideStatusPop();
+    }
   }, true);
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !document.getElementById("account-pop").hidden) { hideStatusPop(); el.source.focus(); }
+  });
   if (window.Theme) Theme.onChange(applyTheme);
   renderStatus();
+  loadData(); // shows the data (and syncs if due) once read
   showData();
   setInterval(checkAutoSync, SYNC_CHECK_MS);
   document.addEventListener("visibilitychange", checkAutoSync);

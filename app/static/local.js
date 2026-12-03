@@ -1,4 +1,4 @@
-// Browser-side data: the Garmin key, synced runs and settings live only in localStorage.
+// Browser-side state: Garmin keys and settings in localStorage (synced runs: datastore.js).
 // Pure helpers are exported for the Node tests; load/save/remove need a browser.
 (function (root) {
   "use strict";
@@ -92,6 +92,66 @@
     return Object.assign(emptyData(), raw, { runs, zones, device });
   }
 
+  // ---- accounts: several Garmin keys, each with an alias and its own personal settings ----
+  // The first account ("main") keeps its key in "key" and its settings in "settings" (storage
+  // contract above); further ones live in "accounts" as {id, alias, key, personal}. "main" has an
+  // entry there too (alias only). Global settings (sync) always come from "settings".
+  const PERSONAL = ["garminZones", "maxHr", "gap"];
+  const MAX_ACCOUNTS = 20;
+  const ALIAS_MAX = 30;
+
+  function cleanAlias(alias, fallback) {
+    const a = typeof alias === "string" ? alias.replace(/\s+/g, " ").trim().slice(0, ALIAS_MAX) : "";
+    return a || fallback;
+  }
+
+  function personalOf(settings) {
+    const n = normalizeSettings(settings);
+    const out = {};
+    for (const k of PERSONAL) out[k] = n[k];
+    return out;
+  }
+
+  // Valid account list. mainKey: the key stored under "key" (null: no main account).
+  function normalizeAccounts(raw, mainKey) {
+    const list = [];
+    const ids = new Set();
+    for (const a of Array.isArray(raw) ? raw : []) {
+      if (!a || typeof a !== "object" || typeof a.id !== "string" || !/^[a-z0-9]{1,16}$/.test(a.id) || ids.has(a.id)) continue;
+      if (a.id === "main") {
+        if (!mainKey) continue;
+        list.push({ id: "main", alias: cleanAlias(a.alias, "Mein Konto"), key: mainKey, personal: null });
+      } else {
+        const key = typeof a.key === "string" ? a.key.trim() : "";
+        if (!key) continue;
+        list.push({ id: a.id, alias: cleanAlias(a.alias, `Konto ${list.length + 1}`), key, personal: personalOf(a.personal) });
+      }
+      ids.add(a.id);
+      if (list.length >= MAX_ACCOUNTS) break;
+    }
+    if (mainKey && !ids.has("main")) list.unshift({ id: "main", alias: "Mein Konto", key: mainKey, personal: null });
+    return list;
+  }
+
+  // What goes to storage under "accounts": no key for "main" (that one stays under "key").
+  function serializeAccounts(list) {
+    return list.map((a) => (a.id === "main" ? { id: "main", alias: a.alias } : { id: a.id, alias: a.alias, key: a.key, personal: a.personal }));
+  }
+
+  function newAccountId(list, random) {
+    const ids = new Set(list.map((a) => a.id));
+    for (;;) {
+      const id = `k${Math.floor((random ? random() : Math.random()) * 36 ** 6).toString(36)}`;
+      if (!ids.has(id)) return id;
+    }
+  }
+
+  // Settings in effect: the global ones plus the account's personal ones ("main": from settings).
+  function accountSettings(globalSettings, account) {
+    const base = normalizeSettings(globalSettings);
+    return account && account.personal ? Object.assign(base, personalOf(account.personal)) : base;
+  }
+
   // ---- storage (browser only); every access may throw in private mode or with blocked storage ----
 
   function load(name) {
@@ -120,6 +180,7 @@
     INTERVALS, ZONE_PCT, MAX_HR_RANGE, DEFAULT_SETTINGS, SPORTS, DATA_VERSION,
     validMaxHr, zonesFromMax, normalizeSettings, effectiveZones, mergeRuns, syncSince, isDue, keyHint,
     emptyData, normalizeData, load, save, remove,
+    PERSONAL, MAX_ACCOUNTS, ALIAS_MAX, cleanAlias, personalOf, normalizeAccounts, serializeAccounts, newAccountId, accountSettings,
   };
   if (typeof module === "object" && module.exports) {
     module.exports = api;

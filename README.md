@@ -32,8 +32,8 @@ Läufe, Radfahrten oder Schwimmeinheiten (Datum × Pace bzw. Tempo, Farbe = Ø H
 | Zurücksetzen | Standardansicht wiederherstellen |
 | Entwicklung (Tabelle mit Pfeil) | Kennzahlen des Zeitfensters gegen den gleich langen Zeitraum davor, als Kacheln mit Änderung (grün besser, rot schlechter) und Wochenverlauf; unten die aktuelle Ansicht in Zahlen. Siehe „Entwicklung“ |
 | Export (Quadrat mit Pfeil) | Vorschau und Download: PNG (1920 × 1080), SVG oder Vektor-PDF der aktuellen Ansicht in 16:9, ohne Regler und Bedienelemente, mit optionaler Titelzeile. Dateiname `garmin-datenanalyse-<sportart>-<datum>.<format>` |
-| Zahnrad | Einstellungen: Garmin-Schlüssel, Auto-Sync, HF-Zonen (bei Garmin-Zonen mit der max. HF laut Garmin), Pace höhenbereinigt (GAP, nur Laufen, Standard an; aus = echte Pace, gilt für Diagramm, Cluster, Entwicklung und Export), Farbschema |
-| Status-Pille (neben dem Titel) | Name der Uhr wie in der Garmin-App (Geräteliste: Gerät der neuesten Aktivität, sonst das primäre; sonst Garmins „zuletzt benutztes Gerät“; sonst „Garmin“ – dann steht im Server-Log, welche Quelle mit welchem HTTP-Status bzw. welchen Feldnamen antwortete, nie Werte oder Schlüssel). Tooltip: letzte Synchronisierung. Bei Fehlern ⓘ antippen |
+| Zahnrad | Einstellungen: Garmin-Schlüssel (mehrere, mit Namen), Auto-Sync, HF-Zonen (bei Garmin-Zonen mit der max. HF laut Garmin), Pace höhenbereinigt (GAP, nur Laufen, Standard an; aus = echte Pace, gilt für Diagramm, Cluster, Entwicklung und Export), Farbschema |
+| Status-Pille (neben dem Titel) | Name der Uhr wie in der Garmin-App (Geräteliste: Gerät der neuesten Aktivität, sonst das primäre; sonst Garmins „zuletzt benutztes Gerät“; sonst „Garmin“ – dann steht im Server-Log, welche Quelle mit welchem HTTP-Status bzw. welchen Feldnamen antwortete, nie Werte oder Schlüssel). Tooltip: letzte Synchronisierung. Bei Fehlern ⓘ antippen. Mit mehreren Schlüsseln: Name des Kontos, Klick öffnet den Kontowechsel |
 | Seitenleiste | Entwicklung, Export und Einstellungen schieben sich von rechts herein und stauchen das Diagramm. Breite an der linken Kante ziehen (oder mit Fokus auf der Kante ←/→, Doppelklick = Standard); sie bleibt im Browser gespeichert. Erneuter Klick aufs Icon, × oder Esc schließt. Auf dem Handy füllt sie den Bildschirm |
 | Status oben links | grün = synchronisiert (Zeitpunkt), grau = Sync läuft, rot = Fehler (Klick zeigt ihn, mit „Erneut versuchen“) |
 
@@ -171,9 +171,10 @@ beim ersten Besuch den Einrichtungs-Assistenten.
 
 ## Daten und Garmin-Sync
 
-**Alles liegt im Browser.** Schlüssel, Aktivitäten, Einstellungen und Ansicht stehen im
-`localStorage` des jeweiligen Browsers (`laufanalyse.key`, `.data`, `.settings`,
-`.view`). Der Server hat keine Datenbank, kein Volume und keine Secrets; er leitet
+**Alles liegt im Browser.** Schlüssel, Einstellungen und Ansicht stehen im
+`localStorage` des jeweiligen Browsers (`laufanalyse.key`, `.settings`, `.accounts`,
+`.active`, `.view`), die Aktivitäten je Konto in der IndexedDB `laufanalyse`
+(Rückfall auf `localStorage`, wo IndexedDB fehlt). Der Server hat keine Datenbank, kein Volume und keine Secrets; er leitet
 Anfragen an Garmin nur weiter, weil Garmin keine direkten Browser-Aufrufe (CORS)
 erlaubt. Folgen:
 
@@ -184,9 +185,27 @@ erlaubt. Folgen:
   die gesamte Historie wieder von Garmin.
 - Updates und Redeploys behalten Schlüssel und Einstellungen: Sie liegen im Browser,
   nicht im Container. Ändert sich das Datenformat (zuletzt beim Umstieg auf Laufen + Rad + Schwimmen), wird nur die Daten-Kopie
-  (`.data`) verworfen und beim nächsten Sync neu geladen; `.key` und `.settings`
+  verworfen und beim nächsten Sync neu geladen; `.key` und `.settings`
   werden nie umbenannt oder gelöscht. Voraussetzung: gleiche Adresse
-  (`garmin.darwin-labs.org`), denn `localStorage` gilt je Domain.
+  (`garmin.darwin-labs.org`), denn Browser-Speicher gilt je Domain.
+
+**Mehrere Garmin-Schlüssel.** In den Einstellungen unter „Garmin-Verbindung“ lassen
+sich weitere Schlüssel mit Namen (Alias) hinzufügen, umbenennen, auswählen und
+entfernen; mit mehr als einem Schlüssel zeigt die Status-Pille den Namen und öffnet per
+Klick eine Liste zum Wechseln.
+- Der erste Schlüssel bleibt unter `laufanalyse.key` mit seinen Einstellungen in
+  `.settings` (Versionen vor den Konten lesen ihn unverändert); weitere stehen mit
+  Alias und eigenen persönlichen Einstellungen in `.accounts`, das gewählte Konto in
+  `.active`. Die bisherigen Aktivitäten (`.data`) wurden einmalig in die IndexedDB
+  übernommen.
+- Je Konto: Aktivitäten, HF-Zonen (Garmin oder eigene max. HF) und GAP. Für alle
+  gleich: Auto-Sync, Farbschema, Favoriten, Vergleichswahl.
+- Wechseln zeigt sofort die gespeicherten Daten; ist das Konto fällig, folgt ein
+  kurzer Abgleich. Auto-Sync gilt nur dem gezeigten Konto; ein laufender Sync gehört
+  dem Konto, für das er gestartet wurde, auch wenn man währenddessen wechselt.
+- Platz: rund 0,3 MB je 1000 Aktivitäten; zehn Konten sind wenige MB, für IndexedDB
+  kein Thema (`localStorage` allein hätte nur etwa 5 MB).
+- Entfernen löscht Schlüssel und lokale Daten dieses Kontos; höchstens 20 Schlüssel.
 
 **Einrichtung** (Assistent beim ersten Besuch, später über das Zahnrad):
 

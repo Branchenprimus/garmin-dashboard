@@ -9,7 +9,7 @@
   <link rel="icon" href="/static/favicon-32.png" type="image/png" sizes="32x32">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
   <script src="/static/theme.js?v=1"></script>
-  <link rel="stylesheet" href="/static/app.css?v=24">
+  <link rel="stylesheet" href="/static/app.css?v=25">
 </head>
 <body>
   <header class="bar">
@@ -132,7 +132,12 @@
             <section class="dialog__section" aria-labelledby="s-garmin">
               <h3 id="s-garmin">Garmin-Verbindung</h3>
               <p class="setting__state" id="key-state"></p>
+              <ul class="accounts" id="accounts" aria-label="Hinterlegte Garmin-Schlüssel" hidden></ul>
               <div class="key-form" id="key-form" hidden>
+                <div class="setting__row" id="alias-row">
+                  <label class="setting__label" for="key-alias">Name</label>
+                  <input class="input" id="key-alias" type="text" maxlength="30" autocomplete="off" placeholder="z. B. Anna">
+                </div>
                 <label class="setting__label" for="key-input">Personal-API-Schlüssel</label>
                 <div class="key-row">
                   <input class="input" id="key-input" type="password" autocomplete="off" spellcheck="false" placeholder="Schlüssel einfügen">
@@ -144,6 +149,7 @@
               </div>
               <div class="button-row" id="key-actions">
                 <button type="button" class="button" id="key-change">Schlüssel ändern</button>
+                <button type="button" class="button" id="key-add">Weiteren Schlüssel hinzufügen</button>
                 <button type="button" class="button button--danger" id="key-remove">Abmelden und lokale Daten löschen</button>
               </div>
             </section>
@@ -228,6 +234,18 @@
     <div class="button-row">
       <button type="button" class="button button--primary" id="status-pop-retry">Erneut versuchen</button>
       <button type="button" class="button" id="status-pop-settings">Einstellungen</button>
+      <button type="button" class="button" id="status-pop-switch" hidden>Konto wechseln</button>
+    </div>
+  </div>
+
+  <div class="popover account-pop" id="account-pop" role="dialog" aria-labelledby="account-pop-title" hidden>
+    <div class="popover__head">
+      <strong id="account-pop-title">Konto wechseln</strong>
+      <button type="button" class="popover__close" id="account-pop-close" aria-label="Schließen">×</button>
+    </div>
+    <ul class="popover__list account-pop__list" id="account-pop-list" role="menu" aria-labelledby="account-pop-title"></ul>
+    <div class="button-row">
+      <button type="button" class="button" id="account-pop-manage">Schlüssel verwalten</button>
     </div>
   </div>
 
@@ -280,11 +298,12 @@
   <script src="/static/vendor/echarts.min.js?v=5.6.0"></script>
   <script src="/static/cluster.js?v=8"></script>
   <script src="/static/view.js?v=2"></script>
-  <script src="/static/local.js?v=6"></script>
+  <script src="/static/local.js?v=7"></script>
+  <script src="/static/datastore.js?v=1"></script>
   <script src="/static/trends.js?v=3"></script>
-  <script src="/static/app.js?v=31"></script>
+  <script src="/static/app.js?v=32"></script>
   <script src="/static/panel.js?v=1"></script>
-  <script src="/static/settings.js?v=6"></script>
+  <script src="/static/settings.js?v=7"></script>
   <script src="/static/export.js?v=2"></script>
   <script src="/static/insights.js?v=8"></script>
 </body>

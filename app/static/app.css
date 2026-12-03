@@ -473,6 +473,29 @@ body {
 /* ---------- Status popover, settings dialog, wizard ---------- */
 
 .status-pop { width: min(380px, calc(100vw - 32px)); }
+.account-pop { width: min(300px, calc(100vw - 32px)); grid-template-rows: auto minmax(0, 1fr) auto; }
+.account-pop__item {
+  display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 9px 6px; border: 0; border-radius: 6px; background: transparent; color: var(--text-primary);
+  font: inherit; font-size: 0.95rem; text-align: left; cursor: pointer;
+}
+.account-pop__item:hover { background: var(--surface-1); }
+.account-pop__item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.account-pop__item[aria-checked="true"] { color: var(--accent); font-weight: 650; }
+.account-pop__item[aria-checked="true"]::before { content: "●"; margin-right: -4px; font-size: 0.7rem; }
+.account-pop__item span:first-child { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account-pop__hint { color: var(--text-muted); font-size: 0.8rem; font-variant-numeric: tabular-nums; }
+
+/* Accounts in the settings: pick (radio), rename (alias field), remove. */
+.accounts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin: 4px 0 2px; padding: 0; list-style: none; }
+.accounts[hidden] { display: none; }
+.account { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; }
+.account.is-active { border-color: var(--accent); }
+.account input[type="radio"] { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); flex: none; }
+.account .input { flex: 1 1 0; width: auto; min-width: 0; min-height: 36px; padding: 4px 8px; }
+.account__hint { flex: none; color: var(--text-muted); font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+.account__remove { flex: none; }
+.dialog .account__remove { min-width: 36px; min-height: 36px; padding: 0; font-size: 1rem; line-height: 1; }
 .button-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .button-row[hidden] { display: none; }
 

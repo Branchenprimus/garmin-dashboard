@@ -103,3 +103,51 @@ test("GAP setting defaults to on and survives older settings without it", () => 
   assert.equal(normalizeSettings({ gap: false }).gap, false);
   assert.equal(normalizeSettings({ gap: "nein" }).gap, true);
 });
+
+test("accounts: the classic key becomes 'main', the list keeps further keys", () => {
+  const L = require("../../app/static/local.js");
+  assert.deepEqual(L.normalizeAccounts(null, null), []);
+  // Older versions: only "key" -> one main account, its key read from "key".
+  const only = L.normalizeAccounts(null, "abc");
+  assert.equal(only.length, 1);
+  assert.deepEqual(only[0], { id: "main", alias: "Mein Konto", key: "abc", personal: null });
+  const list = L.normalizeAccounts([
+    { id: "main", alias: "  Jan  " },
+    { id: "k1", alias: "Anna", key: " xyz ", personal: { maxHr: 190, garminZones: false } },
+    { id: "k1", alias: "dup", key: "q" }, // duplicate id
+    { id: "k2", alias: "", key: "" }, // no key
+    { id: "BAD ID", key: "z" },
+  ], "abc");
+  assert.deepEqual(list.map((a) => [a.id, a.alias, a.key]), [["main", "Jan", "abc"], ["k1", "Anna", "xyz"]]);
+  assert.deepEqual(list[1].personal, { garminZones: false, maxHr: 190, gap: true });
+  // Main entry without a key under "key" is dropped (key removed), others stay.
+  assert.deepEqual(L.normalizeAccounts([{ id: "main" }, { id: "k1", key: "x" }], null).map((a) => a.id), ["k1"]);
+});
+
+test("accounts: serialize keeps main's key out of the list", () => {
+  const L = require("../../app/static/local.js");
+  const list = L.normalizeAccounts([{ id: "k1", alias: "Anna", key: "xyz" }], "abc");
+  const out = L.serializeAccounts(list);
+  assert.deepEqual(out[0], { id: "main", alias: "Mein Konto" });
+  assert.equal(out[1].key, "xyz");
+  assert.deepEqual(L.normalizeAccounts(out, "abc"), list);
+});
+
+test("accounts: settings = global plus the account's personal ones", () => {
+  const L = require("../../app/static/local.js");
+  const global = { autoSync: false, intervalMin: 60, garminZones: true, maxHr: null, gap: true };
+  assert.deepEqual(L.accountSettings(global, { id: "main", personal: null }), global);
+  const s = L.accountSettings(global, { id: "k1", personal: { garminZones: false, maxHr: 185, gap: false } });
+  assert.deepEqual(s, { autoSync: false, intervalMin: 60, garminZones: false, maxHr: 185, gap: false });
+});
+
+test("accounts: aliases are trimmed and capped, ids unique", () => {
+  const L = require("../../app/static/local.js");
+  assert.equal(L.cleanAlias("  a   b ", "x"), "a b");
+  assert.equal(L.cleanAlias("   ", "x"), "x");
+  assert.equal(L.cleanAlias("y".repeat(50), "x").length, L.ALIAS_MAX);
+  let n = 0;
+  const seq = [0.5, 0.5, 0.25];
+  const id = L.newAccountId([{ id: `k${Math.floor(0.5 * 36 ** 6).toString(36)}` }], () => seq[n++]);
+  assert.equal(id, `k${Math.floor(0.25 * 36 ** 6).toString(36)}`);
+});
