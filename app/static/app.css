@@ -293,6 +293,7 @@ body {
 .sport:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .bar__tools { display: flex; align-items: center; gap: 16px; margin-left: auto; }
+.tools { display: flex; align-items: center; gap: 16px; }
 
 
 .button {
@@ -312,11 +313,39 @@ body {
 .button--primary:hover { filter: brightness(1.08); }
 .button--danger { color: var(--error); }
 .button--danger:hover { border-color: var(--error); background: var(--danger-bg); }
-.button--icon { display: inline-grid; place-items: center; width: 36px; padding: 0; }
-.button--icon svg { width: 20px; height: 20px; fill: var(--text-secondary); }
-.button--icon:hover svg { fill: var(--text-primary); }
-.button--stroke svg { fill: none; stroke: var(--text-secondary); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.button--stroke:hover svg { fill: none; stroke: var(--text-primary); }
+/* Top-right tools: icons only; on hover (or keyboard focus) the label slides open to the left.
+   The bar is anchored right, so the button grows leftwards and pushes its neighbours over. */
+.tool { display: inline-grid; grid-template-columns: 0fr 20px; align-items: center; min-width: 36px; padding: 0 7px; transition: grid-template-columns 220ms cubic-bezier(0.2, 0.7, 0.2, 1), border-color 120ms; }
+.tool__label { overflow: hidden; min-width: 0; white-space: nowrap; color: var(--text-primary); font-size: 0.88rem; }
+.tool__label > span { display: block; padding: 0 8px 0 3px; opacity: 0; transition: opacity 160ms; }
+.tool svg { width: 20px; height: 20px; overflow: visible; fill: none; stroke: var(--text-secondary); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.tool svg.filled { fill: var(--text-secondary); stroke: none; }
+.tool:hover, .tool:focus-visible { grid-template-columns: 1fr 20px; }
+.tool:hover .tool__label > span, .tool:focus-visible .tool__label > span { opacity: 1; }
+.tool:hover svg { stroke: var(--text-primary); }
+.tool:hover svg.filled { fill: var(--text-primary); stroke: none; }
+.tool svg .faint { opacity: 0.5; }
+/* One small motion each, matching what the button does. */
+.tool--reset svg, .tool--settings svg { transition: transform 600ms cubic-bezier(0.3, 0.7, 0.2, 1); transform-origin: 50% 50%; }
+.tool--reset:hover svg { transform: rotate(-360deg); }
+.tool--settings:hover svg { transform: rotate(90deg); }
+.tool--insights .trend { stroke-dasharray: 1; stroke-dashoffset: 0; }
+.tool--insights:hover .trend { animation: tool-draw 700ms ease-out; }
+.tool--insights:hover .trend-head { animation: tool-pop 700ms ease-out; }
+.tool--export:hover .arrow { animation: tool-drop 700ms ease-in-out; }
+@keyframes tool-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes tool-pop { 0%, 60% { opacity: 0; } 100% { opacity: 1; } }
+@keyframes tool-drop { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(3px); } 70% { transform: translateY(-1px); } }
+@media (prefers-reduced-motion: reduce) {
+  .tool, .tool__label > span, .tool--reset svg, .tool--settings svg { transition: none; }
+  .tool--reset:hover svg, .tool--settings:hover svg { transform: none; }
+  .tool--insights:hover .trend, .tool--insights:hover .trend-head, .tool--export:hover .arrow { animation: none; }
+}
+/* No hover on touch screens: icons only. */
+@media (hover: none) {
+  .tool:hover { grid-template-columns: 0fr 20px; }
+  .tool:hover .tool__label > span { opacity: 0; }
+}
 .button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .stage {
@@ -385,9 +414,10 @@ body {
   .bar h1 { font-size: 1.05rem; }
   .bar__title { display: contents; } /* h1 + badge, then sports and tools share the next row */
   .bar__tools { display: contents; }
-  #reset { margin-left: auto; }
+  .tools { margin-left: auto; gap: 8px; }
   .volume-key { order: 5; flex-basis: 100%; }
   .button { min-height: 32px; padding: 4px 10px; }
+  .tool { padding: 0 7px; }
   .stage { grid-template-columns: minmax(0, 1fr) 44px auto; }
   .cluster { padding: 8px 3px 100px; }
   .level svg { max-width: 26px; }
@@ -760,7 +790,6 @@ body {
 .panel .export__formats { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
 
 .button[aria-expanded="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--surface-2)); }
-.button--stroke svg .faint { opacity: 0.5; }
 
 /* Trends */
 /* Top of "Entwicklung" (title, chips, timeline, dates) stays while the tiles scroll; compact. */

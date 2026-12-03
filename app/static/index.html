@@ -9,7 +9,7 @@
   <link rel="icon" href="/static/favicon-32.png" type="image/png" sizes="32x32">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
   <script src="/static/theme.js?v=1"></script>
-  <link rel="stylesheet" href="/static/app.css?v=32">
+  <link rel="stylesheet" href="/static/app.css?v=33">
 </head>
 <body>
   <header class="bar">
@@ -32,16 +32,24 @@
         <span class="volume-key__item"><span class="volume-key__name">Monats-km</span><span>0</span><span class="volume-key__ramp" data-ramp="month" aria-hidden="true"></span><span data-max="month"></span></span>
         <span class="volume-key__item"><span class="volume-key__name">Jahres-km</span><span>0</span><span class="volume-key__ramp" data-ramp="year" aria-hidden="true"></span><span data-max="year"></span></span>
       </div>
-      <button type="button" class="button" id="reset">Zurücksetzen</button>
-      <button type="button" class="button button--icon button--stroke" id="open-insights" aria-label="Entwicklung" title="Entwicklung: Kennzahlen im Zeitfenster gegenüber davor" aria-controls="panel" aria-expanded="false">
-        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3.5" y="3.5" width="17" height="17" rx="2.5"/><path class="faint" d="M3.5 9h17M9.5 3.5V9"/><path d="M6.5 17.5l4-4 2.5 2.5 4.5-5M13.5 11h4v4"/></svg>
+      <div class="tools">
+      <button type="button" class="button tool tool--insights" id="open-insights" aria-label="Entwicklung" title="Entwicklung: Kennzahlen im Zeitfenster gegenüber davor" aria-controls="panel" aria-expanded="false">
+        <span class="tool__label" aria-hidden="true"><span>Entwicklung</span></span>
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3.5" y="3.5" width="17" height="17" rx="2.5"/><path class="faint" d="M3.5 9h17M9.5 3.5V9"/><path class="trend" pathLength="1" d="M6.5 17.5l4-4 2.5 2.5 4.5-5"/><path class="trend-head" d="M13.5 11h4v4"/></svg>
       </button>
-      <button type="button" class="button button--icon button--stroke" id="open-export" aria-controls="panel" aria-expanded="false" aria-label="Exportieren" title="Exportieren (PNG, SVG, PDF)">
-        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3.5" y="3.5" width="17" height="17" rx="3.5"/><path d="M12 7.5v8.5M8.2 12.4 12 16.2l3.8-3.8"/></svg>
+      <button type="button" class="button tool tool--export" id="open-export" aria-controls="panel" aria-expanded="false" aria-label="Exportieren" title="Exportieren (PNG, SVG, PDF)">
+        <span class="tool__label" aria-hidden="true"><span>Export</span></span>
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3.5" y="3.5" width="17" height="17" rx="3.5"/><path class="arrow" d="M12 7.5v8.5M8.2 12.4 12 16.2l3.8-3.8"/></svg>
       </button>
-      <button type="button" class="button button--icon" id="open-settings" aria-label="Einstellungen" title="Einstellungen" aria-controls="panel" aria-expanded="false">
-        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill-rule="evenodd" d="M9.91 4.69 L10.09 2.18 L13.91 2.18 L14.09 4.69 L15.68 5.35 L17.59 3.71 L20.29 6.41 L18.65 8.32 L19.31 9.91 L21.82 10.09 L21.82 13.91 L19.31 14.09 L18.65 15.68 L20.29 17.59 L17.59 20.29 L15.68 18.65 L14.09 19.31 L13.91 21.82 L10.09 21.82 L9.91 19.31 L8.32 18.65 L6.41 20.29 L3.71 17.59 L5.35 15.68 L4.69 14.09 L2.18 13.91 L2.18 10.09 L4.69 9.91 L5.35 8.32 L3.71 6.41 L6.41 3.71 L8.32 5.35ZM12 8.7a3.3 3.3 0 1 0 0 6.6a3.3 3.3 0 1 0 0 -6.6Z"/></svg>
+      <button type="button" class="button tool tool--settings" id="open-settings" aria-label="Einstellungen" title="Einstellungen" aria-controls="panel" aria-expanded="false">
+        <span class="tool__label" aria-hidden="true"><span>Einstellungen</span></span>
+        <svg class="filled" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill-rule="evenodd" d="M9.91 4.69 L10.09 2.18 L13.91 2.18 L14.09 4.69 L15.68 5.35 L17.59 3.71 L20.29 6.41 L18.65 8.32 L19.31 9.91 L21.82 10.09 L21.82 13.91 L19.31 14.09 L18.65 15.68 L20.29 17.59 L17.59 20.29 L15.68 18.65 L14.09 19.31 L13.91 21.82 L10.09 21.82 L9.91 19.31 L8.32 18.65 L6.41 20.29 L3.71 17.59 L5.35 15.68 L4.69 14.09 L2.18 13.91 L2.18 10.09 L4.69 9.91 L5.35 8.32 L3.71 6.41 L6.41 3.71 L8.32 5.35ZM12 8.7a3.3 3.3 0 1 0 0 6.6a3.3 3.3 0 1 0 0 -6.6Z"/></svg>
       </button>
+      <button type="button" class="button tool tool--reset" id="reset" aria-label="Zurücksetzen" title="Ansicht zurücksetzen">
+        <span class="tool__label" aria-hidden="true"><span>Zurücksetzen</span></span>
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4.6 9A8 8 0 1 1 4.3 14"/><path d="M4 4.5V9h4.5"/></svg>
+      </button>
+      </div>
     </div>
   </header>
 
