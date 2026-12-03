@@ -32,7 +32,7 @@ Läufe, Radfahrten oder Schwimmeinheiten (Datum × Pace bzw. Tempo, Farbe = Ø H
 | Zurücksetzen | Standardansicht wiederherstellen |
 | Entwicklung (Tabelle mit Pfeil) | Kennzahlen des Zeitfensters gegen den gleich langen Zeitraum davor, als Kacheln mit Änderung (grün besser, rot schlechter) und Wochenverlauf; unten die aktuelle Ansicht in Zahlen. Siehe „Entwicklung“ |
 | Export (Quadrat mit Pfeil) | Vorschau und Download: PNG (1920 × 1080), SVG oder Vektor-PDF der aktuellen Ansicht in 16:9, ohne Regler und Bedienelemente, mit optionaler Titelzeile. Dateiname `garmin-datenanalyse-<sportart>-<datum>.<format>` |
-| Zahnrad | Einstellungen: Farbschema, Garmin-Schlüssel, Auto-Sync, HF-Zonen (bei Garmin-Zonen mit der max. HF laut Garmin) |
+| Zahnrad | Einstellungen: Garmin-Schlüssel, Auto-Sync, HF-Zonen (bei Garmin-Zonen mit der max. HF laut Garmin), Pace höhenbereinigt (GAP, nur Laufen, Standard an; aus = echte Pace, gilt für Diagramm, Cluster, Entwicklung und Export), Farbschema |
 | Status-Pille (neben dem Titel) | Name der Uhr wie in der Garmin-App (Gerät der neuesten Aktivität, sonst das primäre Gerät; ohne Zugriff auf die Geräteliste „Garmin“). Tooltip: letzte Synchronisierung. Bei Fehlern ⓘ antippen |
 | Seitenleiste | Entwicklung, Export und Einstellungen schieben sich von rechts herein und stauchen das Diagramm. Breite an der linken Kante ziehen (oder mit Fokus auf der Kante ←/→, Doppelklick = Standard); sie bleibt im Browser gespeichert. Erneuter Klick aufs Icon, × oder Esc schließt. Auf dem Handy füllt sie den Bildschirm |
 | Status oben links | grün = synchronisiert (Zeitpunkt), grau = Sync läuft, rot = Fehler (Klick zeigt ihn, mit „Erneut versuchen“) |

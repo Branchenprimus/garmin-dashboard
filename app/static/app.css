@@ -646,6 +646,7 @@ body {
   .sport svg { width: 22px; height: 22px; }
 }
 
+.switch.is-disabled { cursor: default; opacity: 0.5; }
 .switch__aside { color: var(--ok); font-size: 0.95rem; font-variant-numeric: tabular-nums; }
 .switch__aside::before { content: "·"; margin: 0 8px 0 2px; color: var(--text-muted); }
 .switch__aside[hidden] { display: none; }

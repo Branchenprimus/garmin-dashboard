@@ -11,10 +11,10 @@ test("zones from max HR follow Garmin's %HRmax floors", () => {
 });
 
 test("settings are validated with sensible defaults", () => {
-  assert.deepEqual(L.normalizeSettings(null), { autoSync: true, intervalMin: 30, garminZones: true, maxHr: null });
+  assert.deepEqual(L.normalizeSettings(null), { autoSync: true, intervalMin: 30, garminZones: true, maxHr: null, gap: true });
   assert.deepEqual(
     L.normalizeSettings({ autoSync: false, intervalMin: 60, garminZones: false, maxHr: 188 }),
-    { autoSync: false, intervalMin: 60, garminZones: false, maxHr: 188 },
+    { autoSync: false, intervalMin: 60, garminZones: false, maxHr: 188, gap: true },
   );
   assert.equal(L.normalizeSettings({ intervalMin: 7 }).intervalMin, 30);
   assert.equal(L.normalizeSettings({ autoSync: "yes" }).autoSync, true);
@@ -77,7 +77,7 @@ test("a new data format drops only the run copy, never key or settings", () => {
   };
   try {
     assert.equal(L.load("key"), "abc-key-123");
-    assert.deepEqual(L.normalizeSettings(L.load("settings")), { autoSync: false, intervalMin: 60, garminZones: false, maxHr: 188 });
+    assert.deepEqual(L.normalizeSettings(L.load("settings")), { autoSync: false, intervalMin: 60, garminZones: false, maxHr: 188, gap: true });
     assert.deepEqual(L.normalizeData(L.load("data")), L.emptyData()); // unknown format -> resync
     assert.ok(store.has("laufanalyse.key") && store.has("laufanalyse.settings")); // loading never deletes
   } finally {
@@ -94,4 +94,12 @@ test("the watch name is kept with the data, without a version bump", () => {
   const old = emptyData();
   delete old.device; // stored before the field existed
   assert.equal(normalizeData(old).device, null);
+});
+
+test("GAP setting defaults to on and survives older settings without it", () => {
+  const { normalizeSettings } = require("../../app/static/local.js");
+  assert.equal(normalizeSettings(null).gap, true);
+  assert.equal(normalizeSettings({ autoSync: false, intervalMin: 60, garminZones: true, maxHr: null }).gap, true);
+  assert.equal(normalizeSettings({ gap: false }).gap, false);
+  assert.equal(normalizeSettings({ gap: "nein" }).gap, true);
 });

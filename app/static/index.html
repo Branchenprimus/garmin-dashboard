@@ -7,7 +7,7 @@
   <title>Garmin Datenanalyse</title>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <script src="/static/theme.js?v=1"></script>
-  <link rel="stylesheet" href="/static/app.css?v=16">
+  <link rel="stylesheet" href="/static/app.css?v=17">
 </head>
 <body>
   <header class="bar">
@@ -163,6 +163,16 @@
               </table>
             </section>
 
+            <section class="dialog__section" aria-labelledby="s-pace">
+              <h3 id="s-pace">Pace</h3>
+              <label class="switch" id="gap-switch">
+                <input type="checkbox" role="switch" id="gap">
+                <span class="switch__track" aria-hidden="true"></span>
+                <span>Pace höhenbereinigt (GAP)</span>
+              </label>
+              <p class="setting__hint" id="gap-hint"></p>
+            </section>
+
             <section class="dialog__section" aria-labelledby="s-theme">
               <h3 id="s-theme">Darstellung</h3>
               <div class="themes" id="themes" role="radiogroup" aria-labelledby="s-theme"></div>
@@ -247,11 +257,11 @@
   <script src="/static/vendor/echarts.min.js?v=5.6.0"></script>
   <script src="/static/cluster.js?v=7"></script>
   <script src="/static/view.js?v=2"></script>
-  <script src="/static/local.js?v=5"></script>
+  <script src="/static/local.js?v=6"></script>
   <script src="/static/trends.js?v=2"></script>
-  <script src="/static/app.js?v=26"></script>
+  <script src="/static/app.js?v=27"></script>
   <script src="/static/panel.js?v=1"></script>
-  <script src="/static/settings.js?v=5"></script>
+  <script src="/static/settings.js?v=6"></script>
   <script src="/static/export.js?v=2"></script>
   <script src="/static/insights.js?v=3"></script>
 </body>

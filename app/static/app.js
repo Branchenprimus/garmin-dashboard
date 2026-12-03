@@ -20,7 +20,8 @@
   const SPORTS = {
     run: {
       label: "Laufen", one: "Lauf", many: "Läufe", each: "jeder Lauf", slug: "laufen",
-      axis: "Pace (min/km, höhenbereinigt)", metric: "Pace", unit: "min/km", inverse: true,
+      get axis() { return useGap() ? "Pace (min/km, höhenbereinigt)" : "Pace (min/km)"; },
+      metric: "Pace", unit: "min/km", inverse: true,
       fmt: fmtPace, axisFmt: fmtPace, step: 0.25, pad: 0.1, slowPad: 0.75, minSpan: 0.25,
       weekRef: 5, monthRef: 20, kmDigits: 0,
     },
@@ -38,6 +39,10 @@
     },
   };
   const SPORT_KEYS = Object.keys(SPORTS);
+  // Running pace: grade adjusted (setting "gap", default on) or real.
+  function useGap() {
+    return store.settings.gap !== false; // only called once store exists
+  }
   const sp = () => SPORTS[state.sport];
 
   const el = {
@@ -304,7 +309,10 @@
     const s = sp();
     if (c.n === 1) {
       const r = c.members[0];
-      const real = state.sport === "run" && Math.abs(r.realPace - r.pace) * 60 >= 2 ? ` <span>(real ${fmtPace(r.realPace)})</span>` : "";
+      // The other running pace, when it differs noticeably (hilly runs).
+      const other = useGap() ? r.realPace : r.gapPace;
+      const real = state.sport === "run" && Number.isFinite(other) && Math.abs(other - r.pace) * 60 >= 2
+        ? ` <span>(${useGap() ? "real" : "höhenbereinigt"} ${fmtPace(other)})</span>` : "";
       return `<div class="tt"><strong>${escapeHtml(dayFormat.format(r.t))}</strong>`
         + `<span>${escapeHtml(r.name)}</span>`
         + `<span>${s.metric} <b>${s.fmt(r.pace)}</b> ${s.unit}${real}</span>`
@@ -1171,7 +1179,7 @@
     const before = store.settings;
     store.settings = Local.normalizeSettings(Object.assign({}, store.settings, patch));
     Local.save("settings", store.settings);
-    if (before.garminZones !== store.settings.garminZones || before.maxHr !== store.settings.maxHr) showData();
+    if (before.garminZones !== store.settings.garminZones || before.maxHr !== store.settings.maxHr || before.gap !== store.settings.gap) showData();
     notify();
     checkAutoSync();
   }
@@ -1245,6 +1253,13 @@
       .catch(() => showEmpty("Demodaten konnten nicht geladen werden."));
   }
 
+  // Running y value: GAP or real pace as set, each falling back to the other if missing.
+  function pickPace(real, gap) {
+    const ok = (v) => Number.isFinite(v) && v > 0;
+    if (useGap()) return ok(gap) ? gap : real;
+    return ok(real) ? real : gap;
+  }
+
   function optionalNumber(v) {
     const n = Number(v);
     return v != null && Number.isFinite(n) ? n : null;
@@ -1259,7 +1274,7 @@
         const gap = Number(r.gap_min_km);
         const metric = sport === "bike" ? Number(r.speed_kmh)
           : sport === "swim" ? Number(r.pace_min_100m)
-          : Number.isFinite(gap) && gap > 0 ? gap : real;
+          : pickPace(real, gap);
         return {
           id: r.id,
           sport,
@@ -1267,6 +1282,7 @@
           hr: Number(r.avg_hr),
           pace: metric,
           realPace: real,
+          gapPace: Number.isFinite(gap) && gap > 0 ? gap : real,
           name: r.name || SPORTS[sport].one,
           distance: Number(r.distance_km) || 0,
           duration: Number(r.duration_min) || 0,

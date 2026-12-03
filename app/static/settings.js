@@ -48,6 +48,9 @@
     zonesHint: $("zones-hint"),
     zonesTable: $("zones-table"),
     garminMax: $("garmin-max"),
+    gap: $("gap"),
+    gapSwitch: $("gap-switch"),
+    gapHint: $("gap-hint"),
   };
 
   s.interval.replaceChildren(...Local.INTERVALS.map((min) => {
@@ -130,6 +133,20 @@
     s.maxHrRow.hidden = st.garminZones;
     if (document.activeElement !== s.maxHr) s.maxHr.value = st.maxHr ? String(st.maxHr) : "";
     renderZones();
+    renderGap();
+  }
+
+  // GAP exists for running only (Garmin has no grade adjusted speed for bike or swim).
+  function renderGap() {
+    const run = app.sport === "run";
+    s.gap.checked = app.settings.gap;
+    s.gap.disabled = !run;
+    s.gapSwitch.classList.toggle("is-disabled", !run);
+    s.gapHint.textContent = run
+      ? (app.settings.gap
+        ? "Garmins höhenbereinigte Pace: Bergauf-Läufe zählen schneller, bergab langsamer, so sind hügelige und flache Läufe vergleichbar. Gilt für Diagramm, Cluster, Entwicklung und Export."
+        : "Echte Pace, wie gelaufen. Hügelige Läufe wirken dadurch langsamer.")
+      : `Nur beim Laufen: Garmin liefert keine höhenbereinigten Werte für ${app.sportLabel}.`;
   }
 
   async function saveKey() {
@@ -164,6 +181,8 @@
     editingKey = false;
     app.removeKey();
   });
+  s.gap.addEventListener("change", () => app.saveSettings({ gap: s.gap.checked }));
+  app.onView(() => { if (Panel.isOpen("settings")) renderGap(); }); // sport switch
   s.autoSync.addEventListener("change", () => app.saveSettings({ autoSync: s.autoSync.checked }));
   s.interval.addEventListener("change", () => app.saveSettings({ intervalMin: Number(s.interval.value) }));
   s.syncNow.addEventListener("click", () => app.syncNow());

@@ -12,7 +12,7 @@
   const ZONE_PCT = [0.5, 0.6, 0.7, 0.8, 0.9]; // Garmin's default %HRmax zone floors
   const MAX_HR_RANGE = [120, 230];
   const OVERLAP_DAYS = 3; // incremental syncs re-read a few days to catch edited runs
-  const DEFAULT_SETTINGS = { autoSync: true, intervalMin: 30, garminZones: true, maxHr: null };
+  const DEFAULT_SETTINGS = { autoSync: true, intervalMin: 30, garminZones: true, maxHr: null, gap: true };
   const SPORTS = ["run", "bike", "swim"];
   // v1: runs only. v2: runs, rides and swims ({sport}), zones per sport ({run, bike, swim}).
   // v3: plus Garmin's VO2max, training effect, training load and elevation per activity.
@@ -36,6 +36,9 @@
       intervalMin: INTERVALS.includes(s.intervalMin) ? s.intervalMin : DEFAULT_SETTINGS.intervalMin,
       garminZones: typeof s.garminZones === "boolean" ? s.garminZones : DEFAULT_SETTINGS.garminZones,
       maxHr: validMaxHr(s.maxHr),
+      // Running: grade adjusted pace (Garmin's GAP) instead of the real pace. Added later: older
+      // settings without it keep the previous behaviour (GAP).
+      gap: typeof s.gap === "boolean" ? s.gap : DEFAULT_SETTINGS.gap,
     };
   }
 
