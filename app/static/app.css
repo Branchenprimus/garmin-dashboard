@@ -17,6 +17,7 @@
   --text-muted: #8d897f;
   --accent: #4fd18f;
   --accent-2: #6f9dff;
+  --accent-3: #ffd21f; /* year bar: yellow (amber on light themes) */
   --on-accent: #0d110f;
   --ok: #45d483;
   --error: #ff7a7a;
@@ -42,6 +43,7 @@
   --text-muted: #8a909c;
   --accent: #61afef;
   --accent-2: #c678dd;
+  --accent-3: #ffd24a; /* year bar: yellow (amber on light themes) */
   --on-accent: #1e2227;
   --ok: #8fd16a;
   --error: #e06c75;
@@ -67,6 +69,7 @@
   --text-muted: #9196b8;
   --accent: #bd93f9;
   --accent-2: #8be9fd;
+  --accent-3: #f5ff5c; /* year bar: yellow (amber on light themes) */
   --on-accent: #1e1f29;
   --ok: #50fa7b;
   --error: #ff5555;
@@ -92,6 +95,7 @@
   --text-muted: #a0a9ba;
   --accent: #6cc4e0;
   --accent-2: #c592c8;
+  --accent-3: #ffd04f; /* year bar: yellow (amber on light themes) */
   --on-accent: #2b303b;
   --ok: #a8d672;
   --error: #e0858d;
@@ -117,6 +121,7 @@
   --text-muted: #949386;
   --accent: #a6e22e;
   --accent-2: #66d9ef;
+  --accent-3: #f3e34a; /* year bar: yellow (amber on light themes) */
   --on-accent: #1e1f1c;
   --ok: #a6e22e;
   --error: #f92672;
@@ -142,6 +147,7 @@
   --text-muted: #6f7f80;
   --accent: #268bd2;
   --accent-2: #6c71c4;
+  --accent-3: #b58900; /* year bar: yellow (amber on light themes) */
   --on-accent: #fdf6e3;
   --ok: #5f7a00;
   --error: #c9302c;
@@ -167,6 +173,7 @@
   --text-muted: #636c76;
   --accent: #0969da;
   --accent-2: #8250df;
+  --accent-3: #9a6700; /* year bar: yellow (amber on light themes) */
   --on-accent: #ffffff;
   --ok: #1a7f37;
   --error: #cf222e;
@@ -441,8 +448,9 @@ body {
 .volume-key__item { display: inline-flex; align-items: center; gap: 6px; }
 .volume-key__item + .volume-key__item { margin-left: 10px; }
 @media (max-width: 640px) {
-  .volume-key { font-size: 0.8rem; }
-  .volume-key__ramp { width: 60px; }
+  .volume-key { font-size: 0.8rem; flex-wrap: wrap; row-gap: 4px; } /* three keys: wrap instead of widening the page */
+  .volume-key__ramp { width: 44px; }
+  .volume-key__item + .volume-key__item { margin-left: 4px; }
 }
 
 .wheel-debug {

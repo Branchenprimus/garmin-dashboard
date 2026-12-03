@@ -53,9 +53,11 @@ verankert, sodass neu synchronisierte Läufe sichtbar werden.
   Volumenleiste mit einer Zelle je Woche. Farbe = Wochen-km (Akzentskala bis zum
   95. Perzentil), Zahl waagerecht oder, in schmalen Zellen, senkrecht; zu schmale
   Wochen zeigen nur die Farbe. Darunter ein flacher Monatsbalken in einer zweiten
-  Akzentfarbe („Jan 25 · 158 km“, „158“ oder nur Farbe, je nach Platz). Gezählt
+  Akzentfarbe („Jan 25 · 158 km“, „158“ oder nur Farbe, je nach Platz) und ganz unten
+  der schmalste Jahresbalken in Gelb (helle Schemata: Bernstein; „2025 · 2385 km“ oder
+  „2025“; Referenz ist das stärkste Jahr, das laufende Jahr zählt bis heute). Gezählt
   werden alle Aktivitäten, unabhängig vom HF-Filter; leere Wochen bleiben sichtbar.
-- Klick auf eine Woche oder einen Monat zoomt das Zeitfenster in einer kurzen
+- Klick auf eine Woche, einen Monat oder ein Jahr zoomt das Zeitfenster in einer kurzen
   Animation genau auf diesen Block; erneuter Klick auf denselben Block führt zum
   Ausgangspunkt zurück (auch nach mehreren Block-Klicks). Manuelles Verschieben oder
   Zoomen vergisst den Ausgangspunkt. Unter etwa 2,5 Monaten zeigt die Zeitachse Tage.

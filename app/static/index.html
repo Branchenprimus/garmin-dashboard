@@ -9,7 +9,7 @@
   <link rel="icon" href="/static/favicon-32.png" type="image/png" sizes="32x32">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
   <script src="/static/theme.js?v=1"></script>
-  <link rel="stylesheet" href="/static/app.css?v=22">
+  <link rel="stylesheet" href="/static/app.css?v=23">
 </head>
 <body>
   <header class="bar">
@@ -23,9 +23,10 @@
       </div>
     </div>
     <div class="bar__tools">
-      <div class="volume-key" id="volume-key" title="Klick auf einen Wochen- oder Monatsblock unter dem Diagramm zoomt darauf, erneuter Klick zurück" hidden>
+      <div class="volume-key" id="volume-key" title="Klick auf einen Wochen-, Monats- oder Jahresblock unter dem Diagramm zoomt darauf, erneuter Klick zurück" hidden>
         <span class="volume-key__item"><span class="volume-key__name">Wochen-km</span><span>0</span><span class="volume-key__ramp" data-ramp="week" aria-hidden="true"></span><span data-max="week"></span></span>
         <span class="volume-key__item"><span class="volume-key__name">Monats-km</span><span>0</span><span class="volume-key__ramp" data-ramp="month" aria-hidden="true"></span><span data-max="month"></span></span>
+        <span class="volume-key__item"><span class="volume-key__name">Jahres-km</span><span>0</span><span class="volume-key__ramp" data-ramp="year" aria-hidden="true"></span><span data-max="year"></span></span>
       </div>
       <button type="button" class="button" id="reset">Zurücksetzen</button>
       <button type="button" class="button button--icon button--stroke" id="open-insights" aria-label="Entwicklung" title="Entwicklung: Kennzahlen im Zeitfenster gegenüber davor" aria-controls="panel" aria-expanded="false">
@@ -276,11 +277,11 @@
 
   <noscript><p class="noscript">Für die Diagramme wird JavaScript benötigt.</p></noscript>
   <script src="/static/vendor/echarts.min.js?v=5.6.0"></script>
-  <script src="/static/cluster.js?v=7"></script>
+  <script src="/static/cluster.js?v=8"></script>
   <script src="/static/view.js?v=2"></script>
   <script src="/static/local.js?v=6"></script>
   <script src="/static/trends.js?v=3"></script>
-  <script src="/static/app.js?v=29"></script>
+  <script src="/static/app.js?v=30"></script>
   <script src="/static/panel.js?v=1"></script>
   <script src="/static/settings.js?v=6"></script>
   <script src="/static/export.js?v=2"></script>

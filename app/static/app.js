@@ -23,19 +23,19 @@
       get axis() { return useGap() ? "Pace (min/km, höhenbereinigt)" : "Pace (min/km)"; },
       metric: "Pace", unit: "min/km", inverse: true,
       fmt: fmtPace, axisFmt: fmtPace, step: 0.25, pad: 0.1, slowPad: 0.75, minSpan: 0.25,
-      weekRef: 5, monthRef: 20, kmDigits: 0,
+      weekRef: 5, monthRef: 20, yearRef: 240, kmDigits: 0,
     },
     bike: {
       label: "Radfahren", one: "Fahrt", many: "Fahrten", each: "jede Fahrt", slug: "radfahren",
       axis: "Ø Geschwindigkeit (km/h)", metric: "Tempo", unit: "km/h", inverse: false,
       fmt: (v) => number1.format(v), axisFmt: (v) => String(Math.round(v)), step: 1, pad: 0.5, slowPad: 4, minSpan: 1,
-      weekRef: 30, monthRef: 120, kmDigits: 0,
+      weekRef: 30, monthRef: 120, yearRef: 1500, kmDigits: 0,
     },
     swim: {
       label: "Schwimmen", one: "Einheit", many: "Einheiten", each: "jede Einheit", slug: "schwimmen",
       axis: "Pace (min/100 m)", metric: "Pace", unit: "min/100 m", inverse: true,
       fmt: fmtPace, axisFmt: fmtPace, step: 1 / 12, pad: 0.05, slowPad: 0.3, minSpan: 0.1,
-      weekRef: 1, monthRef: 4, kmDigits: 1,
+      weekRef: 1, monthRef: 4, yearRef: 50, kmDigits: 1,
     },
   };
   const SPORT_KEYS = Object.keys(SPORTS);
@@ -79,6 +79,7 @@
       muted: token("--text-muted"),
       accent: token("--accent"),
       accent2: token("--accent-2"),
+      accent3: token("--accent-3"),
       weekLine: token("--week-line"),
       ramp: ["--hr-1", "--hr-2", "--hr-3", "--hr-4", "--hr-5"].map(token),
     });
@@ -86,6 +87,7 @@
     theme.filler = `rgba(${accent.join(", ")}, 0.18)`;
     theme.volume = volumeRamp(theme.bg, theme.accent, theme.light);
     theme.volume2 = volumeRamp(theme.bg, theme.accent2 || theme.accent, theme.light);
+    theme.volume3 = volumeRamp(theme.bg, theme.accent3 || theme.accent, theme.light);
   }
 
   // Sequential km ramp in the theme's accent hue (deliberately not the HR ramp): from close to the
@@ -118,6 +120,8 @@
     weeks: [], // weekly volume of all runs
     volumeRef: null, // weekly km shown with the lightest colour
     months: [], // monthly volume, shown in the strip when weeks get too narrow
+    years: [], // yearly volume, the thinnest bar
+    yearRef: null,
     monthRef: null,
     zones: null, // personal Garmin HR zones {floors: [z1..z5]}
     bands: [], // HR bands (zones) used to split and connect points
@@ -184,7 +188,9 @@
   const STRIP_H = 30;
   const MONTH_GAP = 3;
   const MONTH_H = 16;
-  const STRIP_BELOW = STRIP_GAP + STRIP_H + MONTH_GAP + MONTH_H; // everything below the plot area
+  const YEAR_GAP = 3;
+  const YEAR_H = 10; // thinnest: the years are context, the weeks the detail
+  const STRIP_BELOW = STRIP_GAP + STRIP_H + MONTH_GAP + MONTH_H + YEAR_GAP + YEAR_H; // everything below the plot area
   // Single quotes only: ECharts writes the family into SVG attributes as is (export).
   const FONT = getComputedStyle(document.body).fontFamily.replace(/"/g, "'");
 
@@ -228,7 +234,7 @@
     };
     const light = rgb && rgb[0] * 0.299 + rgb[1] * 0.587 + rgb[2] * 0.114 > 140;
     const fill = !rgb ? theme.muted : light ? "#14181a" : "#f4f3ef";
-    const px = row.h >= 24 ? 12 : 11;
+    const px = row.h >= 24 ? 12 : row.h >= 14 ? 11 : 9;
     const text = (label, rotation, size) => ({
       type: "text",
       ignore: false,
@@ -272,6 +278,17 @@
     return { type: "group", children: stripCell(cs, x0, x1, km, row, [`${name} · ${kmLabel(km)} km`, `${name} · ${kmLabel(km)}`, kmLabel(km)]) };
   }
 
+  // Year: [rect, label] in the thinnest bar at the bottom: "2025 · 1234 km", "2025" or nothing.
+  function renderYear(params, api) {
+    const cs = params.coordSys;
+    const x0 = api.coord([api.value(0), state.bounds.pace[0]])[0];
+    const x1 = api.coord([api.value(1), state.bounds.pace[0]])[0];
+    const row = { y: cs.y + cs.height + STRIP_GAP + STRIP_H + MONTH_GAP + MONTH_H + YEAR_GAP, h: YEAR_H, ramp: theme.volume3, ref: state.yearRef };
+    const km = api.value(2);
+    const year = String(new Date(api.value(0)).getFullYear());
+    return { type: "group", children: stripCell(cs, x0, x1, km, row, [`${year} · ${kmLabel(km)} km`, year]) };
+  }
+
   function renderVolumeKey() {
     const key = document.getElementById("volume-key");
     if (!state.volumeRef) { key.hidden = true; return; }
@@ -279,6 +296,8 @@
     key.querySelector('[data-max="week"]').textContent = `${Math.round(state.volumeRef)}+`;
     key.querySelector('[data-ramp="month"]').style.background = `linear-gradient(90deg, ${theme.volume2.join(", ")})`;
     key.querySelector('[data-max="month"]').textContent = `${Math.round(state.monthRef || 0)}+`;
+    key.querySelector('[data-ramp="year"]').style.background = `linear-gradient(90deg, ${theme.volume3.join(", ")})`;
+    key.querySelector('[data-max="year"]').textContent = `${Math.round(state.yearRef || 0)}+`;
     key.hidden = false;
   }
 
@@ -304,9 +323,24 @@
       + `<span class="tt__hint">${blockHint("months", m.start, "diesen Monat")}</span></div>`;
   }
 
+  function yearTooltip(params) {
+    const y = state.years[params.value[4]];
+    if (!y) return "";
+    const year = new Date(y.start).getFullYear();
+    // The running year only counts up to today, so its weekly mean is over the weeks so far.
+    const end = Math.min(y.end, Date.now());
+    const weeks = Math.max(1, (end - y.start) / (7 * DAY));
+    const partial = end < y.end ? " (bisher)" : "";
+    return `<div class="tt"><strong>${year}${partial}</strong>`
+      + `<span><b>${number1.format(y.km)}</b> km · ${y.runs} ${y.runs === 1 ? sp().one : sp().many}</span>`
+      + `<span>Ø ${number1.format(y.km / weeks)} km je Woche</span>`
+      + `<span class="tt__hint">${blockHint("years", y.start, "dieses Jahr")}</span></div>`;
+  }
+
   function tooltip(params) {
     if (params.seriesId === "weeks") return weekTooltip(params);
     if (params.seriesId === "months") return monthTooltip(params);
+    if (params.seriesId === "years") return yearTooltip(params);
     if (!String(params.seriesId).startsWith("pts-")) return "";
     const c = state.clusters[params.value[4]];
     if (!c) return "";
@@ -428,7 +462,7 @@
   }
 
   function blockClick(params) {
-    const list = params.seriesId === "weeks" ? state.weeks : state.months;
+    const list = { weeks: state.weeks, months: state.months, years: state.years }[params.seriesId];
     const item = list[params.value[4]];
     if (!item) return;
     const key = blockKey(params.seriesId, item.start);
@@ -449,7 +483,7 @@
     const e = params.event && params.event.event;
     // A drag that started on a point or block pans the chart; it is not a click.
     if (pressAt && e && Math.hypot(e.clientX - pressAt[0], e.clientY - pressAt[1]) > 4) return;
-    if (params.seriesId === "weeks" || params.seriesId === "months") {
+    if (params.seriesId === "weeks" || params.seriesId === "months" || params.seriesId === "years") {
       blockClick(params);
       return;
     }
@@ -554,6 +588,15 @@
       id: "months",
       type: "custom",
       renderItem: renderMonth,
+      data: [],
+      encode: { x: [0, 1] },
+      clip: false,
+      z: 0,
+    });
+    defs.push({
+      id: "years",
+      type: "custom",
+      renderItem: renderYear,
       data: [],
       encode: { x: [0, 1] },
       clip: false,
@@ -1512,13 +1555,18 @@
     state.months = RunCluster.monthlyVolume(runs);
     const monthKms = state.months.map((m) => m.km).filter((km) => km > 0).sort((x, y) => x - y);
     state.monthRef = monthKms.length ? Math.max(s.monthRef, quantile(monthKms, 0.95)) : null;
+    state.years = RunCluster.yearlyVolume(runs);
+    // Few years: the biggest is the reference (a 95 % quantile of 3 values is just the maximum).
+    const yearMax = Math.max(0, ...state.years.map((y) => y.km));
+    state.yearRef = yearMax > 0 ? Math.max(s.yearRef, yearMax) : null;
     state.zones = state.zonesBySport[state.sport] || null;
     const bands = RunCluster.hrBands(state.zones, bounds.hr[0], bounds.hr[1]);
     const bandsChanged = bands.map((b) => `${b.key}:${b.lo}:${b.hi}`).join() !== state.bands.map((b) => `${b.key}:${b.lo}:${b.hi}`).join();
     state.bands = bands;
     const weekData = state.weeks.map((w, i) => [w.start, w.end, w.km, w.runs, i]);
     const monthData = state.months.map((m, i) => [m.start, m.end, m.km, m.runs, i]);
-    const stripSeries = [{ id: "weeks", data: weekData }, { id: "months", data: monthData }];
+    const yearData = state.years.map((y, i) => [y.start, y.end, y.km, y.runs, i]);
+    const stripSeries = [{ id: "weeks", data: weekData }, { id: "months", data: monthData }, { id: "years", data: yearData }];
     state.stripSeries = stripSeries;
     if (!chart) {
       restoreView();
@@ -1655,6 +1703,7 @@
     const data = new Map(state.series.map((x) => [x.id, x.data]));
     data.set("weeks", state.weeks.map((w, i) => [w.start, w.end, w.km, w.runs, i]));
     data.set("months", state.months.map((m, i) => [m.start, m.end, m.km, m.runs, i]));
+    data.set("years", state.years.map((y, i) => [y.start, y.end, y.km, y.runs, i]));
     opt.series = opt.series.map((x) => Object.assign({}, x, { data: data.get(x.id) || [], silent: true }));
     // Volume keys (as in the header), bottom right below the strip.
     if (state.volumeRef) {
@@ -1670,8 +1719,9 @@
           textStyle(`${Math.round(ref)}+`, x + 94, "left"),
         ];
       };
-      opt.graphic = keyAt(EXPORT_W - right - 124, "Monats-km", theme.volume2, state.monthRef || 0)
-        .concat(keyAt(EXPORT_W - right - 124 - 290, "Wochen-km", theme.volume, state.volumeRef));
+      opt.graphic = keyAt(EXPORT_W - right - 124, "Jahres-km", theme.volume3, state.yearRef || 0)
+        .concat(keyAt(EXPORT_W - right - 124 - 270, "Monats-km", theme.volume2, state.monthRef || 0))
+        .concat(keyAt(EXPORT_W - right - 124 - 540, "Wochen-km", theme.volume, state.volumeRef));
     }
     return opt;
   }

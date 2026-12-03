@@ -237,7 +237,28 @@
     return months;
   }
 
-  const api = { clusterByTime, filterRuns, hrBands, bandIndex, clusterByBand, weekStart, isoWeek, weeklyVolume, monthlyVolume };
+  // Calendar years from the first to the last activity (local time), empty ones included.
+  function yearlyVolume(runs) {
+    if (!runs.length) return [];
+    let first = Infinity, last = -Infinity;
+    for (const r of runs) {
+      if (r.t < first) first = r.t;
+      if (r.t > last) last = r.t;
+    }
+    const y0 = new Date(first).getFullYear();
+    const years = [];
+    for (let y = y0; y <= new Date(last).getFullYear(); y++) {
+      years.push({ start: new Date(y, 0, 1).getTime(), end: new Date(y + 1, 0, 1).getTime(), km: 0, runs: 0 });
+    }
+    for (const r of runs) {
+      const yr = years[new Date(r.t).getFullYear() - y0];
+      yr.km += r.distance || 0;
+      yr.runs += 1;
+    }
+    return years;
+  }
+
+  const api = { clusterByTime, filterRuns, hrBands, bandIndex, clusterByBand, weekStart, isoWeek, weeklyVolume, monthlyVolume, yearlyVolume };
   if (typeof module === "object" && module.exports) {
     module.exports = api;
   } else {
