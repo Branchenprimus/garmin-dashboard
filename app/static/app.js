@@ -1002,12 +1002,17 @@
         dimension: 3,
         precision: 0,
         text: ["bpm", "Ø HF"],
-        textGap: 10,
+        textGap: 14,
         textStyle: { color: theme.text2, fontSize: 13 },
         inRange: { color: theme.ramp },
         outOfRange: { color: theme.muted, opacity: 0.25 },
         indicatorStyle: { borderColor: theme.surface },
-        handleStyle: { color: theme.text, borderColor: theme.surface },
+        // Same rounded bar as the slider handles; ECharts fills it with the HR colour of its value,
+        // so the light frame and the shadow make it read like the other handles.
+        // (the horizontal visualMap turns its icon by 90°, so this one lies on its side)
+        handleIcon: "path://M0,4a4,4,0,0,1,4,-4h32a4,4,0,0,1,4,4v8a4,4,0,0,1,-4,4h-32a4,4,0,0,1,-4,-4z",
+        handleSize: "200%",
+        handleStyle: { borderColor: theme.text, borderWidth: 2, shadowBlur: 4, shadowColor: theme.light ? "rgba(0, 0, 0, 0.25)" : "rgba(0, 0, 0, 0.5)" },
         formatter: (v) => Math.round(v),
       },
       legend: Object.assign({
