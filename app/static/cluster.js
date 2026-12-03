@@ -237,6 +237,31 @@
     return months;
   }
 
+  // Calendar quarters (Jan–Mar, Apr–Jun, …) from the first to the last activity, empty ones included.
+  function quarterlyVolume(runs) {
+    if (!runs.length) return [];
+    let first = Infinity, last = -Infinity;
+    for (const r of runs) {
+      if (r.t < first) first = r.t;
+      if (r.t > last) last = r.t;
+    }
+    const f = new Date(first);
+    const qIndex = (d) => d.getFullYear() * 4 + Math.floor(d.getMonth() / 3);
+    const q0 = qIndex(f);
+    const quarters = [];
+    for (let q = q0; q <= qIndex(new Date(last)); q++) {
+      const y = Math.floor(q / 4);
+      const m = (q % 4) * 3;
+      quarters.push({ start: new Date(y, m, 1).getTime(), end: new Date(y, m + 3, 1).getTime(), km: 0, runs: 0 });
+    }
+    for (const r of runs) {
+      const x = quarters[qIndex(new Date(r.t)) - q0];
+      x.km += r.distance || 0;
+      x.runs += 1;
+    }
+    return quarters;
+  }
+
   // Calendar years from the first to the last activity (local time), empty ones included.
   function yearlyVolume(runs) {
     if (!runs.length) return [];
@@ -258,7 +283,7 @@
     return years;
   }
 
-  const api = { clusterByTime, filterRuns, hrBands, bandIndex, clusterByBand, weekStart, isoWeek, weeklyVolume, monthlyVolume, yearlyVolume };
+  const api = { clusterByTime, filterRuns, hrBands, bandIndex, clusterByBand, weekStart, isoWeek, weeklyVolume, monthlyVolume, quarterlyVolume, yearlyVolume };
   if (typeof module === "object" && module.exports) {
     module.exports = api;
   } else {

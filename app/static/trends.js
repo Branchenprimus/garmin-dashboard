@@ -54,6 +54,7 @@
     mom: { shift: (t) => shiftMonths(t, -1), short: "Vormonat", unit: "Monat", one: "ein Monat", label: "gleicher Zeitraum einen Monat früher" },
     wow: { shift: (t) => shiftDays(t, -7), short: "Vorwoche", unit: "Woche", one: "eine Woche", label: "gleicher Zeitraum eine Woche früher" },
   };
+  const KIND_UNIT = { yoy: "year", qoq: "quarter", mom: "month", wow: "week" };
   const OVERLAP_SLACK = 2 * 60 * 60 * 1000; // DST and rounding
 
   // Can the window [t0, t1) be compared with itself one week/month/quarter earlier without
@@ -307,8 +308,12 @@
   // A chosen Vorquartal/-monat/-woche that would overlap the (longer) window falls back to Auto.
   // block: the window as set, before clipping to data and today; a calendar block there makes
   // Auto start with the matching "earlier" preset.
-  function chooseComparison(runs, t0, t1, sport, choice, block) {
-    const mode = choice && choice.mode ? choice.mode : "auto";
+  // units: the time units switched on in the settings ({week, month, quarter, year}); the
+  // comparisons of a switched-off unit are neither chosen by Auto nor kept as a manual choice.
+  function chooseComparison(runs, t0, t1, sport, choice, block, units) {
+    const on = (kind) => !units || units[KIND_UNIT[kind]] !== false;
+    let mode = choice && choice.mode ? choice.mode : "auto";
+    if (EARLIER[mode] && !on(mode)) mode = "auto";
     const span = t1 - t0;
     const first = runs.reduce((m, r) => Math.min(m, r.t), Infinity);
     const baseWeeks = Math.round((BASE_FACTOR * span) / WEEK);
@@ -320,7 +325,8 @@
       C[kind] = { kind, range: [e.shift(t0), e.shift(t1)], short: e.short, label: e.label, why: e.label };
     }
     C.yoy.why = span > MEDIUM_SPAN ? "langes Fenster: gleiche Jahreszeit" : "Saisonsport: gleiche Jahreszeit";
-    const cal = block ? calendarBlock(block[0], block[1]) : null;
+    let cal = block ? calendarBlock(block[0], block[1]) : null;
+    if (cal && !on(cal)) cal = null;
     if (mode === "custom" && choice.range && choice.range[1] > choice.range[0]) {
       const c = { kind: "custom", range: choice.range.slice(), short: "Custom", label: "eigener Zeitraum", why: "von dir gesetzt" };
       const e = evaluate(runs, c, first);
@@ -338,6 +344,7 @@
     else if (span <= MEDIUM_SPAN) order = SEASONAL.has(sport) ? ["yoy", "prev", "base"] : ["prev", "yoy", "base"];
     else if (span <= YEAR) order = ["yoy", "prev"];
     else order = ["prev"];
+    order = order.filter((k) => !EARLIER[k] || on(k));
     // A whole calendar week/month/quarter/year: first the same block before it.
     if (cal && earlierAvailable(cal, t0, t1)) {
       order = [cal, ...order.filter((k) => k !== cal)];
@@ -387,7 +394,7 @@
   // figures would otherwise be diluted by days that haven't happened).
   // garminZones: false when the user set own zones - Garmin's zone times would contradict them,
   // so there is no intensity then (intensity.hidden says why).
-  function compute({ runs, window, zones, sport, inverse, now, compare, garminZones = true }) {
+  function compute({ runs, window, zones, sport, inverse, now, compare, garminZones = true, units = null }) {
     // Weeks before the first recorded activity are no training gap: periods start there at the earliest.
     const firstT = runs.reduce((m, r) => Math.min(m, r.t), Infinity);
     const dataStart = Number.isFinite(firstT) ? new Date(firstT).setHours(0, 0, 0, 0) : -Infinity;
@@ -397,7 +404,7 @@
     const span = t1 - t0;
     const inside = (a, b) => runs.filter((r) => r.t >= a && r.t < b);
     const cur = inside(t0, t1);
-    const cmp = chooseComparison(runs, t0, t1, sport, compare, window);
+    const cmp = chooseComparison(runs, t0, t1, sport, compare, window, units);
     const [p0, p1] = cmp ? clip(cmp.range) : [t0 - span, t0];
     if (cmp) cmp.clipped = p0 > cmp.range[0];
     const prev = cmp ? inside(p0, p1) : [];
@@ -500,7 +507,7 @@
     return { diff, rel, level, good };
   }
 
-  const api = { compute, change, chooseComparison, earlierAvailable, calendarBlock, EARLIER, pieces, significant, efficiencyBand, streak, longestBreak, weekStart, intensity, LEVELS };
+  const api = { compute, change, chooseComparison, earlierAvailable, calendarBlock, EARLIER, KIND_UNIT, shiftMonths, shiftDays, pieces, significant, efficiencyBand, streak, longestBreak, weekStart, intensity, LEVELS };
   if (typeof module === "object" && module.exports) {
     module.exports = api;
   } else {

@@ -11,10 +11,10 @@ test("zones from max HR follow Garmin's %HRmax floors", () => {
 });
 
 test("settings are validated with sensible defaults", () => {
-  assert.deepEqual(L.normalizeSettings(null), { autoSync: true, intervalMin: 30, garminZones: true, maxHr: null, gap: true });
+  assert.deepEqual(L.normalizeSettings(null), { autoSync: true, intervalMin: 30, garminZones: true, maxHr: null, gap: true, units: { week: true, month: true, quarter: true, year: true } });
   assert.deepEqual(
     L.normalizeSettings({ autoSync: false, intervalMin: 60, garminZones: false, maxHr: 188 }),
-    { autoSync: false, intervalMin: 60, garminZones: false, maxHr: 188, gap: true },
+    { autoSync: false, intervalMin: 60, garminZones: false, maxHr: 188, gap: true, units: { week: true, month: true, quarter: true, year: true } },
   );
   assert.equal(L.normalizeSettings({ intervalMin: 7 }).intervalMin, 30);
   assert.equal(L.normalizeSettings({ autoSync: "yes" }).autoSync, true);
@@ -78,7 +78,7 @@ test("a new data format drops only the run copy, never key or settings", () => {
   };
   try {
     assert.equal(L.load("key"), "abc-key-123");
-    assert.deepEqual(L.normalizeSettings(L.load("settings")), { autoSync: false, intervalMin: 60, garminZones: false, maxHr: 188, gap: true });
+    assert.deepEqual(L.normalizeSettings(L.load("settings")), { autoSync: false, intervalMin: 60, garminZones: false, maxHr: 188, gap: true, units: { week: true, month: true, quarter: true, year: true } });
     assert.deepEqual(L.normalizeData(L.load("data")), L.emptyData()); // unknown format -> resync
     assert.ok(store.has("laufanalyse.key") && store.has("laufanalyse.settings")); // loading never deletes
   } finally {
@@ -136,10 +136,10 @@ test("accounts: serialize keeps main's key out of the list", () => {
 
 test("accounts: settings = global plus the account's personal ones", () => {
   const L = require("../../app/static/local.js");
-  const global = { autoSync: false, intervalMin: 60, garminZones: true, maxHr: null, gap: true };
+  const global = { autoSync: false, intervalMin: 60, garminZones: true, maxHr: null, gap: true, units: { week: true, month: false, quarter: true, year: true } };
   assert.deepEqual(L.accountSettings(global, { id: "main", personal: null }), global);
   const s = L.accountSettings(global, { id: "k1", personal: { garminZones: false, maxHr: 185, gap: false } });
-  assert.deepEqual(s, { autoSync: false, intervalMin: 60, garminZones: false, maxHr: 185, gap: false });
+  assert.deepEqual(s, { autoSync: false, intervalMin: 60, garminZones: false, maxHr: 185, gap: false, units: global.units });
 });
 
 test("accounts: aliases are trimmed and capped, ids unique", () => {
@@ -151,4 +151,11 @@ test("accounts: aliases are trimmed and capped, ids unique", () => {
   const seq = [0.5, 0.5, 0.25];
   const id = L.newAccountId([{ id: `k${Math.floor(0.5 * 36 ** 6).toString(36)}` }], () => seq[n++]);
   assert.equal(id, `k${Math.floor(0.25 * 36 ** 6).toString(36)}`);
+});
+
+test("time units: all on by default, at least one stays on", () => {
+  assert.deepEqual(L.normalizeUnits(undefined), { week: true, month: true, quarter: true, year: true });
+  assert.deepEqual(L.normalizeUnits({ week: false, quarter: false }), { week: false, month: true, quarter: false, year: true });
+  assert.deepEqual(L.normalizeUnits({ week: false, month: false, quarter: false, year: false }), { week: true, month: true, quarter: true, year: true });
+  assert.deepEqual(L.normalizeSettings({ units: { year: false } }).units, { week: true, month: true, quarter: true, year: false });
 });

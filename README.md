@@ -29,11 +29,12 @@ Läufe, Radfahrten oder Schwimmeinheiten (Datum × Pace bzw. Tempo, Farbe = Ø H
 | Farbbalken oben | Farbskala der Ø Herzfrequenz und zugleich HF-Filter (zwei Griffe) |
 | Legende | Garmin-HF-Zonen ein-/ausblenden |
 | Rechte Leiste | 10 Cluster-Stufen (1, 2, 3, 4, 5, 6, 8, 10, 15, 20) als Mini-Grafik mit *n* Punkten; Klick auf Stufe *n* fasst je *n* zeitlich aufeinanderfolgende Aktivitäten **innerhalb einer HF-Zone** zusammen. Tastatur: 1–9 und 0 wählen die Stufen der Reihe nach (1→1 … 6→6, 7→8, 8→10, 9→15, 0→20) |
-| Werkzeuge oben rechts | Nur Icons: Entwicklung, Export, Einstellungen, ganz rechts Zurücksetzen (linksdrehender Pfeil). Ab 1360 px Fensterbreite stehen die Namen immer daneben; schmaler schiebt sich der Knopf beim Darüberfahren (oder Tastaturfokus) nach links auf und zeigt seinen Namen. Beim Darüberfahren spielt immer eine kleine passende Animation (Trendlinie zeichnet sich, Pfeil wippt nach unten, Zahnrad dreht, Pfeil dreht links herum); ohne Animation bei „Bewegung reduzieren“, auf Touchgeräten nur Icons |
+| Werkzeuge oben rechts | Nur Icons: Entwicklung, Export, Einstellungen, ganz rechts Zurücksetzen (linksdrehender Pfeil). Ab 1640 px Fensterbreite (dann passen Volumenskalen und alle Namen in die zweite Kopfzeile) stehen die Namen immer daneben; schmaler schiebt sich der Knopf beim Darüberfahren (oder Tastaturfokus) nach links auf und zeigt seinen Namen. Beim Darüberfahren spielt immer eine kleine passende Animation (Trendlinie zeichnet sich, Pfeil wippt nach unten, Zahnrad dreht, Pfeil dreht links herum); ohne Animation bei „Bewegung reduzieren“, auf Touchgeräten nur Icons |
+| Jahr / Quartal / Monat / Woche (neben der Sportart) | Zoom-Voreinstellungen: Klick zoomt das Zeitfenster auf die letzten 12 Monate, 3 Monate, den letzten Monat bzw. die letzten 7 Tage bis heute (höchstens bis zum Achsenende); erneuter Klick auf denselben Knopf führt zur vorherigen Ansicht zurück. Der aktive Knopf zeigt den Zeitraum („04.11.–03.12.“, beim Jahr mit Jahreszahl; nach Klick auf einen Block unter dem Diagramm kalendrisch: „KW 49 · 26“, „Dez 2026“, „Q4 2026“, „2026“) mit ‹ › an den Rändern, die um eine Einheit vor/zurück springen (nicht über heute bzw. den Datenbeginn hinaus). Die Pfeile verschwinden, sobald das Fenster anders verändert wird. Voreinstellungen öffnen „Entwicklung“ nicht; Block-Klicks teilen sich denselben Zustand |
 | Zurücksetzen | Standardansicht wiederherstellen |
 | Entwicklung (Diagramm mit Trendpfeil) | Kennzahlen des Zeitfensters gegen den gleich langen Zeitraum davor, als Kacheln mit Änderung (grün besser, rot schlechter) und Wochenverlauf. Siehe „Entwicklung“ |
 | Export (Quadrat mit Pfeil) | Vorschau und Download: PNG (1920 × 1080), SVG oder Vektor-PDF der aktuellen Ansicht in 16:9, ohne Regler und Bedienelemente, mit optionaler Titelzeile. Die Vorschau folgt live dem Zeitfenster (wie die Entwicklung; nach jeder Vorschau eine Pause so lang wie ihr Aufbau, damit das Ziehen flüssig bleibt). Dateiname `garmin-datenanalyse-<sportart>-<datum>.<format>` |
-| Zahnrad | Einstellungen: Garmin-Schlüssel (mehrere, mit Namen), Auto-Sync, HF-Zonen (bei Garmin-Zonen mit der max. HF laut Garmin), Pace höhenbereinigt (GAP, nur Laufen, Standard an; aus = echte Pace, gilt für Diagramm, Cluster, Entwicklung und Export), Farbschema; ganz unten „Aktuelle Ansicht“: sichtbare Aktivitäten (samt Ausreißern außerhalb der Achse) und Zeitraum |
+| Zahnrad | Einstellungen: Garmin-Schlüssel (mehrere, mit Namen), Auto-Sync, HF-Zonen (bei Garmin-Zonen mit der max. HF laut Garmin), Pace höhenbereinigt (GAP, nur Laufen, Standard an; aus = echte Pace, gilt für Diagramm, Cluster, Entwicklung und Export), Zeiteinheiten (Woche / Monat / Quartal / Jahr, Standard alle an; mindestens eine bleibt an; eine ausgeschaltete Einheit verschwindet überall: Zoom-Knopf, Leiste und km-Skala unter dem Diagramm, Vergleich in „Entwicklung“, auch aus Auto), Farbschema; ganz unten „Aktuelle Ansicht“: sichtbare Aktivitäten (samt Ausreißern außerhalb der Achse) und Zeitraum |
 | Status-Pille (neben dem Titel) | Name des Kontos: beim Einrichten abgefragt, in den Einstellungen oder mit dem Stift neben der Pille änderbar (erscheint beim Darüberfahren; Enter speichert, Esc bricht ab). Garmins Personal API liefert den Namen der Uhr nicht (Geräte-Endpunkte antworten mit 404); falls doch, steht er im Tooltip, sonst loggt der Server nur HTTP-Status und Feldnamen. Tooltip: letzte Synchronisierung. Bei Fehlern ⓘ antippen. Mit mehreren Schlüsseln öffnet ein Klick den Kontowechsel |
 | Seitenleiste | Entwicklung, Export und Einstellungen schieben sich von rechts herein und stauchen das Diagramm. Breite an der linken Kante ziehen (oder mit Fokus auf der Kante ←/→, Doppelklick = Standard); sie bleibt im Browser gespeichert. Erneuter Klick aufs Icon, × oder Esc schließt. Auf dem Handy füllt sie den Bildschirm |
 | Status oben links | grün = synchronisiert (Zeitpunkt), grau = Sync läuft, rot = Fehler (Klick zeigt ihn, mit „Erneut versuchen“) |
@@ -54,14 +55,18 @@ verankert, sodass neu synchronisierte Läufe sichtbar werden.
   Volumenleiste mit einer Zelle je Woche. Farbe = Wochen-km (Akzentskala bis zum
   95. Perzentil), Zahl waagerecht oder, in schmalen Zellen, senkrecht; zu schmale
   Wochen zeigen nur die Farbe. Darunter ein flacher Monatsbalken in einer zweiten
-  Akzentfarbe („Jan 25 · 158 km“, „158“ oder nur Farbe, je nach Platz) und ganz unten
+  Akzentfarbe („Jan 25 · 158 km“, „158“ oder nur Farbe, je nach Platz), ein Quartalsbalken
+  in Violett („Q4 25 · 412 km“; leere Quartale bleiben sichtbar) und ganz unten
   der schmalste Jahresbalken in Gelb (helle Schemata: Bernstein; „2025 · 2385 km“ oder
   „2025“; Referenz ist das stärkste Jahr, das laufende Jahr zählt bis heute). Gezählt
   werden alle Aktivitäten, unabhängig vom HF-Filter; leere Wochen bleiben sichtbar.
-- Klick auf eine Woche, einen Monat oder ein Jahr zoomt das Zeitfenster in einer kurzen
+  Höhen 24 / 14 / 11 / 9 px (je 3 px Abstand) von der Detail- zur Kontextebene; in den
+  Einstellungen ausgeschaltete Zeiteinheiten fallen samt Lücke weg.
+- Klick auf eine Woche, einen Monat, ein Quartal oder ein Jahr zoomt das Zeitfenster in einer kurzen
   Animation genau auf diesen Block und öffnet dazu „Entwicklung“; erneuter Klick auf
   denselben Block führt zum Ausgangspunkt zurück (auch nach mehreren Block-Klicks) und
-  schließt die Seitenleiste wieder, falls der Block-Klick sie geöffnet hat. Manuelles Verschieben oder
+  schließt die Seitenleiste wieder, falls der Block-Klick sie geöffnet hat. Der passende
+  Zoom-Knopf oben wird dabei aktiv (mit ‹ › blättert man blockweise weiter). Manuelles Verschieben oder
   Zoomen vergisst den Ausgangspunkt. Unter etwa 2,5 Monaten zeigt die Zeitachse Tage.
 - Kreisgröße = Anzahl Läufe im Cluster; Gesamt-km eines Clusters im Tooltip.
 - Jede HF-Zone (persönliche Garmin-Zonen der Sportart, sonst Garmins Standardzonen,

@@ -13,6 +13,16 @@
   const MAX_HR_RANGE = [120, 230];
   const OVERLAP_DAYS = 3; // incremental syncs re-read a few days to catch edited runs
   const DEFAULT_SETTINGS = { autoSync: true, intervalMin: 30, garminZones: true, maxHr: null, gap: true };
+  // Time units ("granularity"): zoom presets, volume strips and the "earlier" comparisons.
+  const UNITS = ["week", "month", "quarter", "year"];
+
+  // Which units are on; at least one always (all on when none or nothing valid is stored).
+  function normalizeUnits(raw) {
+    const out = {};
+    for (const u of UNITS) out[u] = !(raw && typeof raw === "object" && raw[u] === false);
+    if (!UNITS.some((u) => out[u])) for (const u of UNITS) out[u] = true;
+    return out;
+  }
   const SPORTS = ["run", "bike", "swim"];
   // v1: runs only. v2: runs, rides and swims ({sport}), zones per sport ({run, bike, swim}).
   // v3: plus Garmin's VO2max, training effect, training load and elevation per activity.
@@ -40,6 +50,8 @@
       // Running: grade adjusted pace (Garmin's GAP) instead of the real pace. Added later: older
       // settings without it keep the previous behaviour (GAP).
       gap: typeof s.gap === "boolean" ? s.gap : DEFAULT_SETTINGS.gap,
+      // Added later as well: older settings get all units.
+      units: normalizeUnits(s.units),
     };
   }
 
@@ -181,7 +193,7 @@
     INTERVALS, ZONE_PCT, MAX_HR_RANGE, DEFAULT_SETTINGS, SPORTS, DATA_VERSION,
     validMaxHr, zonesFromMax, normalizeSettings, effectiveZones, mergeRuns, syncSince, isDue, keyHint,
     emptyData, normalizeData, load, save, remove,
-    PERSONAL, MAX_ACCOUNTS, ALIAS_MAX, cleanAlias, personalOf, normalizeAccounts, serializeAccounts, newAccountId, accountSettings,
+    UNITS, normalizeUnits, PERSONAL, MAX_ACCOUNTS, ALIAS_MAX, cleanAlias, personalOf, normalizeAccounts, serializeAccounts, newAccountId, accountSettings,
   };
   if (typeof module === "object" && module.exports) {
     module.exports = api;

@@ -491,7 +491,7 @@
       return;
     }
     const { info } = input;
-    const res = Trends.compute({ runs: input.runs, window: input.window, zones: input.zones, sport: input.sport, inverse: info.inverse, compare: choiceFor(input.sport), garminZones: input.garminZones !== false });
+    const res = Trends.compute({ runs: input.runs, window: input.window, zones: input.zones, sport: input.sport, inverse: info.inverse, compare: choiceFor(input.sport), garminZones: input.garminZones !== false, units: input.units });
     const cmp = res.comparison;
     renderTimeline(input, res);
     setText(ui.sport, info.label);
@@ -643,6 +643,8 @@
       if (m === "custom") chip.classList.toggle("is-off", mode !== "custom");
       // Vorquartal/-monat/-woche only where they don't overlap the window (greyed, not removed).
       if (Trends.EARLIER[m]) {
+        // A time unit switched off in the settings: its comparison is gone everywhere.
+        chip.hidden = input.units ? input.units[Trends.KIND_UNIT[m]] === false : false;
         // Too long a window: still selectable, the click jumps to the latest period (see click).
         const off = !Trends.earlierAvailable(m, res.current[0], res.current[1]);
         chip.classList.toggle("is-jump", off);

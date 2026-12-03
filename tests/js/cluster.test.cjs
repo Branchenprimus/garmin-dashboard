@@ -176,3 +176,16 @@ test("yearly volume covers every calendar year and sums km", () => {
   assert.equal(years[2].end, new Date(2027, 0, 1).getTime());
   assert.deepEqual(yearlyVolume([]), []);
 });
+
+test("quarterly volume: calendar quarters, empty ones included", () => {
+  const { quarterlyVolume } = require("../../app/static/cluster.js");
+  const q = quarterlyVolume([
+    { t: new Date(2025, 10, 20).getTime(), distance: 10 },
+    { t: new Date(2026, 4, 2).getTime(), distance: 5 },
+    { t: new Date(2026, 5, 30, 20).getTime(), distance: 7 },
+  ]);
+  assert.deepEqual(q.map((x) => [new Date(x.start).getMonth(), new Date(x.start).getFullYear(), x.km, x.runs]),
+    [[9, 2025, 10, 1], [0, 2026, 0, 0], [3, 2026, 12, 2]]);
+  assert.equal(q[2].end, new Date(2026, 6, 1).getTime());
+  assert.deepEqual(quarterlyVolume([]), []);
+});

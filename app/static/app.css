@@ -18,6 +18,7 @@
   --accent: #4fd18f;
   --accent-2: #6f9dff;
   --accent-3: #ffd21f; /* year bar: yellow (amber on light themes) */
+  --accent-4: #c08cff; /* quarter bar: violet */
   --on-accent: #0d110f;
   --ok: #45d483;
   --error: #ff7a7a;
@@ -44,6 +45,7 @@
   --accent: #61afef;
   --accent-2: #c678dd;
   --accent-3: #ffd24a; /* year bar: yellow (amber on light themes) */
+  --accent-4: #c678dd; /* quarter bar: violet */
   --on-accent: #1e2227;
   --ok: #8fd16a;
   --error: #e06c75;
@@ -70,6 +72,7 @@
   --accent: #bd93f9;
   --accent-2: #8be9fd;
   --accent-3: #f5ff5c; /* year bar: yellow (amber on light themes) */
+  --accent-4: #bd93f9; /* quarter bar: violet */
   --on-accent: #1e1f29;
   --ok: #50fa7b;
   --error: #ff5555;
@@ -96,6 +99,7 @@
   --accent: #6cc4e0;
   --accent-2: #c592c8;
   --accent-3: #ffd04f; /* year bar: yellow (amber on light themes) */
+  --accent-4: #b48ead; /* quarter bar: violet */
   --on-accent: #2b303b;
   --ok: #a8d672;
   --error: #e0858d;
@@ -122,6 +126,7 @@
   --accent: #a6e22e;
   --accent-2: #66d9ef;
   --accent-3: #f3e34a; /* year bar: yellow (amber on light themes) */
+  --accent-4: #ae81ff; /* quarter bar: violet */
   --on-accent: #1e1f1c;
   --ok: #a6e22e;
   --error: #f92672;
@@ -148,6 +153,7 @@
   --accent: #268bd2;
   --accent-2: #6c71c4;
   --accent-3: #b58900; /* year bar: yellow (amber on light themes) */
+  --accent-4: #6c71c4; /* quarter bar: violet */
   --on-accent: #fdf6e3;
   --ok: #5f7a00;
   --error: #c9302c;
@@ -174,6 +180,7 @@
   --accent: #0969da;
   --accent-2: #8250df;
   --accent-3: #9a6700; /* year bar: yellow (amber on light themes) */
+  --accent-4: #8250df; /* quarter bar: violet */
   --on-accent: #ffffff;
   --ok: #1a7f37;
   --error: #cf222e;
@@ -292,6 +299,25 @@ body {
 .sport:disabled { opacity: 0.35; cursor: default; }
 .sport:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
+/* Zoom presets: segmented like the sport switch; the active one shows its range with ‹ › at the edges. */
+.presets { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-0); }
+.presets[hidden], .preset[hidden], .preset__step[hidden] { display: none; }
+.preset { display: inline-flex; align-items: stretch; height: 36px; border-radius: 9px; color: var(--text-secondary); }
+.preset button { border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.preset__main { padding: 0 11px; border-radius: 9px; font-size: 0.85rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.preset:not(.is-active) .preset__main:hover { color: var(--text-primary); background: var(--surface-2); }
+.preset.is-active { color: var(--on-accent); background: var(--accent); }
+.preset.is-active .preset__main { padding: 0 2px; text-align: center; font-weight: 600; }
+/* Fixed width while skipping: the widest label of each kind fits. */
+.preset.is-active .preset__text { display: inline-block; min-width: 9.2em; }
+.preset.is-active[data-unit="year"] .preset__text { min-width: 11.6em; }
+.preset__short { display: none; }
+.preset__step { width: 24px; padding: 0; border-radius: 9px; font-size: 1.2rem; line-height: 1; }
+.preset__step:hover:not(:disabled) { background: color-mix(in srgb, var(--on-accent) 18%, transparent); }
+.preset__step:disabled { opacity: 0.35; cursor: default; }
+.preset button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.preset.is-active button:focus-visible { outline-color: var(--on-accent); outline-offset: -2px; }
+
 .bar__tools { display: flex; align-items: center; gap: 16px; margin-left: auto; }
 .tools { display: flex; align-items: center; gap: 16px; }
 
@@ -341,9 +367,9 @@ body {
   .tool--reset:hover svg, .tool--settings:hover svg { transform: none; }
   .tool--insights:hover .trend, .tool--insights:hover .trend-head, .tool--export:hover .arrow { animation: none; }
 }
-/* Wide screens (all four names fit, measured: 1360 px): names always shown, only the icon
-   animations play on hover. Narrower: the names slide open on hover. */
-@media (min-width: 1360px) and (hover: hover) {
+/* Wide screens (volume keys + all four names fit in the second header row, measured: 1570 px +
+   padding): names always shown, only the icon animations play on hover. Narrower: they slide open on hover. */
+@media (min-width: 1640px) and (hover: hover) {
   .tool { grid-template-columns: 1fr 20px; transition: border-color 120ms; }
   .tool__label > span { opacity: 1; }
 }
@@ -421,6 +447,16 @@ body {
   .bar__title { display: contents; } /* h1 + badge, then sports and tools share the next row */
   .bar__tools { display: contents; }
   .tools { margin-left: auto; gap: 8px; }
+  .presets { order: 4; flex: 1 1 100%; min-width: 0; }
+  .preset { flex: 1 1 auto; min-width: 0; justify-content: center; height: 32px; }
+  .presets { gap: 0; padding: 2px; }
+  .preset__main { flex: 1; padding: 0 5px; font-size: 0.75rem; }
+  .preset.is-active .preset__main { padding: 0; }
+  .preset.is-active .preset__text, .preset.is-active[data-unit="year"] .preset__text { min-width: 0; }
+  .preset.is-active .preset__long:has(+ .preset__short) { display: none; }
+  .preset.is-active .preset__short { display: inline; }
+  .preset__step { width: 17px; font-size: 1.05rem; }
+  .preset.is-active .preset__main { font-weight: 600; letter-spacing: -0.01em; }
   .volume-key { order: 5; flex-basis: 100%; }
   .button { min-height: 32px; padding: 4px 10px; }
   .tool { padding: 0 7px; }
@@ -428,6 +464,11 @@ body {
   .cluster { padding: 8px 3px 100px; }
   .level svg { max-width: 26px; }
   .cluster__label { font-size: 0.6rem; letter-spacing: -0.01em; }
+}
+
+@media (max-width: 380px) {
+  .presets:has(.is-active) .preset:not(.is-active) .preset__long:has(+ .preset__short) { display: none; }
+  .presets:has(.is-active) .preset:not(.is-active) .preset__short { display: inline; }
 }
 
 @media (max-height: 480px) and (orientation: landscape) {
@@ -492,6 +533,7 @@ body {
 .volume-key[hidden] { display: none; }
 .volume-key__ramp { width: 96px; height: 10px; border-radius: 3px; }
 .volume-key__item { display: inline-flex; align-items: center; gap: 6px; }
+.volume-key__item[hidden] { display: none; }
 .volume-key__item + .volume-key__item { margin-left: 10px; }
 @media (max-width: 640px) {
   .volume-key { font-size: 0.8rem; flex-wrap: wrap; row-gap: 4px; } /* three keys: wrap instead of widening the page */
@@ -741,6 +783,7 @@ body {
 }
 
 .switch.is-disabled { cursor: default; opacity: 0.5; }
+.units { display: grid; grid-template-columns: repeat(2, max-content); gap: 14px 32px; }
 .switch__aside { color: var(--ok); font-size: 0.95rem; font-variant-numeric: tabular-nums; }
 .switch__aside::before { content: "·"; margin: 0 8px 0 2px; color: var(--text-muted); }
 .switch__aside[hidden] { display: none; }

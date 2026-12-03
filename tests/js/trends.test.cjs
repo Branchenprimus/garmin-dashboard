@@ -213,3 +213,20 @@ test("earlier presets: calendar shifts, availability and Auto on calendar blocks
   assert.deepEqual(q.range, [L(2026, 1, 28), L(2026, 2, 1)]);
   assert.equal(q.mode, "mom");
 });
+
+test("switched-off time units: no calendar comparison, no manual choice, no Vorjahr in Auto", () => {
+  const L = (y, m, d) => new Date(y, m, d).getTime();
+  const runs = [];
+  for (let t = L(2024, 0, 1); t < L(2026, 10, 30); t += 2 * DAY) runs.push({ t: t + 8 * 36e5 });
+  const month = [L(2026, 8, 1), L(2026, 9, 1)];
+  const noMonth = { week: true, month: false, quarter: true, year: true };
+  assert.notEqual(T.chooseComparison(runs, month[0], month[1], "run", { mode: "auto" }, month, noMonth).kind, "mom");
+  const chosen = T.chooseComparison(runs, month[0], month[1], "run", { mode: "mom" }, month, noMonth);
+  assert.equal(chosen.mode, "auto");
+  assert.notEqual(chosen.kind, "mom");
+  // a half-year window: Auto would take Vorjahr first, without the year it takes "davor"
+  const half = [L(2026, 3, 1), L(2026, 9, 1)];
+  assert.equal(T.chooseComparison(runs, half[0], half[1], "run", { mode: "auto" }, half).kind, "yoy");
+  const noYear = { week: true, month: true, quarter: true, year: false };
+  assert.equal(T.chooseComparison(runs, half[0], half[1], "run", { mode: "auto" }, half, noYear).kind, "prev");
+});

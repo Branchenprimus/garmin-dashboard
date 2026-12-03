@@ -12,6 +12,7 @@
   const MONTHS = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
   const dayFormat = new Intl.DateTimeFormat("de-DE", { weekday: "short", day: "2-digit", month: "2-digit", year: "numeric" });
   const shortDate = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", year: "2-digit" });
+  const dayMonth = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit" });
   const timeFormat = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
   const number1 = new Intl.NumberFormat("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
@@ -23,19 +24,19 @@
       get axis() { return useGap() ? "Pace (min/km, höhenbereinigt)" : "Pace (min/km)"; },
       metric: "Pace", unit: "min/km", inverse: true,
       fmt: fmtPace, axisFmt: fmtPace, step: 0.25, pad: 0.1, slowPad: 0.75, minSpan: 0.25,
-      weekRef: 5, monthRef: 20, yearRef: 240, kmDigits: 0,
+      weekRef: 5, monthRef: 20, quarterRef: 60, yearRef: 240, kmDigits: 0,
     },
     bike: {
       label: "Radfahren", one: "Fahrt", many: "Fahrten", each: "jede Fahrt", slug: "radfahren",
       axis: "Ø Geschwindigkeit (km/h)", metric: "Tempo", unit: "km/h", inverse: false,
       fmt: (v) => number1.format(v), axisFmt: (v) => String(Math.round(v)), step: 1, pad: 0.5, slowPad: 4, minSpan: 1,
-      weekRef: 30, monthRef: 120, yearRef: 1500, kmDigits: 0,
+      weekRef: 30, monthRef: 120, quarterRef: 360, yearRef: 1500, kmDigits: 0,
     },
     swim: {
       label: "Schwimmen", one: "Einheit", many: "Einheiten", each: "jede Einheit", slug: "schwimmen",
       axis: "Pace (min/100 m)", metric: "Pace", unit: "min/100 m", inverse: true,
       fmt: fmtPace, axisFmt: fmtPace, step: 1 / 12, pad: 0.05, slowPad: 0.3, minSpan: 0.1,
-      weekRef: 1, monthRef: 4, yearRef: 50, kmDigits: 1,
+      weekRef: 1, monthRef: 4, quarterRef: 12, yearRef: 50, kmDigits: 1,
     },
   };
   const SPORT_KEYS = Object.keys(SPORTS);
@@ -50,6 +51,7 @@
     stats: document.getElementById("stats"),
     empty: document.getElementById("empty"),
     sports: document.getElementById("sports"),
+    presets: document.getElementById("presets"),
     source: document.getElementById("source"),
     sourceEdit: document.getElementById("source-edit"),
     sourceAlias: document.getElementById("source-alias"),
@@ -82,6 +84,7 @@
       accent: token("--accent"),
       accent2: token("--accent-2"),
       accent3: token("--accent-3"),
+      accent4: token("--accent-4"),
       weekLine: token("--week-line"),
       ramp: ["--hr-1", "--hr-2", "--hr-3", "--hr-4", "--hr-5"].map(token),
     });
@@ -90,6 +93,7 @@
     theme.volume = volumeRamp(theme.bg, theme.accent, theme.light);
     theme.volume2 = volumeRamp(theme.bg, theme.accent2 || theme.accent, theme.light);
     theme.volume3 = volumeRamp(theme.bg, theme.accent3 || theme.accent, theme.light);
+    theme.volume4 = volumeRamp(theme.bg, theme.accent4 || theme.accent, theme.light);
   }
 
   // Sequential km ramp in the theme's accent hue (deliberately not the HR ramp): from close to the
@@ -122,9 +126,12 @@
     weeks: [], // weekly volume of all runs
     volumeRef: null, // weekly km shown with the lightest colour
     months: [], // monthly volume, shown in the strip when weeks get too narrow
+    quarters: [], // quarterly volume
     years: [], // yearly volume, the thinnest bar
     yearRef: null,
+    quarterRef: null,
     monthRef: null,
+    rows: null, // y offsets of the visible strips below the plot (see stripRows)
     zones: null, // personal Garmin HR zones {floors: [z1..z5]}
     bands: [], // HR bands (zones) used to split and connect points
     group: 1,
@@ -166,8 +173,8 @@
     const narrow = isNarrow();
     const top = narrow ? 96 : 64;
     return {
-      grid: { left: narrow ? 70 : 92, right: narrow ? 12 : 20, top, bottom: 72 + STRIP_BELOW },
-      yZoom: { left: narrow ? 4 : 8, width: narrow ? 22 : 26, top, bottom: 72 + STRIP_BELOW },
+      grid: { left: narrow ? 70 : 92, right: narrow ? 12 : 20, top, bottom: 72 + stripBelow() },
+      yZoom: { left: narrow ? 4 : 8, width: narrow ? 22 : 26, top, bottom: 72 + stripBelow() },
       xZoom: { left: narrow ? 70 : 92, right: narrow ? 12 : 20, bottom: 12, height: narrow ? 30 : 28 },
       visualMap: { right: narrow ? 40 : 56, top: 14, itemHeight: narrow ? 150 : 260 },
       // Phones show only the zone name; its bpm range is in the tooltip.
@@ -186,13 +193,42 @@
 
   // Volume below the plot: a week strip (colour = km, number when it fits) and under it a flat month
   // bar in a second accent colour. Clicking a block zooms the time window onto it (see blockClick).
-  const STRIP_GAP = 4;
-  const STRIP_H = 30;
-  const MONTH_GAP = 3;
-  const MONTH_H = 16;
-  const YEAR_GAP = 3;
-  const YEAR_H = 10; // thinnest: the years are context, the weeks the detail
-  const STRIP_BELOW = STRIP_GAP + STRIP_H + MONTH_GAP + MONTH_H + YEAR_GAP + YEAR_H; // everything below the plot area
+  // Heights fall from the detail (weeks) to the context (years); switched-off units leave no gap.
+  const STRIP_GAP = 4; // plot -> first strip
+  const ROW_GAP = 3;
+  const STRIPS = [
+    { unit: "week", id: "weeks", h: 24, ramp: "volume", ref: "volumeRef", name: "Wochen-km" },
+    { unit: "month", id: "months", h: 14, ramp: "volume2", ref: "monthRef", name: "Monats-km" },
+    { unit: "quarter", id: "quarters", h: 11, ramp: "volume4", ref: "quarterRef", name: "Quartals-km" },
+    { unit: "year", id: "years", h: 9, ramp: "volume3", ref: "yearRef", name: "Jahres-km" },
+  ];
+  const STRIP_BY_ID = Object.fromEntries(STRIPS.map((x) => [x.id, x]));
+
+  function unitOn(unit) {
+    return store.settings.units[unit] !== false;
+  }
+
+  // {week: {y, h}, ...} for the switched-on units (y below the plot), below: their total height.
+  function stripRows() {
+    const rows = {};
+    let y = STRIP_GAP;
+    for (const x of STRIPS) {
+      if (!unitOn(x.unit)) continue;
+      rows[x.unit] = { y, h: x.h };
+      y += x.h + ROW_GAP;
+    }
+    rows.below = y - ROW_GAP;
+    return rows;
+  }
+
+  function stripBelow() {
+    return (state.rows || stripRows()).below;
+  }
+
+  // Series data of the strips: [start, end, km, activities, index]; a switched-off unit is empty.
+  function stripData() {
+    return STRIPS.map((x) => ({ id: x.id, data: unitOn(x.unit) ? state[x.id].map((b, i) => [b.start, b.end, b.km, b.runs, i]) : [] }));
+  }
   // Single quotes only: ECharts writes the family into SVG attributes as is (export).
   const FONT = getComputedStyle(document.body).fontFamily.replace(/"/g, "'");
 
@@ -265,7 +301,7 @@
     };
     const light = rgb && rgb[0] * 0.299 + rgb[1] * 0.587 + rgb[2] * 0.114 > 140;
     const fill = !rgb ? theme.muted : light ? "#14181a" : "#f4f3ef";
-    const px = row.h >= 24 ? 12 : row.h >= 14 ? 11 : 9;
+    const px = row.h >= 24 ? 12 : row.h >= 14 ? 11 : row.h >= 11 ? 10 : 8;
     const text = (label, rotation, size) => ({
       type: "text",
       ignore: false,
@@ -292,7 +328,8 @@
     const line = x1 - x0 >= 6 && x0 >= cs.x && x0 <= cs.x + cs.width
       ? { type: "line", ignore: false, silent: true, shape: { x1: x0, y1: cs.y, x2: x0, y2: cs.y + cs.height }, style: { stroke: theme.weekLine, lineWidth: 1 } }
       : HIDDEN_LINE;
-    const row = { y: cs.y + cs.height + STRIP_GAP, h: STRIP_H, ramp: theme.volume, ref: state.volumeRef };
+    const r = state.rows.week;
+    const row = { y: cs.y + cs.height + r.y, h: r.h, ramp: theme.volume, ref: state.volumeRef };
     const km = api.value(2);
     return { type: "group", children: [line].concat(stripCell(cs, x0, x1, km, row, [kmLabel(km)])) };
   }
@@ -302,11 +339,29 @@
     const cs = params.coordSys;
     const x0 = api.coord([api.value(0), state.bounds.pace[0]])[0];
     const x1 = api.coord([api.value(1), state.bounds.pace[0]])[0];
-    const row = { y: cs.y + cs.height + STRIP_GAP + STRIP_H + MONTH_GAP, h: MONTH_H, ramp: theme.volume2, ref: state.monthRef };
+    const r = state.rows.month;
+    const row = { y: cs.y + cs.height + r.y, h: r.h, ramp: theme.volume2, ref: state.monthRef };
     const km = api.value(2);
     const d = new Date(api.value(0));
     const name = `${MONTHS[d.getMonth()]} ${String(d.getFullYear()).slice(2)}`;
     return { type: "group", children: stripCell(cs, x0, x1, km, row, [`${name} · ${kmLabel(km)} km`, `${name} · ${kmLabel(km)}`, kmLabel(km)]) };
+  }
+
+  // Quarter: [rect, label]: "Q4 25 · 412 km", "Q4 25" or nothing.
+  function renderQuarter(params, api) {
+    const cs = params.coordSys;
+    const x0 = api.coord([api.value(0), state.bounds.pace[0]])[0];
+    const x1 = api.coord([api.value(1), state.bounds.pace[0]])[0];
+    const r = state.rows.quarter;
+    const row = { y: cs.y + cs.height + r.y, h: r.h, ramp: theme.volume4, ref: state.quarterRef };
+    const km = api.value(2);
+    const name = quarterName(api.value(0), true);
+    return { type: "group", children: stripCell(cs, x0, x1, km, row, [`${name} · ${kmLabel(km)} km`, name]) };
+  }
+
+  function quarterName(t, short) {
+    const d = new Date(t);
+    return `Q${Math.floor(d.getMonth() / 3) + 1} ${short ? String(d.getFullYear()).slice(2) : d.getFullYear()}`;
   }
 
   // Year: [rect, label] in the thinnest bar at the bottom: "2025 · 1234 km", "2025" or nothing.
@@ -314,7 +369,8 @@
     const cs = params.coordSys;
     const x0 = api.coord([api.value(0), state.bounds.pace[0]])[0];
     const x1 = api.coord([api.value(1), state.bounds.pace[0]])[0];
-    const row = { y: cs.y + cs.height + STRIP_GAP + STRIP_H + MONTH_GAP + MONTH_H + YEAR_GAP, h: YEAR_H, ramp: theme.volume3, ref: state.yearRef };
+    const r = state.rows.year;
+    const row = { y: cs.y + cs.height + r.y, h: r.h, ramp: theme.volume3, ref: state.yearRef };
     const km = api.value(2);
     const year = String(new Date(api.value(0)).getFullYear());
     return { type: "group", children: stripCell(cs, x0, x1, km, row, [`${year} · ${kmLabel(km)} km`, year]) };
@@ -323,12 +379,11 @@
   function renderVolumeKey() {
     const key = document.getElementById("volume-key");
     if (!state.volumeRef) { key.hidden = true; return; }
-    key.querySelector('[data-ramp="week"]').style.background = `linear-gradient(90deg, ${theme.volume.join(", ")})`;
-    key.querySelector('[data-max="week"]').textContent = `${Math.round(state.volumeRef)}+`;
-    key.querySelector('[data-ramp="month"]').style.background = `linear-gradient(90deg, ${theme.volume2.join(", ")})`;
-    key.querySelector('[data-max="month"]').textContent = `${Math.round(state.monthRef || 0)}+`;
-    key.querySelector('[data-ramp="year"]').style.background = `linear-gradient(90deg, ${theme.volume3.join(", ")})`;
-    key.querySelector('[data-max="year"]').textContent = `${Math.round(state.yearRef || 0)}+`;
+    for (const x of STRIPS) {
+      key.querySelector(`[data-ramp="${x.unit}"]`).style.background = `linear-gradient(90deg, ${theme[x.ramp].join(", ")})`;
+      key.querySelector(`[data-max="${x.unit}"]`).textContent = `${Math.round(state[x.ref] || 0)}+`;
+      key.querySelector(`[data-unit="${x.unit}"]`).hidden = !unitOn(x.unit);
+    }
     key.hidden = false;
   }
 
@@ -354,6 +409,19 @@
       + `<span class="tt__hint">${blockHint("months", m.start, "diesen Monat")}</span></div>`;
   }
 
+  function quarterTooltip(params) {
+    const q = state.quarters[params.value[4]];
+    if (!q) return "";
+    const end = Math.min(q.end, Date.now());
+    const weeks = Math.max(1, (end - q.start) / (7 * DAY));
+    const partial = end < q.end ? " (bisher)" : "";
+    return `<div class="tt"><strong>${quarterName(q.start)}${partial}</strong>`
+      + `<span>${shortDate.format(q.start)} – ${shortDate.format(q.end - DAY / 2)}</span>`
+      + `<span><b>${number1.format(q.km)}</b> km · ${q.runs} ${q.runs === 1 ? sp().one : sp().many}</span>`
+      + `<span>Ø ${number1.format(q.km / weeks)} km je Woche</span>`
+      + `<span class="tt__hint">${blockHint("quarters", q.start, "dieses Quartal")}</span></div>`;
+  }
+
   function yearTooltip(params) {
     const y = state.years[params.value[4]];
     if (!y) return "";
@@ -371,6 +439,7 @@
   function tooltip(params) {
     if (params.seriesId === "weeks") return weekTooltip(params);
     if (params.seriesId === "months") return monthTooltip(params);
+    if (params.seriesId === "quarters") return quarterTooltip(params);
     if (params.seriesId === "years") return yearTooltip(params);
     if (!String(params.seriesId).startsWith("pts-")) return "";
     const c = state.clusters[params.value[4]];
@@ -492,34 +561,174 @@
     zoomAnim = requestAnimationFrame(step);
   }
 
+  // ---- Block zoom: a strip block (calendar week/month/quarter/year) or a header preset (the
+  // last 7 days / month / 3 months / 12 months up to today). Both share state.block:
+  // { key (strip block or null), unit, anchor: [a, b], n (steps by the arrows), calendar,
+  //   restore (window before the first block zoom), opened (the block click opened Entwicklung) }.
+  const PRESET = {
+    week: { name: "Woche", abbr: "Wo.", last: "die letzten 7 Tage", back: "eine Woche" },
+    month: { name: "Monat", abbr: "Mon.", last: "den letzten Monat", back: "einen Monat" },
+    quarter: { name: "Quartal", abbr: "Qu.", last: "die letzten 3 Monate", back: "ein Quartal" },
+    year: { name: "Jahr", abbr: "Jahr", last: "die letzten 12 Monate", back: "ein Jahr" },
+  };
+  const STRIP_OF = Object.fromEntries(STRIPS.map((x) => [x.unit, x.id]));
+
+  function shiftUnit(t, unit, n) {
+    if (unit === "week") return Trends.shiftDays(t, 7 * n);
+    return Trends.shiftMonths(t, n * { month: 1, quarter: 3, year: 12 }[unit]);
+  }
+
+  function blockRange(b, n = b.n) {
+    return [shiftUnit(b.anchor[0], b.unit, n), shiftUnit(b.anchor[1], b.unit, n)];
+  }
+
+  // Where the presets end: the end of today, or the last day of the axis if that is earlier.
+  function presetEnd() {
+    const d = new Date();
+    d.setHours(24, 0, 0, 0);
+    const hi = state.bounds.t[1];
+    if (d.getTime() <= hi) return d.getTime();
+    const e = new Date(hi);
+    e.setHours(0, 0, 0, 0);
+    return e.getTime();
+  }
+
+  // An arrow step is possible while the range still touches the data and does not start after today.
+  function canStep(b, dir) {
+    const [a, z] = blockRange(b, b.n + dir);
+    return dir < 0 ? z > state.bounds.t[0] : a < presetEnd();
+  }
+
+  function pctOf(t) {
+    const [lo, hi] = state.bounds.t;
+    return Math.max(0, Math.min(100, ((t - lo) / (hi - lo)) * 100));
+  }
+
+  function showBlock() {
+    const [a, z] = blockRange(state.block);
+    animateWindow([pctOf(a), pctOf(z)]);
+    renderPresets();
+  }
+
+  function zoomBlock(next) {
+    const prev = state.block;
+    // The start point stays until it is restored or the window is moved by hand.
+    state.block = Object.assign({ n: 0, restore: prev ? prev.restore : state.xPct.slice(), opened: prev ? prev.opened : false }, next);
+    showBlock();
+  }
+
+  function restoreBlock() {
+    const { restore, opened } = state.block;
+    state.block = null;
+    animateWindow(restore);
+    if (opened && window.Panel && Panel.isOpen("insights")) Panel.close();
+    renderPresets();
+  }
+
   function blockClick(params) {
-    const list = { weeks: state.weeks, months: state.months, years: state.years }[params.seriesId];
-    const item = list[params.value[4]];
+    const strip = STRIP_BY_ID[params.seriesId];
+    const item = state[strip.id][params.value[4]];
     if (!item) return;
-    const key = blockKey(params.seriesId, item.start);
-    // Zoomed in, "Entwicklung" opens with that week/month/year; the same block again zooms back
-    // and closes the panel, if the block click opened it.
+    const key = blockKey(strip.id, item.start);
+    // Zoomed in, "Entwicklung" opens with that week/month/quarter/year; the same block again zooms
+    // back and closes the panel, if the block click opened it.
     if (state.block && state.block.key === key) {
-      const { restore, opened } = state.block;
-      state.block = null;
-      animateWindow(restore);
-      if (opened && window.Panel && Panel.isOpen("insights")) Panel.close();
+      restoreBlock();
       return;
     }
-    const [lo, hi] = state.bounds.t;
-    const pctOf = (t) => Math.max(0, Math.min(100, ((t - lo) / (hi - lo)) * 100));
-    // The start point stays until it is restored or the window is moved by hand.
-    const opened = state.block ? state.block.opened : !(window.Panel && Panel.isOpen("insights"));
-    state.block = { key, opened, restore: state.block ? state.block.restore : state.xPct.slice() };
-    animateWindow([pctOf(item.start), pctOf(item.end)]);
+    const opened = Boolean(state.block && state.block.opened) || !(window.Panel && Panel.isOpen("insights"));
+    zoomBlock({ key, unit: strip.unit, anchor: [item.start, item.end], calendar: true, n: 0, opened });
     if (window.Panel) Panel.open("insights");
+  }
+
+  // Header preset: zoom to the latest unit up to today; the same preset again zooms back.
+  function presetClick(unit) {
+    if (!chart || !state.bounds) return;
+    if (state.block && state.block.unit === unit) {
+      restoreBlock();
+      return;
+    }
+    const end = presetEnd();
+    zoomBlock({ key: null, unit, anchor: [shiftUnit(end, unit, -1), end], calendar: false, n: 0 });
+  }
+
+  function presetStep(dir) {
+    const b = state.block;
+    if (!b || !canStep(b, dir)) return;
+    b.n += dir;
+    if (b.calendar) b.key = blockKey(STRIP_OF[b.unit], blockRange(b)[0]);
+    showBlock();
+  }
+
+  // "KW 49 · 26", "Dez 2026", "Q4 2026", "2026" for calendar blocks; "04.11.–03.12." otherwise.
+  function blockLabel(b) {
+    const [a, z] = blockRange(b);
+    const d = new Date(a);
+    if (b.calendar) {
+      if (b.unit === "week") {
+        const w = RunCluster.isoWeek(a);
+        return `KW ${w.week} · ${String(w.year).slice(2)}`;
+      }
+      if (b.unit === "month") return `${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+      if (b.unit === "quarter") return quarterName(a);
+      return String(d.getFullYear());
+    }
+    const f = b.unit === "year" ? shortDate : dayMonth;
+    return `${f.format(a)}–${f.format(z - DAY / 2)}`;
+  }
+
+  // Phones: the rolling year as months ("Nov 25–Nov 26"), the rest as on wide screens.
+  function blockLabelShort(b) {
+    if (b.calendar || b.unit !== "year") return null;
+    const m = (t) => { const d = new Date(t); return `${MONTHS[d.getMonth()]} ${String(d.getFullYear()).slice(2)}`; };
+    const [a, z] = blockRange(b);
+    return `${m(a)}–${m(z - DAY / 2)}`;
+  }
+
+  function renderPresets() {
+    if (!el.presets) return;
+    el.presets.hidden = !(chart && state.bounds && state.runs.length);
+    const b = state.block;
+    for (const box of el.presets.querySelectorAll(".preset")) {
+      const unit = box.dataset.unit;
+      const active = Boolean(b && b.unit === unit);
+      box.hidden = !unitOn(unit);
+      box.classList.toggle("is-active", active);
+      const main = box.querySelector(".preset__main");
+      main.setAttribute("aria-pressed", String(active));
+      const label = active ? blockLabel(b) : PRESET[unit].name;
+      // Inactive names are abbreviated on very narrow screens while another preset shows its range.
+      const short = active ? blockLabelShort(b) : PRESET[unit].abbr !== PRESET[unit].name ? PRESET[unit].abbr : null;
+      const text = box.querySelector(".preset__text");
+      if (text.dataset.label !== label || text.dataset.short !== String(short)) {
+        text.dataset.label = label;
+        text.dataset.short = String(short);
+        const long = document.createElement("span");
+        long.textContent = label;
+        if (short) {
+          long.className = "preset__long";
+          const sh = document.createElement("span");
+          sh.className = "preset__short";
+          sh.textContent = short;
+          text.replaceChildren(long, sh);
+        } else {
+          text.replaceChildren(long);
+        }
+      }
+      const tip = active ? `${PRESET[unit].name}: zurück zur vorherigen Ansicht` : `Auf ${PRESET[unit].last} bis heute zoomen`;
+      if (main.title !== tip) main.title = tip;
+      for (const step of box.querySelectorAll("[data-step]")) {
+        step.hidden = !active;
+        step.disabled = !active || !canStep(b, Number(step.dataset.step));
+      }
+    }
   }
 
   function onPointClick(params) {
     const e = params.event && params.event.event;
     // A drag that started on a point or block pans the chart; it is not a click.
     if (pressAt && e && Math.hypot(e.clientX - pressAt[0], e.clientY - pressAt[1]) > 4) return;
-    if (params.seriesId === "weeks" || params.seriesId === "months" || params.seriesId === "years") {
+    if (STRIP_BY_ID[params.seriesId]) {
       blockClick(params);
       return;
     }
@@ -630,6 +839,15 @@
       z: 0,
     });
     defs.push({
+      id: "quarters",
+      type: "custom",
+      renderItem: renderQuarter,
+      data: [],
+      encode: { x: [0, 1] },
+      clip: false,
+      z: 0,
+    });
+    defs.push({
       id: "years",
       type: "custom",
       renderItem: renderYear,
@@ -692,7 +910,7 @@
         axisTick: { show: false },
         splitLine: { show: false }, // week lines from the volume series replace the month grid
         axisLabel: {
-          margin: STRIP_BELOW + 8,
+          margin: stripBelow() + 8,
           color: theme.text2,
           fontSize: 13,
           hideOverlap: true,
@@ -876,6 +1094,7 @@
   function updateStats() {
     state.statsFrame = 0;
     renderVolumeKey();
+    renderPresets();
     const t = windowValues(state.xPct, state.bounds.t);
     const p = windowValues(state.yPct, state.bounds.pace);
     const hr = hrRange();
@@ -1501,6 +1720,7 @@
     Local.save("settings", store.global);
     applyAccount();
     if (before.garminZones !== store.settings.garminZones || before.maxHr !== store.settings.maxHr || before.gap !== store.settings.gap) showData();
+    if (Local.UNITS.some((u) => before.units[u] !== store.settings.units[u])) applyUnits();
     notify();
     checkAutoSync();
   }
@@ -1788,6 +2008,9 @@
     state.months = RunCluster.monthlyVolume(runs);
     const monthKms = state.months.map((m) => m.km).filter((km) => km > 0).sort((x, y) => x - y);
     state.monthRef = monthKms.length ? Math.max(s.monthRef, quantile(monthKms, 0.95)) : null;
+    state.quarters = RunCluster.quarterlyVolume(runs);
+    const quarterKms = state.quarters.map((q) => q.km).filter((km) => km > 0).sort((x, y) => x - y);
+    state.quarterRef = quarterKms.length ? Math.max(s.quarterRef, quantile(quarterKms, 0.95)) : null;
     state.years = RunCluster.yearlyVolume(runs);
     // Few years: the biggest is the reference (a 95 % quantile of 3 values is just the maximum).
     const yearMax = Math.max(0, ...state.years.map((y) => y.km));
@@ -1796,10 +2019,8 @@
     const bands = RunCluster.hrBands(state.zones, bounds.hr[0], bounds.hr[1]);
     const bandsChanged = bands.map((b) => `${b.key}:${b.lo}:${b.hi}`).join() !== state.bands.map((b) => `${b.key}:${b.lo}:${b.hi}`).join();
     state.bands = bands;
-    const weekData = state.weeks.map((w, i) => [w.start, w.end, w.km, w.runs, i]);
-    const monthData = state.months.map((m, i) => [m.start, m.end, m.km, m.runs, i]);
-    const yearData = state.years.map((y, i) => [y.start, y.end, y.km, y.runs, i]);
-    const stripSeries = [{ id: "weeks", data: weekData }, { id: "months", data: monthData }, { id: "years", data: yearData }];
+    state.rows = stripRows();
+    const stripSeries = stripData();
     state.stripSeries = stripSeries;
     if (!chart) {
       restoreView();
@@ -1825,6 +2046,24 @@
     recompute();
     renderVolumeKey();
     scheduleSave();
+  }
+
+  // Time units switched on/off in the settings: strips, keys, presets (Entwicklung reads them itself).
+  function applyUnits() {
+    if (state.block && !unitOn(state.block.unit)) state.block = null;
+    renderPresets();
+    renderVolumeKey();
+    if (!chart || !state.bounds) return;
+    state.rows = stripRows();
+    state.stripSeries = stripData();
+    const l = layout();
+    chart.setOption({
+      grid: l.grid,
+      dataZoom: [Object.assign({ id: "dzY" }, l.yZoom)],
+      xAxis: { axisLabel: { margin: stripBelow() + 8 } },
+      series: state.stripSeries,
+    });
+    for (const fn of viewListeners) fn(); // export preview
   }
 
   // New theme: read its tokens and rebuild the chart option from the current state (windows,
@@ -1859,6 +2098,7 @@
     hidePopover();
     chart.dispatchAction({ type: "hideTip" });
     state.yWindows[state.sport] = RunView.encodeWindow(state.yPct, state.bounds.pace);
+    state.block = null; // another axis: the block zoom ends where it is
     state.sport = sport;
     renderSports(state.all);
     showSport(true);
@@ -1911,7 +2151,7 @@
     delete opt.dataZoom;
     opt.backgroundColor = theme.bg;
     opt.tooltip = { show: false };
-    opt.grid = { left, right, top, bottom: STRIP_BELOW + 62 }; // room for axis labels and the km keys below
+    opt.grid = { left, right, top, bottom: stripBelow() + 62 }; // room for axis labels and the km keys below
     opt.xAxis.min = t[0];
     opt.xAxis.max = t[1];
     opt.xAxis.axisLabel = Object.assign({}, opt.xAxis.axisLabel, { formatter: timeLabel(() => ({ span: t[1] - t[0] })) });
@@ -1935,9 +2175,7 @@
       opt.title = { text: title, left, top: 20, textStyle: { color: theme.text, fontSize: 22, fontWeight: 600, fontFamily: FONT } };
     }
     const data = new Map(state.series.map((x) => [x.id, x.data]));
-    data.set("weeks", state.weeks.map((w, i) => [w.start, w.end, w.km, w.runs, i]));
-    data.set("months", state.months.map((m, i) => [m.start, m.end, m.km, m.runs, i]));
-    data.set("years", state.years.map((y, i) => [y.start, y.end, y.km, y.runs, i]));
+    for (const x of stripData()) data.set(x.id, x.data);
     opt.series = opt.series.map((x) => Object.assign({}, x, { data: data.get(x.id) || [], silent: true }));
     // Volume keys (as in the header), bottom right below the strip.
     if (state.volumeRef) {
@@ -1953,9 +2191,8 @@
           textStyle(`${Math.round(ref)}+`, x + 94, "left"),
         ];
       };
-      opt.graphic = keyAt(EXPORT_W - right - 124, "Jahres-km", theme.volume3, state.yearRef || 0)
-        .concat(keyAt(EXPORT_W - right - 124 - 270, "Monats-km", theme.volume2, state.monthRef || 0))
-        .concat(keyAt(EXPORT_W - right - 124 - 540, "Wochen-km", theme.volume, state.volumeRef));
+      opt.graphic = STRIPS.filter((x) => unitOn(x.unit)).reverse()
+        .flatMap((x, i) => keyAt(EXPORT_W - right - 124 - i * 270, x.name, theme[x.ramp], state[x.ref] || 0));
     }
     return opt;
   }
@@ -2004,6 +2241,7 @@
       window: windowValues(state.xPct, state.bounds.t),
       zones: state.zones,
       garminZones: store.settings.garminZones,
+      units: store.settings.units,
     } : null),
     formatDate: (t) => shortDate.format(t),
     get sport() { return state.sport; },
@@ -2046,6 +2284,11 @@
     el.sourceEdit.focus({ preventScroll: true });
   }
   el.sourceEdit.addEventListener("click", editAlias);
+  el.presets.addEventListener("click", (e) => {
+    const step = e.target.closest("[data-step]");
+    if (step) presetStep(Number(step.dataset.step));
+    else if (e.target.closest(".preset__main")) presetClick(e.target.closest(".preset").dataset.unit);
+  });
   el.sourceAlias.addEventListener("input", () => { el.sourceAlias.style.width = `${Math.max(10, el.sourceAlias.value.length + 2)}ch`; });
   el.sourceAlias.addEventListener("keydown", (e) => {
     if (e.key === "Enter") { e.preventDefault(); endAlias(true); }

@@ -55,6 +55,7 @@
     gap: $("gap"),
     gapSwitch: $("gap-switch"),
     gapHint: $("gap-hint"),
+    units: $("units"),
   };
 
   s.interval.replaceChildren(...Local.INTERVALS.map((min) => {
@@ -111,6 +112,7 @@
         ? `${accounts.length} Schlüssel · angezeigt: ${active ? active.alias : ""}`
         : `Verbunden · Schlüssel endet auf ${app.keyHint().slice(1)}`;
     s.keyState.classList.toggle("setting__state--ok", hasKey);
+    renderUnits();
     renderAccounts(accounts);
     const mode = hasKey ? keyMode : "add";
     s.keyForm.hidden = !mode;
@@ -257,6 +259,22 @@
     if (!window.confirm("Schlüssel und alle lokal gespeicherten Aktivitäten in diesem Browser löschen?")) return;
     keyMode = null;
     app.removeKey();
+  });
+  // Time units: the last one switched on stays on (disabled), so there is always a zoom step.
+  function renderUnits() {
+    const units = app.settings.units;
+    const onCount = Object.values(units).filter(Boolean).length;
+    for (const input of s.units.querySelectorAll("[data-unit]")) {
+      input.checked = units[input.dataset.unit] !== false;
+      input.disabled = input.checked && onCount === 1;
+      input.closest(".switch").classList.toggle("is-disabled", input.disabled);
+      input.closest(".switch").title = input.disabled ? "Mindestens eine Zeiteinheit bleibt an" : "";
+    }
+  }
+  s.units.addEventListener("change", (e) => {
+    const input = e.target.closest("[data-unit]");
+    if (!input) return;
+    app.saveSettings({ units: Object.assign({}, app.settings.units, { [input.dataset.unit]: input.checked }) });
   });
   s.gap.addEventListener("change", () => app.saveSettings({ gap: s.gap.checked }));
   app.onView(() => { if (Panel.isOpen("settings")) renderGap(); }); // sport switch

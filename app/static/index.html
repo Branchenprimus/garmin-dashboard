@@ -9,7 +9,7 @@
   <link rel="icon" href="/static/favicon-32.png" type="image/png" sizes="32x32">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
   <script src="/static/theme.js?v=1"></script>
-  <link rel="stylesheet" href="/static/app.css?v=35">
+  <link rel="stylesheet" href="/static/app.css?v=41">
 </head>
 <body>
   <header class="bar">
@@ -25,12 +25,19 @@
         <button type="button" class="sport" data-sport="bike" aria-pressed="false" aria-label="Radfahren"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="5.5" cy="16.5" r="3.7"/><circle cx="18.5" cy="16.5" r="3.7"/><path d="M5.5 16.5 9.3 9.2h7.1L18.5 16.5M9.3 9.2l3.4 7.3H5.5M16.4 9.2 15.4 6h-2.2M12.7 16.5l3.7-7.3M7.6 6.8h3.3"/></svg></button>
         <button type="button" class="sport" data-sport="swim" aria-pressed="false" aria-label="Schwimmen"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="17.6" cy="7.6" r="2.1" class="fill"/><path d="M3.5 12.6 9 9l3.2 3.4M9 9l4.6-3.1 3 1.4"/><path d="M2 16.6c1.7 0 1.7-1.1 3.3-1.1s1.7 1.1 3.4 1.1 1.7-1.1 3.3-1.1 1.7 1.1 3.3 1.1 1.7-1.1 3.4-1.1 1.6 1.1 3.3 1.1M2 20.6c1.7 0 1.7-1.1 3.3-1.1s1.7 1.1 3.4 1.1 1.7-1.1 3.3-1.1 1.7 1.1 3.3 1.1 1.7-1.1 3.4-1.1 1.6 1.1 3.3 1.1"/></svg></button>
       </div>
+      <div class="presets" id="presets" role="group" aria-label="Zeitraum" hidden>
+        <span class="preset" data-unit="year"><button type="button" class="preset__step" data-step="-1" aria-label="Ein Jahr zurück" title="Ein Jahr zurück" hidden>‹</button><button type="button" class="preset__main" aria-pressed="false"><span class="preset__text">Jahr</span></button><button type="button" class="preset__step" data-step="1" aria-label="Ein Jahr vor" title="Ein Jahr vor" hidden>›</button></span>
+        <span class="preset" data-unit="quarter"><button type="button" class="preset__step" data-step="-1" aria-label="Ein Quartal zurück" title="Ein Quartal zurück" hidden>‹</button><button type="button" class="preset__main" aria-pressed="false"><span class="preset__text">Quartal</span></button><button type="button" class="preset__step" data-step="1" aria-label="Ein Quartal vor" title="Ein Quartal vor" hidden>›</button></span>
+        <span class="preset" data-unit="month"><button type="button" class="preset__step" data-step="-1" aria-label="Einen Monat zurück" title="Einen Monat zurück" hidden>‹</button><button type="button" class="preset__main" aria-pressed="false"><span class="preset__text">Monat</span></button><button type="button" class="preset__step" data-step="1" aria-label="Einen Monat vor" title="Einen Monat vor" hidden>›</button></span>
+        <span class="preset" data-unit="week"><button type="button" class="preset__step" data-step="-1" aria-label="Eine Woche zurück" title="Eine Woche zurück" hidden>‹</button><button type="button" class="preset__main" aria-pressed="false"><span class="preset__text">Woche</span></button><button type="button" class="preset__step" data-step="1" aria-label="Eine Woche vor" title="Eine Woche vor" hidden>›</button></span>
+      </div>
     </div>
     <div class="bar__tools">
-      <div class="volume-key" id="volume-key" title="Klick auf einen Wochen-, Monats- oder Jahresblock unter dem Diagramm zoomt darauf, erneuter Klick zurück" hidden>
-        <span class="volume-key__item"><span class="volume-key__name">Wochen-km</span><span>0</span><span class="volume-key__ramp" data-ramp="week" aria-hidden="true"></span><span data-max="week"></span></span>
-        <span class="volume-key__item"><span class="volume-key__name">Monats-km</span><span>0</span><span class="volume-key__ramp" data-ramp="month" aria-hidden="true"></span><span data-max="month"></span></span>
-        <span class="volume-key__item"><span class="volume-key__name">Jahres-km</span><span>0</span><span class="volume-key__ramp" data-ramp="year" aria-hidden="true"></span><span data-max="year"></span></span>
+      <div class="volume-key" id="volume-key" title="Klick auf einen Wochen-, Monats-, Quartals- oder Jahresblock unter dem Diagramm zoomt darauf, erneuter Klick zurück" hidden>
+        <span class="volume-key__item" data-unit="week"><span class="volume-key__name">Wochen-km</span><span>0</span><span class="volume-key__ramp" data-ramp="week" aria-hidden="true"></span><span data-max="week"></span></span>
+        <span class="volume-key__item" data-unit="month"><span class="volume-key__name">Monats-km</span><span>0</span><span class="volume-key__ramp" data-ramp="month" aria-hidden="true"></span><span data-max="month"></span></span>
+        <span class="volume-key__item" data-unit="quarter"><span class="volume-key__name">Quartals-km</span><span>0</span><span class="volume-key__ramp" data-ramp="quarter" aria-hidden="true"></span><span data-max="quarter"></span></span>
+        <span class="volume-key__item" data-unit="year"><span class="volume-key__name">Jahres-km</span><span>0</span><span class="volume-key__ramp" data-ramp="year" aria-hidden="true"></span><span data-max="year"></span></span>
       </div>
       <div class="tools">
       <button type="button" class="button tool tool--insights" id="open-insights" aria-label="Entwicklung" title="Entwicklung: Kennzahlen im Zeitfenster gegenüber davor" aria-controls="panel" aria-expanded="false">
@@ -226,6 +233,17 @@
               <p class="setting__hint" id="gap-hint"></p>
             </section>
 
+            <section class="dialog__section" aria-labelledby="s-units">
+              <h3 id="s-units">Zeiteinheiten</h3>
+              <div class="units" id="units">
+                <label class="switch"><input type="checkbox" role="switch" data-unit="week"><span class="switch__track" aria-hidden="true"></span><span>Woche</span></label>
+                <label class="switch"><input type="checkbox" role="switch" data-unit="month"><span class="switch__track" aria-hidden="true"></span><span>Monat</span></label>
+                <label class="switch"><input type="checkbox" role="switch" data-unit="quarter"><span class="switch__track" aria-hidden="true"></span><span>Quartal</span></label>
+                <label class="switch"><input type="checkbox" role="switch" data-unit="year"><span class="switch__track" aria-hidden="true"></span><span>Jahr</span></label>
+              </div>
+              <p class="setting__hint">Gilt überall: Zoom-Knöpfe oben, Leisten unter dem Diagramm und Vergleiche in „Entwicklung“ (Vorwoche … Vorjahr). Mindestens eine bleibt an.</p>
+            </section>
+
             <section class="dialog__section" aria-labelledby="s-theme">
               <h3 id="s-theme">Darstellung</h3>
               <div class="themes" id="themes" role="radiogroup" aria-labelledby="s-theme"></div>
@@ -329,15 +347,15 @@
 
   <noscript><p class="noscript">Für die Diagramme wird JavaScript benötigt.</p></noscript>
   <script src="/static/vendor/echarts.min.js?v=5.6.0"></script>
-  <script src="/static/cluster.js?v=8"></script>
+  <script src="/static/cluster.js?v=9"></script>
   <script src="/static/view.js?v=2"></script>
-  <script src="/static/local.js?v=8"></script>
+  <script src="/static/local.js?v=9"></script>
   <script src="/static/datastore.js?v=1"></script>
-  <script src="/static/trends.js?v=6"></script>
-  <script src="/static/app.js?v=36"></script>
+  <script src="/static/trends.js?v=7"></script>
+  <script src="/static/app.js?v=37"></script>
   <script src="/static/panel.js?v=1"></script>
-  <script src="/static/settings.js?v=8"></script>
+  <script src="/static/settings.js?v=9"></script>
   <script src="/static/export.js?v=3"></script>
-  <script src="/static/insights.js?v=15"></script>
+  <script src="/static/insights.js?v=16"></script>
 </body>
 </html>
