@@ -18,7 +18,7 @@
   --accent: #4fd18f;
   --accent-2: #6f9dff;
   --accent-3: #ffd21f; /* year bar: yellow (amber on light themes) */
-  --accent-4: #c08cff; /* quarter bar: violet */
+  --accent-4: #c08cff; /* quarter bar: violet, a hue apart from week/month/year */
   --on-accent: #0d110f;
   --ok: #45d483;
   --error: #ff7a7a;
@@ -45,7 +45,7 @@
   --accent: #61afef;
   --accent-2: #c678dd;
   --accent-3: #ffd24a; /* year bar: yellow (amber on light themes) */
-  --accent-4: #c678dd; /* quarter bar: violet */
+  --accent-4: #e06c75; /* quarter bar: red, a hue apart from week/month/year */
   --on-accent: #1e2227;
   --ok: #8fd16a;
   --error: #e06c75;
@@ -72,7 +72,7 @@
   --accent: #bd93f9;
   --accent-2: #8be9fd;
   --accent-3: #f5ff5c; /* year bar: yellow (amber on light themes) */
-  --accent-4: #bd93f9; /* quarter bar: violet */
+  --accent-4: #ff79c6; /* quarter bar: pink, a hue apart from week/month/year */
   --on-accent: #1e1f29;
   --ok: #50fa7b;
   --error: #ff5555;
@@ -99,7 +99,7 @@
   --accent: #6cc4e0;
   --accent-2: #c592c8;
   --accent-3: #ffd04f; /* year bar: yellow (amber on light themes) */
-  --accent-4: #b48ead; /* quarter bar: violet */
+  --accent-4: #a3be8c; /* quarter bar: green, a hue apart from week/month/year */
   --on-accent: #2b303b;
   --ok: #a8d672;
   --error: #e0858d;
@@ -126,7 +126,7 @@
   --accent: #a6e22e;
   --accent-2: #66d9ef;
   --accent-3: #f3e34a; /* year bar: yellow (amber on light themes) */
-  --accent-4: #ae81ff; /* quarter bar: violet */
+  --accent-4: #ae81ff; /* quarter bar: violet, a hue apart from week/month/year */
   --on-accent: #1e1f1c;
   --ok: #a6e22e;
   --error: #f92672;
@@ -153,7 +153,7 @@
   --accent: #268bd2;
   --accent-2: #6c71c4;
   --accent-3: #b58900; /* year bar: yellow (amber on light themes) */
-  --accent-4: #6c71c4; /* quarter bar: violet */
+  --accent-4: #d33682; /* quarter bar: magenta, a hue apart from week/month/year */
   --on-accent: #fdf6e3;
   --ok: #5f7a00;
   --error: #c9302c;
@@ -180,7 +180,7 @@
   --accent: #0969da;
   --accent-2: #8250df;
   --accent-3: #9a6700; /* year bar: yellow (amber on light themes) */
-  --accent-4: #8250df; /* quarter bar: violet */
+  --accent-4: #bf3989; /* quarter bar: pink, a hue apart from week/month/year */
   --on-accent: #ffffff;
   --ok: #1a7f37;
   --error: #cf222e;

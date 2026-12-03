@@ -56,7 +56,7 @@ verankert, sodass neu synchronisierte Läufe sichtbar werden.
   95. Perzentil), Zahl waagerecht oder, in schmalen Zellen, senkrecht; zu schmale
   Wochen zeigen nur die Farbe. Darunter ein flacher Monatsbalken in einer zweiten
   Akzentfarbe („Jan 25 · 158 km“, „158“ oder nur Farbe, je nach Platz), ein Quartalsbalken
-  in Violett („Q4 25 · 412 km“; leere Quartale bleiben sichtbar) und ganz unten
+  in einer vierten Akzentfarbe, je Schema klar verschieden von Woche, Monat und Jahr („Q4 25 · 412 km“; leere Quartale bleiben sichtbar) und ganz unten
   der schmalste Jahresbalken in Gelb (helle Schemata: Bernstein; „2025 · 2385 km“ oder
   „2025“; Referenz ist das stärkste Jahr, das laufende Jahr zählt bis heute). Gezählt
   werden alle Aktivitäten, unabhängig vom HF-Filter; leere Wochen bleiben sichtbar.
