@@ -391,6 +391,8 @@
           if (!g.figures.length) return sec;
         }
         const box = el("div", "tiles");
+        // Columns = tiles of this section (3–4), so each row reaches the panel edge.
+        box.style.setProperty("--cols", String(Math.min(4, Math.max(3, g.figures.length))));
         box.append(...g.figures.map((f) => tileFor(f.key).root));
         sec.append(box);
         if (g.key === "garmin") {

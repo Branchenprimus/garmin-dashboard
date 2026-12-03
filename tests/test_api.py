@@ -8,7 +8,10 @@ from fastapi.testclient import TestClient
 
 from app.config import Settings
 from app.demo_data import generate_activities, generate_runs
-from app.garmin import DEVICES_PATH, HR_ZONES_PATH, LAST_USED_PATH, TOKEN_PATH, activity_from_item, device_name, parse_hr_zones, run_from_activity
+from app.garmin import (
+    DEVICES_PATH, HR_ZONES_PATH, LAST_USED_PATH, PRIMARY_DEVICE_PATH, TOKEN_PATH, activity_from_item, device_fields,
+    device_name, nested_device_name, parse_hr_zones, run_from_activity,
+)
 from app.main import app, create_app
 
 API_KEY = "test-key-not-real"
@@ -45,6 +48,8 @@ class FakeGarmin:
         self.devices_status = 200
         self.last_used_status = 404
         self.last_used = {"userDeviceId": 8, "lastUsedDeviceName": "Forerunner 265"}
+        self.primary_status = 404
+        self.primary = {"PrimaryTrainingDevice": {"deviceId": 8}, "RegisteredDevices": [{"deviceId": 8, "displayName": "Primäre Uhr"}]}
         self.devices = [
             {"deviceId": 7, "displayName": "Alte Uhr", "productDisplayName": "Forerunner 245"},
             {"deviceId": 8, "displayName": "Jans Forerunner", "productDisplayName": "Forerunner 265",
@@ -67,6 +72,8 @@ class FakeGarmin:
             return httpx.Response(self.devices_status, json=self.devices if self.devices_status == 200 else {})
         if request.url.path == LAST_USED_PATH:
             return httpx.Response(self.last_used_status, json=self.last_used if self.last_used_status == 200 else {})
+        if request.url.path == PRIMARY_DEVICE_PATH:
+            return httpx.Response(self.primary_status, json=self.primary if self.primary_status == 200 else {})
         if request.url.path == HR_ZONES_PATH:
             return httpx.Response(self.zones_status, json=self.zones if self.zones_status == 200 else {})
         params = dict(request.url.params)
@@ -297,3 +304,24 @@ def test_sync_logs_missing_zone_times_without_values(caplog):
 def test_demo_activities_carry_zone_times():
     for item in generate_activities()[:50]:
         assert len(item["zone_s"]) == 5 and abs(sum(item["zone_s"]) - item["duration_min"] * 60) < item["duration_min"] * 60 * 0.2
+
+
+def test_device_name_from_primary_training_device_and_field_log(caplog):
+    fake = FakeGarmin([activity(1, "2026-11-01") | {"deviceId": 8, "manufacturer": "GARMIN"}])
+    fake.devices_status = 404
+    with fake.app() as client:
+        with caplog.at_level(logging.WARNING):
+            assert client.post("/api/garmin/sync", json={"key": API_KEY}).json()["device"] is None
+        log = caplog.text
+        assert "['deviceId', 'manufacturer']" in log and "GARMIN" not in log  # field names only
+        fake.primary_status = 200
+        assert client.post("/api/garmin/sync", json={"key": API_KEY}).json()["device"] == "Primäre Uhr"
+
+
+def test_nested_device_name_and_fields():
+    data = {"a": {"deviceId": 3, "productDisplayName": "Edge 540"}, "b": [{"deviceId": 4, "displayName": "fenix"}]}
+    assert nested_device_name(data, 4) == "fenix"
+    assert nested_device_name(data, 99) == "Edge 540"
+    assert nested_device_name({"x": 1}) is None
+    assert device_fields({"deviceId": 1, "productName": "x", "distance": 2}) == ["deviceId", "productName"]
+    assert device_fields(None) == []

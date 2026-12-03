@@ -145,7 +145,11 @@ class GarminClient:
         Which source answered how is logged as HTTP status and field names only (no values, no key),
         so a missing name can be diagnosed from the server log.
         """
-        sources = ((DEVICES_PATH, lambda d: device_name(d, device_id)), (LAST_USED_PATH, last_used_name))
+        sources = (
+            (DEVICES_PATH, lambda d: device_name(d, device_id)),
+            (LAST_USED_PATH, last_used_name),
+            (PRIMARY_DEVICE_PATH, lambda d: nested_device_name(d, device_id)),
+        )
         tried = []
         for path, parse in sources:
             try:
@@ -166,6 +170,7 @@ class GarminClient:
 HR_ZONES_PATH = "/biometric-service/heartRateZones/v2"
 DEVICES_PATH = "/device-service/deviceregistration/devices"
 LAST_USED_PATH = "/device-service/deviceservice/mylastused"
+PRIMARY_DEVICE_PATH = "/web-gateway/device-info/primary-training-device"
 
 # Name fields of a registered device, most personal first ("Jans Forerunner" before "Forerunner 265").
 _DEVICE_NAME_FIELDS = ("displayName", "deviceName", "productDisplayName")
@@ -217,6 +222,38 @@ def device_name(data: object, device_id: object = None) -> str | None:
         if name:
             return name
     return None
+
+def nested_device_name(data: object, device_id: object = None) -> str | None:
+    """Name from an answer that nests devices somewhere (e.g. primary training device + list).
+
+    Prefers the device with device_id, else the first device with a name.
+    """
+    found: list[dict] = []
+
+    def walk(node: object, depth: int) -> None:
+        if depth > 4:
+            return
+        if isinstance(node, dict):
+            if any(_clean(node.get(f)) for f in _DEVICE_NAME_FIELDS):
+                found.append(node)
+            for value in node.values():
+                walk(value, depth + 1)
+        elif isinstance(node, list):
+            for value in node:
+                walk(value, depth + 1)
+
+    walk(data, 0)
+    if not found:
+        return None
+    return device_name(found, device_id)
+
+
+# Field names of an activity that may name the device (for the log; values are never logged).
+def device_fields(item: object) -> list[str]:
+    if not isinstance(item, dict):
+        return []
+    return sorted(k for k in item if any(w in k.lower() for w in ("device", "product", "manufacturer")))
+
 
 # Our sport key -> Garmin activity type (parent type: includes trail/treadmill, road/indoor, pool/open water)
 # and Garmin's HR-zone sport.

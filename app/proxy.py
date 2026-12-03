@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 from datetime import date, timedelta
 
-from app.garmin import SPORTS, ZONE_TIME_FIELDS, GarminClient, GarminError, activity_from_item
+from app.garmin import SPORTS, ZONE_TIME_FIELDS, GarminClient, GarminError, activity_from_item, device_fields
 
 _LOGGER = logging.getLogger(__name__)
 MAX_PAGES = 500
@@ -23,6 +23,7 @@ def fetch_runs(client: GarminClient, *, page_size: int, since: date | None, toda
     runs: list[dict] = []
     fetched = 0
     newest: tuple[str, object] | None = None  # (start, deviceId) of the newest activity seen
+    newest_item: dict | None = None
     for sport, (activity_type, _) in SPORTS.items():
         for page in range(MAX_PAGES):
             batch = client.search_activities(
@@ -33,6 +34,8 @@ def fetch_runs(client: GarminClient, *, page_size: int, since: date | None, toda
                 start = item.get("startTimeLocal")
                 if isinstance(start, str) and item.get("deviceId") is not None and (newest is None or start > newest[0]):
                     newest = (start, item.get("deviceId"))
+                if isinstance(start, str) and (newest_item is None or start > str(newest_item.get("startTimeLocal"))):
+                    newest_item = item
             runs.extend(run for run in (activity_from_item(item, sport) for item in batch) if run)
             if len(batch) < page_size:
                 break
@@ -48,6 +51,9 @@ def fetch_runs(client: GarminClient, *, page_size: int, since: date | None, toda
     except GarminError as exc:  # the name is only for the status pill
         _LOGGER.warning("Garmin device name not read: %s", exc)
         device = None
+    if device is None and newest_item is not None:
+        # Diagnosis without values: which device fields does an activity carry?
+        _LOGGER.warning("Garmin activity device fields: %s", device_fields(newest_item))
     if runs and not any("zone_s" in r for r in runs):
         # Diagnosis without values: does the activity search carry zone times at all?
         _LOGGER.warning("Garmin activity search: no HR zone times (%s missing in %d activities)", ZONE_TIME_FIELDS[0], len(runs))
