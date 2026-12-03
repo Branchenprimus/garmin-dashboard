@@ -779,7 +779,9 @@ body {
 
 /* Intensity card: full width, fixed height (legend, weekly 100 % columns, window/comparison bars, note). */
 .intensity { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); min-width: 0; }
-.intensity__legend { display: flex; gap: 14px; height: 1.4em; line-height: 1.4; overflow: hidden; white-space: nowrap; font-size: 0.85rem; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.intensity__head { display: flex; align-items: flex-start; gap: 6px; min-width: 0; }
+.intensity__head .tile__hide { margin: -5px -7px 0 0; }
+.intensity__legend { flex: 1; min-width: 0; display: flex; gap: 14px; height: 1.4em; line-height: 1.4; overflow: hidden; white-space: nowrap; font-size: 0.85rem; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .intensity__item { display: inline-flex; align-items: center; gap: 5px; }
 .intensity__item i { width: 10px; height: 10px; border-radius: 2px; }
 .intensity__item b { color: var(--text-primary); font-weight: 650; }
@@ -838,9 +840,13 @@ body {
   .panel__inner { width: 100%; }
   .panel__resize { display: none; }
   .tiles { grid-template-columns: 1fr 1fr; }
+  .intensity__legend { gap: 9px; font-size: 0.78rem; }
   .tile { padding: 10px 10px 8px; }
   .tile__value { font-size: 1.3rem; }
   .tile__delta { font-size: 0.76rem; }
+  .tile__label { font-size: 0.78rem; }
+  .tile__fav, .tile__hide { width: 22px; height: 24px; }
+  .tile__fav svg, .tile__hide svg { width: 15px; height: 15px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -961,13 +967,14 @@ body {
 
 /* Favourites: heart on each tile; favourite tiles move to the top group. */
 .tile__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; }
-.tile__fav {
+.tile__tools { flex: none; display: flex; gap: 0; margin: -5px -7px 0 0; }
+.tile__fav, .tile__hide {
   flex: none;
   display: grid;
   place-items: center;
   width: 26px;
   height: 26px;
-  margin: -5px -7px 0 0;
+  margin: 0;
   padding: 0;
   border: 0;
   border-radius: 6px;
@@ -975,9 +982,16 @@ body {
   color: var(--text-muted);
   cursor: pointer;
 }
-.tile__fav svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
-.tile__fav:hover { color: var(--text-primary); background: var(--surface-1); }
-.tile__fav:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.tile__fav svg, .tile__hide svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+.tile__fav:hover, .tile__hide:hover { color: var(--text-primary); background: var(--surface-1); }
+.tile__fav:focus-visible, .tile__hide:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* Hidden: the slash goes, the plain eye brings the item back. */
+.tile__hide[aria-pressed="true"] .slash { display: none; }
+.tile__hide[aria-pressed="true"] { color: var(--text-primary); }
+/* "Ausgeblendet": grey section at the bottom; items dimmed until hovered or focused. */
+.panel .dialog__section.tiles-hidden { background: var(--surface-1); }
+.tiles-hidden .tile, .tiles-hidden .intensity { opacity: 0.55; filter: grayscale(1); transition: opacity 0.15s; }
+.tiles-hidden .tile:hover, .tiles-hidden .tile:focus-within, .tiles-hidden .intensity:hover, .tiles-hidden .intensity:focus-within { opacity: 0.9; }
 .tile__fav[aria-pressed="true"] { color: var(--error); }
 .tile__fav[aria-pressed="true"] svg { fill: currentColor; }
 .tiles-favorites h3::before { content: "♥ "; color: var(--error); }

@@ -127,6 +127,13 @@ eigener Gruppe (in der Reihenfolge des Markierens) statt in ihrer Gruppe. Die Li
 für alle Sportarten (Kennzahlen, die eine Sportart nicht hat, fehlen dort) und bleibt im
 Browser (`laufanalyse.favorites`).
 
+Das durchgestrichene Auge daneben blendet eine Kachel aus (auch die Intensitätskarte
+hat eins): Sie rutscht nach unten in den grauen Bereich „Ausgeblendet“ und rechnet dort
+gedimmt weiter; das Auge holt sie zurück. Eine Kennzahl ist entweder Favorit oder
+ausgeblendet; das Herz auf einer ausgeblendeten Kachel blendet sie wieder ein. Gespeichert
+wie die Favoriten für alle Sportarten (`laufanalyse.hidden`). Jeder Abschnitt hat so viele
+Spalten wie Kacheln (3–4), damit die Reihen bis an den Rand reichen.
+
 Beim Verschieben ändert nichts seine Höhe: Kopfzeile (2 Zeilen), Vergleichstext
 (3 Zeilen: Zeitraum · Art · Grund/Hinweise) und Kacheln (Name 2 Zeilen, Änderung und
 Vergleichswert je 1 Zeile, Verlauf mit festem Platz) haben feste Zeilen; was nicht

@@ -126,11 +126,62 @@
     return Array.isArray(raw) ? raw.filter((k) => typeof k === "string").slice(0, 50) : [];
   })();
 
+  // Hidden figures (and the intensity card, CARD_KEY): moved to a grey section at the bottom.
+  // Own storage key as well; a figure is either favourite or hidden, never both.
+  const CARD_KEY = "intensityCard";
+  let hiddenKeys = (() => {
+    const raw = Local.load("hidden");
+    return Array.isArray(raw) ? raw.filter((k) => typeof k === "string").slice(0, 50) : [];
+  })();
+
   function toggleFavorite(key) {
     favorites = favorites.includes(key) ? favorites.filter((k) => k !== key) : favorites.concat(key);
+    if (favorites.includes(key) && hiddenKeys.includes(key)) {
+      hiddenKeys = hiddenKeys.filter((k) => k !== key);
+      Local.save("hidden", hiddenKeys);
+    }
     Local.save("favorites", favorites);
     layoutKey = ""; // regroup
     scheduleRender();
+  }
+
+  function toggleHidden(key) {
+    hiddenKeys = hiddenKeys.includes(key) ? hiddenKeys.filter((k) => k !== key) : hiddenKeys.concat(key);
+    if (hiddenKeys.includes(key) && favorites.includes(key)) {
+      favorites = favorites.filter((k) => k !== key);
+      Local.save("favorites", favorites);
+    }
+    Local.save("hidden", hiddenKeys);
+    layoutKey = "";
+    scheduleRender();
+  }
+
+  // Eye with a slash ("ausblenden"); on hidden items the slash goes (CSS), the eye brings them back.
+  function hideButton(onClick) {
+    const b = el("button", "tile__hide");
+    b.type = "button";
+    const svg = document.createElementNS(SVG, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    for (const [tag, attrs] of [
+      ["path", { d: "M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" }],
+      ["circle", { cx: "12", cy: "12", r: "3" }],
+      ["path", { d: "M4 4l16 16", class: "slash" }],
+    ]) {
+      const n = document.createElementNS(SVG, tag);
+      for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+      svg.append(n);
+    }
+    b.append(svg);
+    b.addEventListener("click", onClick);
+    return b;
+  }
+
+  function setHidden(button, hidden, name) {
+    button.setAttribute("aria-pressed", String(hidden));
+    button.setAttribute("aria-label", hidden ? `${name} wieder einblenden` : `${name} ausblenden`);
+    const title = hidden ? "Wieder einblenden" : "Ausblenden (nach unten in „Ausgeblendet“)";
+    if (button.title !== title) button.title = title;
   }
 
   const HEART = "M12 20.3 4.9 13.4a4.6 4.6 0 0 1 6.5-6.6l.6.6.6-.6a4.6 4.6 0 0 1 6.5 6.6z";
@@ -155,11 +206,14 @@
     svg.append(path);
     heart.append(svg);
     heart.addEventListener("click", () => toggleFavorite(key));
-    head.append(label, heart);
+    const hide = hideButton(() => toggleHidden(key));
+    const tools = el("div", "tile__tools");
+    tools.append(hide, heart);
+    head.append(label, tools);
     const value = el("div", "tile__value");
     const delta = el("div", "tile__delta");
     root.append(head, value, delta);
-    t = { root, label, heart, value, delta, spark: null, sparkSig: "" };
+    t = { root, label, heart, hide, value, delta, spark: null, sparkSig: "" };
     tiles.set(key, t);
     return t;
   }
@@ -185,6 +239,7 @@
     t.heart.setAttribute("aria-pressed", String(fav));
     t.heart.setAttribute("aria-label", fav ? `${label} aus den Favoriten entfernen` : `${label} zu den Favoriten`);
     t.heart.title = fav ? "Aus den Favoriten entfernen" : "Zu den Favoriten (oben anzeigen)";
+    setHidden(t.hide, hiddenKeys.includes(f.key), label);
     const short = cmp ? cmp.short : "davor";
     const tip = [];
     if (f.hint) tip.push(f.hint);
@@ -284,8 +339,11 @@
     const win = row("Fenster");
     const cmp = row("Vergleich");
     const note = el("p", "intensity__note line");
-    root.append(legend, weeks, rows, note);
-    return { root, items, weeks, win, cmp, note, weeksSig: "" };
+    const hide = hideButton(() => toggleHidden(CARD_KEY));
+    const head = el("div", "intensity__head");
+    head.append(legend, hide);
+    root.append(head, weeks, rows, note);
+    return { root, items, weeks, win, cmp, note, hide, weeksSig: "" };
   })();
 
   const pctText = (v) => `${n0.format(v)} %`;
@@ -368,28 +426,46 @@
     const all = new Map(groups.flatMap((g) => g.figures.map((f) => [f.key, f])));
     const favs = favorites.map((k) => all.get(k)).filter(Boolean);
     const out = favs.length ? [{ key: "favorites", title: "Favoriten", figures: favs }] : [];
-    // Intensity: card (or why there is none) even when its tiles are all favourites.
-    if (intensity && !groups.some((g) => g.key === "intensity")) out.push({ key: "intensity", title: "Intensität", figures: [], hidden: intensity.hidden });
-    for (const g of groups) {
-      const figures = g.figures.filter((f) => !favorites.includes(f.key));
-      if (figures.length || g.key === "intensity") out.push({ key: g.key, title: g.title, figures });
+    const cardShown = !!intensity && !intensity.hidden;
+    const cardHidden = cardShown && hiddenKeys.includes(CARD_KEY);
+    const placed = (f) => favorites.includes(f.key) || hiddenKeys.includes(f.key);
+    // Intensity: card (or why there is none) even when its tiles are all favourites or hidden.
+    const intensitySection = (figures) => {
+      if (intensity && intensity.hidden) return { key: "intensity", title: "Intensität", figures, note: intensity.hidden };
+      return cardHidden && !figures.length ? null : { key: "intensity", title: "Intensität", figures, card: !cardHidden };
+    };
+    if (intensity && !groups.some((g) => g.key === "intensity")) {
+      const sec = intensitySection([]);
+      if (sec) out.push(sec);
     }
+    for (const g of groups) {
+      const figures = g.figures.filter((f) => !placed(f));
+      if (g.key === "intensity") {
+        const sec = intensitySection(figures);
+        if (sec) out.push(sec);
+      } else if (figures.length) out.push({ key: g.key, title: g.title, figures });
+    }
+    const hidden = hiddenKeys.map((k) => all.get(k)).filter(Boolean);
+    if (hidden.length || cardHidden) out.push({ key: "hidden", title: "Ausgeblendet", figures: hidden, card: cardHidden });
     return out;
   }
 
   function renderGroups(groups, info, cmp, res) {
     const secs = sections(groups, res.intensity);
-    const key = secs.map((g) => `${g.key}:${g.hidden || ""}:${g.figures.map((f) => f.key).join(",")}`).join("|");
+    const key = secs.map((g) => `${g.key}:${g.note || ""}:${g.card ? 1 : 0}:${g.figures.map((f) => f.key).join(",")}`).join("|");
     if (key !== layoutKey) {
       layoutKey = key;
       ui.groups.replaceChildren(...secs.map((g) => {
-        const sec = el("section", `dialog__section${g.key === "favorites" ? " tiles-favorites" : ""}`);
+        const extra = g.key === "favorites" ? " tiles-favorites" : g.key === "hidden" ? " tiles-hidden" : "";
+        const sec = el("section", `dialog__section${extra}`);
         sec.append(el("h3", null, g.title));
-        if (g.key === "intensity") {
-          if (g.hidden) { sec.append(el("p", "setting__hint", HIDDEN_TEXT[g.hidden])); return sec; }
-          sec.append(card.root);
+        if (g.key === "hidden") sec.append(el("p", "setting__hint", "Mit dem Auge wieder einblenden."));
+        if (g.note) {
+          sec.append(el("p", "setting__hint", HIDDEN_TEXT[g.note]));
           if (!g.figures.length) return sec;
         }
+        if (g.card) sec.append(card.root);
+        if (!g.figures.length) return sec;
         const box = el("div", "tiles");
         // Columns = tiles of this section (3–4), so each row reaches the panel edge.
         box.style.setProperty("--cols", String(Math.min(4, Math.max(3, g.figures.length))));
@@ -402,7 +478,10 @@
       }));
     }
     for (const g of secs) for (const f of g.figures) updateTile(f, info, cmp);
-    if (res.intensity && !res.intensity.hidden) updateCard(res.intensity, cmp, info, res);
+    if (res.intensity && !res.intensity.hidden) {
+      updateCard(res.intensity, cmp, info, res);
+      setHidden(card.hide, hiddenKeys.includes(CARD_KEY), "Intensitätskarte");
+    }
   }
 
   function render() {
