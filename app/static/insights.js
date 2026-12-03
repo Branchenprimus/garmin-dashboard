@@ -25,6 +25,7 @@
   const DAY = 864e5;
   const WEEK = 7 * DAY;
   const MIN_LEN = WEEK;
+  const JUMP_TEXT = { qoq: "die letzten 3 Monate", mom: "den letzten Monat", wow: "die letzten 7 Tage" };
   const MODES = ["auto", "base", "prev", "yoy", "qoq", "mom", "wow", "custom"];
   const UNITS = { load: "", elevation: "m" };
 
@@ -642,10 +643,10 @@
       if (m === "custom") chip.classList.toggle("is-off", mode !== "custom");
       // Vorquartal/-monat/-woche only where they don't overlap the window (greyed, not removed).
       if (Trends.EARLIER[m]) {
+        // Too long a window: still selectable, the click jumps to the latest period (see click).
         const off = !Trends.earlierAvailable(m, res.current[0], res.current[1]);
-        chip.classList.toggle("is-unavailable", off);
-        chip.setAttribute("aria-disabled", String(off));
-        const tip = off ? `${Trends.EARLIER[m].label} – nicht wählbar: Fenster länger als ${Trends.EARLIER[m].one}` : Trends.EARLIER[m].label;
+        chip.classList.toggle("is-jump", off);
+        const tip = off ? `${Trends.EARLIER[m].label} – Klick: Zeitfenster auf ${JUMP_TEXT[m]} bis heute` : Trends.EARLIER[m].label;
         if (chip.title !== tip) chip.title = tip;
       }
       chip.classList.toggle("is-auto", cmp != null && cmp.mode === "auto" && m === cmp.kind);
@@ -658,7 +659,14 @@
   ui.chips.addEventListener("click", (e) => {
     const chip = e.target.closest("[data-mode]");
     if (!chip || !last || chip.dataset.mode === "custom") return; // custom is set by dragging the band
-    if (chip.getAttribute("aria-disabled") === "true") return;
+    // Vorwoche/-monat/-quartal on a longer window: jump to the last 7 days / month / 3 months up
+    // to today (end of today), then compare with the same length right before.
+    const earlier = Trends.EARLIER[chip.dataset.mode];
+    if (earlier && chip.classList.contains("is-jump")) {
+      const end = new Date();
+      end.setHours(24, 0, 0, 0);
+      app.setTimeWindow([earlier.shift(end.getTime()), end.getTime()]);
+    }
     setChoice(last.sport, { mode: chip.dataset.mode }, true);
   });
 

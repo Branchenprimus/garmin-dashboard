@@ -120,9 +120,11 @@ Länge ziehen (mindestens 1 Woche; Tastatur wie unten); die Grafik zieht mit. Ve
 selbst wählen:
 Chips **Auto / Basis / davor** und die Gruppe **Vorjahr / Vorquartal / Vormonat / Vorwoche**
 (derselbe Zeitraum um ein Jahr, drei Monate, einen Monat bzw. 7 Tage verschoben; Monate
-kalendergenau, der 31. wird zum Monatsletzten). Die drei kürzeren sind nur wählbar, wenn das
-Fenster nicht länger ist, sonst ausgegraut (sie bleiben stehen, damit nichts springt); eine
-gewählte, nicht mehr passende Variante übergibt an Auto. Alle wandern mit dem Fenster mit; bei
+kalendergenau, der 31. wird zum Monatsletzten). Ist das Fenster länger als eine Woche, ein Monat
+bzw. ein Quartal, springt ein Klick auf Vorwoche/Vormonat/Vorquartal mit dem Zeitfenster auf die
+letzten 7 Tage, den letzten Monat bzw. die letzten 3 Monate bis heute (höchstens bis zum Ende der
+Achse, also der neuesten Aktivität) und vergleicht dann; wird eine gewählte Variante durch
+Aufziehen des Fensters unpassend, übernimmt Auto. Alle wandern mit dem Fenster mit; bei
 Auto ist die gewählte Variante gestrichelt markiert. Das „i“ rechts erklärt alle Varianten oder den Vergleichsbalken verschieben und an
 den Kanten in der Länge ziehen (Tastatur: ←/→ eine Woche, mit Umschalt die Länge). Ein
 gezogener Zeitraum bleibt auf festen Daten, auch wenn das Fenster wandert. Solange er aktiv
