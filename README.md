@@ -99,6 +99,17 @@ Grund über die Kacheln (Details im Tooltip jeder Kachel):
 | bis 1 Jahr | **Vorjahr**: derselbe Zeitraum ein Jahr früher |
 | über 1 Jahr | nur **davor** (das Vorjahr würde sich mit dem Fenster überlappen) |
 
+Über den Kacheln zeigt ein Zeitstrahl die ganze Historie der Sportart (Striche =
+Aktivitäten) mit Zeitfenster (Akzentfarbe) und Vergleich (grau). Selbst wählen:
+Chips **Auto / Basis / davor / Vorjahr** (wandern mit dem Fenster mit; bei Auto ist die
+gewählte Variante gestrichelt markiert) oder den Vergleichsbalken verschieben und an
+den Kanten in der Länge ziehen (Tastatur: ←/→ eine Woche, mit Umschalt die Länge). Ein
+gezogener Zeitraum bleibt auf festen Daten, auch wenn das Fenster wandert. Die Wahl
+gilt je Sportart und bleibt im Browser (`laufanalyse.compare`); „Auto“ setzt zurück.
+Werte, die mit der Länge wachsen (längste Einheit, Serie, Pause), werden bei anders
+langen Vergleichen fensterweise gemittelt und mit „≈“ markiert, wenn die Längen nicht
+aufgehen. Zeiträume, die vor der ersten Aktivität beginnen, zählen erst ab dieser.
+
 Ein Vergleich braucht mindestens 3 Aktivitäten und muss zu mindestens der Hälfte in
 der aufgezeichneten Zeit liegen, sonst nimmt die App die nächste Möglichkeit; passt
 keine, steht „kein Vergleich“ da.

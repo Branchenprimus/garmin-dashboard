@@ -106,3 +106,47 @@ test("bike: higher speed is better, Garmin figures only with values", () => {
   assert.ok(figs.some((f) => f.key === "load"));
   assert.ok(!figs.some((f) => f.key === "elevation"));
 });
+
+test("a chosen preset is used even with little data, marked thin", () => {
+  const runs = [];
+  for (let d = 0; d < 56; d += 2) runs.push(run(d));
+  const w = [MON + 42 * DAY, MON + 56 * DAY];
+  const prev = T.compute({ runs, window: w, zones: null, sport: "run", inverse: true, compare: { mode: "prev" } });
+  assert.equal(prev.comparison.kind, "prev");
+  assert.equal(prev.comparison.reason, "von dir gewählt");
+  assert.deepEqual(prev.comparison.range, [MON + 28 * DAY, MON + 42 * DAY]);
+  const yoy = T.compute({ runs, window: w, zones: null, sport: "run", inverse: true, compare: { mode: "yoy" } });
+  assert.equal(yoy.comparison.kind, "yoy");
+  assert.equal(yoy.comparison.thin, true);
+  assert.equal(yoy.comparison.count, 0);
+});
+
+test("a custom period keeps its dates and may have another length", () => {
+  const runs = [];
+  for (let d = 0; d < 70; d += 2) runs.push(run(d, { distance: d < 28 ? 8 : 12 }));
+  const custom = { mode: "custom", range: [MON, MON + 28 * DAY] };
+  const a = T.compute({ runs, window: [MON + 56 * DAY, MON + 70 * DAY], zones: null, sport: "run", inverse: true, compare: custom });
+  const b = T.compute({ runs, window: [MON + 49 * DAY, MON + 63 * DAY], zones: null, sport: "run", inverse: true, compare: custom });
+  assert.deepEqual(a.comparison.range, custom.range);
+  assert.deepEqual(b.comparison.range, custom.range); // moving the window doesn't move it
+  assert.equal(a.comparison.kind, "custom");
+  // Per-week figures are comparable across lengths: 7 runs of 8 km in two weeks = 28 km/week.
+  assert.equal(fig(a, "kmWeek").prev, 28);
+  // 4 weeks against a 2-week window: two window-long pieces, exact, not approximate.
+  assert.equal(fig(a, "longest").approx, false);
+  const odd = T.compute({ runs, window: [MON + 56 * DAY, MON + 70 * DAY], zones: null, sport: "run", inverse: true, compare: { mode: "custom", range: [MON, MON + 35 * DAY] } });
+  assert.equal(fig(odd, "longest").approx, true); // 5 weeks in 2 pieces of 2.5 weeks
+});
+
+test("pieces cut a period into window-long parts", () => {
+  assert.equal(T.pieces([0, 3 * DAY * 14], 14 * DAY).list.length, 3);
+  assert.equal(T.pieces([0, 3 * DAY], 14 * DAY).approx, true); // much shorter than the window
+});
+
+test("weeks before the first activity don't dilute per-week figures", () => {
+  const runs = [];
+  for (let d = 28; d < 70; d += 2) runs.push(run(d)); // first activity on day 28
+  const res = T.compute({ runs, window: [MON + 56 * DAY, MON + 70 * DAY], zones: null, sport: "run", inverse: true, compare: { mode: "custom", range: [MON, MON + 42 * DAY] } });
+  assert.equal(res.comparison.clipped, true);
+  assert.equal(fig(res, "kmWeek").prev, fig(res, "kmWeek").value); // 35 km a week in both, not diluted
+});

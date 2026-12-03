@@ -7,7 +7,7 @@
   <title>Garmin Datenanalyse</title>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <script src="/static/theme.js?v=1"></script>
-  <link rel="stylesheet" href="/static/app.css?v=17">
+  <link rel="stylesheet" href="/static/app.css?v=18">
 </head>
 <body>
   <header class="bar">
@@ -57,9 +57,25 @@
               <h2 id="insights-title">Entwicklung</h2>
               <button type="button" class="popover__close" data-close aria-label="Schließen">×</button>
             </div>
-            <div class="dialog__section insights__period" aria-live="polite">
-              <p id="insights-period"></p>
-              <p class="setting__hint" id="insights-compare"></p>
+            <div class="dialog__section insights__period">
+              <p id="insights-period" aria-live="polite"></p>
+              <div class="cmp__chips" id="cmp-chips" role="group" aria-label="Vergleichszeitraum">
+                <button type="button" class="chip" data-mode="auto" title="Die App wählt nach Fensterlänge und Datenlage">Auto</button>
+                <button type="button" class="chip" data-mode="base" title="Dreimal so lang direkt vor dem Fenster">Basis</button>
+                <button type="button" class="chip" data-mode="prev" title="Gleich lang direkt vor dem Fenster">davor</button>
+                <button type="button" class="chip" data-mode="yoy" title="Derselbe Zeitraum ein Jahr früher">Vorjahr</button>
+              </div>
+              <div class="cmp__line" id="cmp-line">
+                <svg class="cmp__ticks" id="cmp-ticks" viewBox="0 0 1000 10" preserveAspectRatio="none" aria-hidden="true"></svg>
+                <div class="cmp__win" id="cmp-win" title="Zeitfenster im Diagramm"></div>
+                <div class="cmp__band" id="cmp-band" tabindex="0" role="group" aria-label="Vergleichszeitraum: ziehen zum Verschieben, Kanten ziehen für die Länge; Pfeiltasten verschieben um eine Woche, mit Umschalt ändern sie die Länge">
+                  <span class="cmp__edge cmp__edge--a" data-edge="a"></span>
+                  <span class="cmp__edge cmp__edge--b" data-edge="b"></span>
+                </div>
+              </div>
+              <div class="cmp__years" id="cmp-years" aria-hidden="true"></div>
+              <p class="cmp__legend" aria-hidden="true"><span class="cmp__key cmp__key--win"></span>Zeitfenster <span class="cmp__key cmp__key--cmp"></span>Vergleich <span class="cmp__key cmp__key--tick"></span>Aktivität</p>
+              <p class="setting__hint" id="insights-compare" aria-live="polite"></p>
             </div>
             <div id="insights-groups"></div>
             <section class="dialog__section" aria-labelledby="s-view">
@@ -67,7 +83,8 @@
               <dl class="stats" id="stats" aria-live="polite"></dl>
             </section>
             <p class="dialog__foot">Grundlage sind alle Aktivitäten der gewählten Sportart im Zeitfenster, unabhängig vom
-              HF-Filter. Verglichen wird mit dem gleich langen Zeitraum direkt davor; grün heißt besser, rot schlechter.
+              HF-Filter. Den Vergleichszeitraum wählt „Auto“ nach Fensterlänge und Datenlage; grün heißt besser, rot schlechter,
+              Pfeile nur bei Änderungen über der üblichen Schwankung.
               Der Verlauf zeigt die Wochen im Zeitfenster (bei langen Fenstern mehrere Wochen je Punkt).</p>
           </section>
           <section class="panel__view export" id="export" data-view="export" aria-labelledby="export-title" hidden>
@@ -258,11 +275,11 @@
   <script src="/static/cluster.js?v=7"></script>
   <script src="/static/view.js?v=2"></script>
   <script src="/static/local.js?v=6"></script>
-  <script src="/static/trends.js?v=2"></script>
+  <script src="/static/trends.js?v=3"></script>
   <script src="/static/app.js?v=27"></script>
   <script src="/static/panel.js?v=1"></script>
   <script src="/static/settings.js?v=6"></script>
   <script src="/static/export.js?v=2"></script>
-  <script src="/static/insights.js?v=3"></script>
+  <script src="/static/insights.js?v=4"></script>
 </body>
 </html>

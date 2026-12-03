@@ -207,15 +207,36 @@
   //    only the period before.
   // A candidate needs MIN_COUNT activities and must lie at least half within the recorded
   // history; otherwise the next one is tried. null if none qualifies.
-  function chooseComparison(runs, t0, t1, sport) {
+  function evaluate(runs, c, first) {
+    const [a, b] = c.range;
+    const count = runs.filter((r) => r.t >= a && r.t < b).length;
+    const coverage = b > a ? Math.max(0, b - Math.max(a, first)) / (b - a) : 0;
+    return { count, ok: count >= MIN_COUNT && coverage >= MIN_COVERAGE };
+  }
+
+  // choice: {mode: "auto" (default) | "base" | "prev" | "yoy" | "custom", range: [a, b] for custom}.
+  // Presets follow the window; a custom period keeps its dates. A chosen period is used even with
+  // little data (thin: true), only "auto" falls back to the next candidate.
+  function chooseComparison(runs, t0, t1, sport, choice) {
+    const mode = choice && choice.mode ? choice.mode : "auto";
     const span = t1 - t0;
     const first = runs.reduce((m, r) => Math.min(m, r.t), Infinity);
     const baseWeeks = Math.round((BASE_FACTOR * span) / WEEK);
     const C = {
-      base: { kind: "base", range: [t0 - BASE_FACTOR * span, t0], chunks: BASE_FACTOR, short: "Basis", label: `${baseWeeks} Wochen davor`, why: "kurzes Zeitfenster, darum eine dreimal so lange Basis" },
-      prev: { kind: "prev", range: [t0 - span, t0], chunks: 1, short: "davor", label: "gleich langer Zeitraum davor", why: "direkt vorher, gleich lang" },
-      yoy: { kind: "yoy", range: [shiftYear(t0, -1), shiftYear(t1, -1)], chunks: 1, short: "Vorjahr", label: "gleicher Zeitraum im Vorjahr", why: span > MEDIUM_SPAN ? "langes Zeitfenster, darum gleiche Jahreszeit" : "Saisonsport, darum gleiche Jahreszeit" },
+      base: { kind: "base", range: [t0 - BASE_FACTOR * span, t0], short: "Basis", label: `${baseWeeks} Wochen davor`, why: "kurzes Zeitfenster, darum eine dreimal so lange Basis" },
+      prev: { kind: "prev", range: [t0 - span, t0], short: "davor", label: "gleich langer Zeitraum davor", why: "direkt vorher, gleich lang" },
+      yoy: { kind: "yoy", range: [shiftYear(t0, -1), shiftYear(t1, -1)], short: "Vorjahr", label: "gleicher Zeitraum im Vorjahr", why: span > MEDIUM_SPAN ? "langes Zeitfenster, darum gleiche Jahreszeit" : "Saisonsport, darum gleiche Jahreszeit" },
     };
+    if (mode === "custom" && choice.range && choice.range[1] > choice.range[0]) {
+      const c = { kind: "custom", range: choice.range.slice(), short: "Vergleich", label: "eigener Zeitraum", why: "von dir gesetzt" };
+      const e = evaluate(runs, c, first);
+      return Object.assign(c, { mode, count: e.count, thin: !e.ok, reason: c.why, fallback: false });
+    }
+    if (C[mode]) {
+      const c = C[mode];
+      const e = evaluate(runs, c, first);
+      return Object.assign({}, c, { mode, count: e.count, thin: !e.ok, reason: "von dir gewählt", fallback: false });
+    }
     let order;
     if (span <= SHORT_SPAN) order = ["base", "prev", "yoy"];
     else if (span <= MEDIUM_SPAN) order = SEASONAL.has(sport) ? ["yoy", "prev", "base"] : ["prev", "yoy", "base"];
@@ -223,15 +244,25 @@
     else order = ["prev"];
     for (let i = 0; i < order.length; i++) {
       const c = C[order[i]];
-      const [a, b] = c.range;
-      const count = runs.filter((r) => r.t >= a && r.t < b).length;
-      const coverage = (b - Math.max(a, first)) / (b - a);
-      if (count >= MIN_COUNT && coverage >= MIN_COVERAGE) {
+      const e = evaluate(runs, c, first);
+      if (e.ok) {
         const reason = i === 0 ? c.why : `${C[order[0]].label} hat zu wenig Daten`;
-        return Object.assign({}, c, { count, reason, fallback: i > 0 });
+        return Object.assign({}, c, { mode: "auto", count: e.count, thin: false, reason, fallback: i > 0 });
       }
     }
     return null;
+  }
+
+  // Cuts a comparison period into window-long pieces for figures that grow with the length
+  // (longest unit, streak, break). approx: the pieces are clearly shorter or longer than the window.
+  function pieces(range, span) {
+    const len = range[1] - range[0];
+    const k = Math.max(1, Math.round(len / span));
+    const w = len / k;
+    return {
+      list: Array.from({ length: k }, (_, i) => [range[0] + i * w, range[0] + (i + 1) * w]),
+      approx: Math.abs(w - span) / span > 0.15,
+    };
   }
 
   // Is value vs. prev more than the normal scatter? Mean-type figures: Welch's standard error of
@@ -252,17 +283,23 @@
   // runs: the sport's activities {t, hr, pace, distance, duration, vo2max?, teAerobic?, load?, elevation?}.
   // now: the current time; a window reaching into the future only counts up to now (per-week
   // figures would otherwise be diluted by days that haven't happened).
-  function compute({ runs, window, zones, sport, inverse, now }) {
-    const [t0, tw] = window;
+  function compute({ runs, window, zones, sport, inverse, now, compare }) {
+    // Weeks before the first recorded activity are no training gap: periods start there at the earliest.
+    const firstT = runs.reduce((m, r) => Math.min(m, r.t), Infinity);
+    const dataStart = Number.isFinite(firstT) ? new Date(firstT).setHours(0, 0, 0, 0) : -Infinity;
+    const clip = ([a, b]) => [a < dataStart && dataStart < b ? dataStart : a, b];
+    const [t0, tw] = clip(window);
     const t1 = Math.max(t0 + DAY, Math.min(tw, now == null ? Date.now() : now));
     const span = t1 - t0;
     const inside = (a, b) => runs.filter((r) => r.t >= a && r.t < b);
     const cur = inside(t0, t1);
-    const cmp = chooseComparison(runs, t0, t1, sport);
-    const [p0, p1] = cmp ? cmp.range : [t0 - span, t0];
+    const cmp = chooseComparison(runs, t0, t1, sport, compare);
+    const [p0, p1] = cmp ? clip(cmp.range) : [t0 - span, t0];
+    if (cmp) cmp.clipped = p0 > cmp.range[0];
     const prev = cmp ? inside(p0, p1) : [];
-    // A base of several window lengths, cut into windows (for figures that grow with the length).
-    const chunks = cmp ? Array.from({ length: cmp.chunks }, (_, i) => [p0 + i * span, p0 + (i + 1) * span]) : [];
+    // A comparison of another length, cut into window-long pieces (for figures that grow with the length).
+    const cut = cmp ? pieces([p0, p1], span) : { list: [], approx: false };
+    const chunks = cut.list;
     const band = efficiencyBand(zones, runs);
     const nb = Math.max(1, Math.min(MAX_BINS, Math.round(span / WEEK)));
     const binW = span / nb;
@@ -292,6 +329,8 @@
           });
           if (spark.filter(has).length < 2) spark = null;
         }
+        // Length-dependent figures against a period of another length are only approximate.
+        const approx = Boolean(f.perSpan && cut.approx && has(before));
         let level = null;
         if (has(value) && has(before)) {
           const sa = f.samples ? f.samples(cur, t0, t1) : null;
@@ -308,6 +347,7 @@
           value: has(value) ? value : null,
           prev: has(before) ? before : null,
           level,
+          approx,
           spark,
         });
       }
@@ -340,7 +380,7 @@
     return { diff, rel, level, good };
   }
 
-  const api = { compute, change, chooseComparison, significant, efficiencyBand, streak, longestBreak, weekStart };
+  const api = { compute, change, chooseComparison, pieces, significant, efficiencyBand, streak, longestBreak, weekStart };
   if (typeof module === "object" && module.exports) {
     module.exports = api;
   } else {
