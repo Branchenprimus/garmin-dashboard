@@ -223,12 +223,12 @@
     const first = runs.reduce((m, r) => Math.min(m, r.t), Infinity);
     const baseWeeks = Math.round((BASE_FACTOR * span) / WEEK);
     const C = {
-      base: { kind: "base", range: [t0 - BASE_FACTOR * span, t0], short: "Basis", label: `${baseWeeks} Wochen davor`, why: "kurzes Zeitfenster, darum eine dreimal so lange Basis" },
+      base: { kind: "base", range: [t0 - BASE_FACTOR * span, t0], short: "Basis", label: `${baseWeeks} Wochen davor`, why: "kurzes Fenster: dreifach lange Basis" },
       prev: { kind: "prev", range: [t0 - span, t0], short: "davor", label: "gleich langer Zeitraum davor", why: "direkt vorher, gleich lang" },
-      yoy: { kind: "yoy", range: [shiftYear(t0, -1), shiftYear(t1, -1)], short: "Vorjahr", label: "gleicher Zeitraum im Vorjahr", why: span > MEDIUM_SPAN ? "langes Zeitfenster, darum gleiche Jahreszeit" : "Saisonsport, darum gleiche Jahreszeit" },
+      yoy: { kind: "yoy", range: [shiftYear(t0, -1), shiftYear(t1, -1)], short: "Vorjahr", label: "gleicher Zeitraum im Vorjahr", why: span > MEDIUM_SPAN ? "langes Fenster: gleiche Jahreszeit" : "Saisonsport: gleiche Jahreszeit" },
     };
     if (mode === "custom" && choice.range && choice.range[1] > choice.range[0]) {
-      const c = { kind: "custom", range: choice.range.slice(), short: "Vergleich", label: "eigener Zeitraum", why: "von dir gesetzt" };
+      const c = { kind: "custom", range: choice.range.slice(), short: "Custom", label: "eigener Zeitraum", why: "von dir gesetzt" };
       const e = evaluate(runs, c, first);
       return Object.assign(c, { mode, count: e.count, thin: !e.ok, reason: c.why, fallback: false });
     }
@@ -246,7 +246,7 @@
       const c = C[order[i]];
       const e = evaluate(runs, c, first);
       if (e.ok) {
-        const reason = i === 0 ? c.why : `${C[order[0]].label} hat zu wenig Daten`;
+        const reason = i === 0 ? c.why : `${C[order[0]].short}: zu wenig Daten`;
         return Object.assign({}, c, { mode: "auto", count: e.count, thin: false, reason, fallback: i > 0 });
       }
     }

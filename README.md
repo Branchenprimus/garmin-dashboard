@@ -126,6 +126,11 @@ eigener Gruppe (in der Reihenfolge des Markierens) statt in ihrer Gruppe. Die Li
 für alle Sportarten (Kennzahlen, die eine Sportart nicht hat, fehlen dort) und bleibt im
 Browser (`laufanalyse.favorites`).
 
+Beim Verschieben ändert nichts seine Höhe: Kopfzeile (2 Zeilen), Vergleichstext
+(3 Zeilen: Zeitraum · Art · Grund/Hinweise) und Kacheln (Name 2 Zeilen, Änderung und
+Vergleichswert je 1 Zeile, Verlauf mit festem Platz) haben feste Zeilen; was nicht
+passt, endet mit „…“ und steht vollständig im Tooltip.
+
 Ein Vergleich braucht mindestens 3 Aktivitäten und muss zu mindestens der Hälfte in
 der aufgezeichneten Zeit liegen, sonst nimmt die App die nächste Möglichkeit; passt
 keine, steht „kein Vergleich“ da.

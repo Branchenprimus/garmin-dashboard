@@ -49,7 +49,7 @@
     }
   }
 
-  // Text of the change, e.g. "+6,2 %", "0:08 schneller", "+5 Pkt.".
+  // Text of the change, e.g. "+6,2 %", "0:08 schneller", "+1,3 km/h", "+5 Pkt.".
   function changeText(f, c, info) {
     if (c.level || show(f, Math.abs(c.diff), info)[0].replace(/[^1-9]/g, "") === "") return "unverändert";
     const sign = c.diff > 0 ? "+" : "−";
@@ -57,9 +57,9 @@
     if (f.delta === "pct" && c.rel != null) return `${sign}${n1.format(Math.abs(c.rel) * 100)} %`;
     switch (f.format) {
       case "metric": {
-        const faster = info.inverse ? c.diff < 0 : c.diff > 0;
-        const amount = info.inverse ? fmtPace(abs) : `${n1.format(abs)} km/h`;
-        return `${amount} ${faster ? "schneller" : "langsamer"}`;
+        // Pace: "0:08 schneller" (a minus would read wrong, less is faster). Speed: the sign is clear.
+        if (!info.inverse) return `${sign}${n1.format(abs)} km/h`;
+        return `${fmtPace(abs)} ${c.diff < 0 ? "schneller" : "langsamer"}`;
       }
       case "pct": return `${sign}${n0.format(abs)} Pkt.`;
       case "num1": return `${sign}${n1.format(abs)}`;
@@ -168,10 +168,19 @@
     if (node.textContent !== text) node.textContent = text;
   }
 
+  // A box of fixed single lines (spans, built once); the full text goes to the tooltip.
+  function setLines(node, lines) {
+    while (node.children.length < lines.length) node.append(el("span", "line"));
+    lines.forEach((text, i) => setText(node.children[i], text));
+    const title = lines.join("\n");
+    if (node.title !== title) node.title = title;
+  }
+
   function updateTile(f, info, cmp) {
     const t = tileFor(f.key);
     const label = f.format === "metric" ? `${info.metric} ${f.label}` : f.label;
     setText(t.label, label);
+    if (t.label.title !== label) t.label.title = label;
     const fav = favorites.includes(f.key);
     t.heart.setAttribute("aria-pressed", String(fav));
     t.heart.setAttribute("aria-label", fav ? `${label} aus den Favoriten entfernen` : `${label} zu den Favoriten`);
@@ -201,28 +210,32 @@
     }
 
     const c = Trends.change(f);
+    // Two fixed lines: the change (or why there is none), then the comparison value.
     let cls = "is-neutral";
     let strong = "";
-    let rest;
+    let rest = "";
     if (c) {
       const text = changeText(f, c, info);
       // Pace: the arrow points up when faster, like the chart (faster on top).
       const up = f.format === "metric" && info.inverse ? c.diff < 0 : c.diff > 0;
-      const arrow = text === "unverändert" ? "＝" : up ? "▲" : "▼";
+      const arrow = text === "unverändert" ? "=" : up ? "▲" : "▼";
       if (text !== "unverändert") cls = c.good === true ? "is-good" : c.good === false ? "is-bad" : "is-neutral";
       strong = `${arrow} ${text}`;
-      rest = ` · ${short} ${f.approx ? "≈" : ""}${show(f, f.prev, info)[0]}`;
-    } else if (f.prev != null) {
-      const [pv, pu] = show(f, f.prev, info);
-      rest = `${short} ${pv}${pu ? ` ${pu}` : ""}`;
-    } else {
-      rest = "kein Vergleich";
     }
-    const dsig = `${cls}|${strong}|${rest}`;
+    if (f.prev != null) {
+      const [pv, pu] = show(f, f.prev, info);
+      rest = `${short} ${f.approx ? "≈" : ""}${pv}`; // unit: at the value above
+      t.delta.dataset.unit = pu || "";
+    }
+    const first = strong || (f.prev == null ? "kein Vergleich" : f.value == null ? "nichts im Fenster" : "–");
+    const dsig = `${cls}|${first}|${rest}`;
     if (t.delta.dataset.sig !== dsig) {
       t.delta.dataset.sig = dsig;
       t.delta.className = `tile__delta ${cls}`;
-      t.delta.replaceChildren(...(strong ? [el("b", null, strong)] : []), rest);
+      const a = el(strong ? "b" : "span", "line", first);
+      const b = el("span", "line", rest || "\u00a0");
+      t.delta.replaceChildren(a, b);
+      t.delta.title = rest ? `${first} · ${rest}${t.delta.dataset.unit ? ` ${t.delta.dataset.unit}` : ""}` : first;
     }
 
     const ssig = f.spark ? f.spark.map((v) => (v == null ? "-" : v.toFixed(3))).join(",") : "";
@@ -277,8 +290,8 @@
     if (!Panel.isOpen("insights")) return;
     const input = app.trendInput();
     if (!input) {
-      ui.period.textContent = "Noch keine Daten.";
-      ui.compare.textContent = "";
+      setLines(ui.period, ["Noch keine Daten.", ""]);
+      setLines(ui.compare, ["", "", ""]);
       ui.groups.replaceChildren();
       layoutKey = "";
       return;
@@ -289,8 +302,11 @@
     renderTimeline(input, res);
     const weeks = Math.round(res.weeks);
     const d = app.formatDate;
-    setText(ui.period, `${info.label} · ${d(res.current[0])} – ${d(res.current[1])} · ${weeks} ${weeks === 1 ? "Woche" : "Wochen"} · ${res.count} ${res.count === 1 ? info.one : info.many}`);
-    setText(ui.compare, compareText(res, info));
+    setLines(ui.period, [
+      `${info.label} · ${d(res.current[0])} – ${d(res.current[1])}`,
+      `${weeks} ${weeks === 1 ? "Woche" : "Wochen"} · ${res.count} ${res.count === 1 ? info.one : info.many}`,
+    ]);
+    setLines(ui.compare, compareLines(res, info));
     renderGroups(res.groups, info, cmp);
   }
 
@@ -324,24 +340,30 @@
     scheduleRender();
   }
 
-  function compareText(res, info) {
+  // Three fixed lines (the box never changes its height while the windows move):
+  // what is compared · how it was chosen · why / notes.
+  function compareLines(res, info) {
     const cmp = res.comparison;
     const d = app.formatDate;
     if (!cmp) {
       return res.weeks > 52
-        ? "Kein Vergleich: Das Zeitfenster ist länger als ein Jahr, und davor gibt es nicht genug Daten. Fenster verkleinern oder oben einen Vergleich wählen."
-        : `Kein Vergleich: weder davor noch im Vorjahr gibt es genug Daten (mind. 3 ${info.many}). Oben lässt sich trotzdem ein Zeitraum wählen.`;
+        ? ["Kein Vergleich", "Fenster über 1 Jahr, davor zu wenig", "Fenster kürzen oder Zeitraum ziehen"]
+        : ["Kein Vergleich", `Davor/Vorjahr unter 3 ${info.many}`, "Oben lässt sich ein Zeitraum wählen"];
     }
     const n = `${cmp.count} ${cmp.count === 1 ? info.one : info.many}`;
-    let text = `Vergleich: ${d(cmp.range[0])} – ${d(cmp.range[1])} · ${n} · ${cmp.label}. `;
-    if (cmp.mode === "auto") text += `Auto: ${cmp.reason}.`;
-    else if (cmp.mode === "custom") text += "Selbst gesetzt, bleibt beim Verschieben des Fensters fest. „Auto“ setzt zurück.";
-    else text += "Selbst gewählt. „Auto“ setzt zurück.";
-    if (cmp.clipped) text += " Gerechnet ab deiner ersten Aktivität.";
-    if (cmp.count < 3) text += " Wenig Daten im Vergleich: Pfeile sind unsicher.";
+    const first = `Vergleich: ${d(cmp.range[0])} – ${d(cmp.range[1])} · ${n}`;
+    const second = cmp.mode === "auto" ? `Auto: ${cmp.label}`
+      : cmp.mode === "custom" ? "Custom: bleibt beim Verschieben fest"
+      : `${cmp.label} (gewählt)`;
+    const notes = [];
+    if (cmp.clipped) notes.push("ab 1. Aktivität");
+    if (cmp.count < 3) notes.push("wenig Daten");
     const [t0, t1] = res.current;
-    if (cmp.range[0] < t1 && cmp.range[1] > t0) text += " Überschneidet sich mit dem Zeitfenster.";
-    return text;
+    if (cmp.range[0] < t1 && cmp.range[1] > t0) notes.push("überlappt Fenster");
+    const third = notes.length ? notes.join(" · ")
+      : cmp.mode === "auto" ? cmp.reason
+      : "„Auto“ setzt zurück";
+    return [first, second, third[0].toUpperCase() + third.slice(1)];
   }
 
   // Timeline extent; frozen while a band is dragged so the scale doesn't move under the pointer.
