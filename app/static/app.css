@@ -341,6 +341,12 @@ body {
   .tool--reset:hover svg, .tool--settings:hover svg { transform: none; }
   .tool--insights:hover .trend, .tool--insights:hover .trend-head, .tool--export:hover .arrow { animation: none; }
 }
+/* Wide screens (all four names fit, measured: 1360 px): names always shown, only the icon
+   animations play on hover. Narrower: the names slide open on hover. */
+@media (min-width: 1360px) and (hover: hover) {
+  .tool { grid-template-columns: 1fr 20px; transition: border-color 120ms; }
+  .tool__label > span { opacity: 1; }
+}
 /* No hover on touch screens: icons only. */
 @media (hover: none) {
   .tool:hover { grid-template-columns: 0fr 20px; }
