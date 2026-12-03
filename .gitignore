@@ -6,3 +6,6 @@ __pycache__/
 .env.*
 !.env.example
 data/
+
+# test screenshots never belong in the repo root
+/*.png
