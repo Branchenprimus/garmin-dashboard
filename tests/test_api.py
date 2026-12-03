@@ -84,6 +84,17 @@ def test_index_sets_security_headers():
     assert response.headers["x-robots-tag"] == "noindex, nofollow"
 
 
+def test_favicons_are_served_for_browsers_that_skip_svg():
+    client = TestClient(app)
+    for path, kind in [("/favicon.ico", "image/x-icon"), ("/apple-touch-icon.png", "image/png"),
+                       ("/static/favicon-32.png", "image/png"), ("/static/favicon.svg", "image/svg+xml")]:
+        response = client.get(path)
+        assert response.status_code == 200, path
+        assert response.headers["content-type"].startswith(kind), path
+    html = client.get("/").text
+    assert 'rel="apple-touch-icon"' in html and "favicon-32.png" in html
+
+
 def test_demo_endpoint_returns_runs_and_zones_without_caching():
     response = TestClient(app).get("/api/demo")
     assert response.headers["cache-control"] == "no-store"

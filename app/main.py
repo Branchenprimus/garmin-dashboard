@@ -75,6 +75,16 @@ def create_app(settings: Settings | None = None, transport: httpx.BaseTransport 
     def index() -> FileResponse:
         return FileResponse(STATIC_DIR / "index.html")
 
+    # Browsers (Safari, iOS home screen) ask for these at the root, ignoring the SVG link.
+    @app.get("/favicon.ico", include_in_schema=False)
+    def favicon() -> FileResponse:
+        return FileResponse(STATIC_DIR / "favicon.ico", media_type="image/x-icon")
+
+    @app.get("/apple-touch-icon.png", include_in_schema=False)
+    @app.get("/apple-touch-icon-precomposed.png", include_in_schema=False)
+    def apple_touch_icon() -> FileResponse:
+        return FileResponse(STATIC_DIR / "apple-touch-icon.png", media_type="image/png")
+
     @app.get("/api/demo")
     def demo() -> dict:
         return {"source": "demo", "runs": list(demo_runs()), "hr_zones": DEMO_HR_ZONES}
