@@ -81,7 +81,7 @@ verankert, sodass neu synchronisierte Läufe sichtbar werden.
      Strecke, gilt für den Punkt das einfache Mittel.
 - Zugeordnet wird nach der Ø HF der Aktivität; ein Intervalltraining mit Ø HF in Z3
   landet also in Z3, auch wenn es Z2- und Z5-Abschnitte hatte (Garmin liefert in der
-  Suche keine Zeit-in-Zone je Aktivität).
+  Suche zwar Zeit je HF-Zone pro Aktivität, ausgewertet wird sie derzeit nicht).
 - Verschieben und Zoomen ändern nur die Ansicht; Daten werden nur bei HF-Filter
   oder Clusterstufe neu berechnet. Deshalb laufen Punkte im selben Frame mit.
 - Die Pace-Achse endet kurz nach den langsamsten 2 % (Gehpausen, GPS-Fehler);
@@ -103,7 +103,10 @@ Grund über die Kacheln (Details im Tooltip jeder Kachel):
 | über 1 Jahr | nur **davor** (das Vorjahr würde sich mit dem Fenster überlappen) |
 
 Über den Kacheln zeigt ein Zeitstrahl die ganze Historie der Sportart (Striche =
-Aktivitäten) mit Zeitfenster (Akzentfarbe) und Vergleich (grau). Selbst wählen:
+Aktivitäten) mit Zeitfenster (Akzentfarbe) und Vergleich (grau). Das Zeitfenster lässt
+sich dort wie der Schieberegler der Hauptgrafik verschieben und an den Griffen in der
+Länge ziehen (mindestens 1 Woche; Tastatur wie unten); die Grafik zieht mit. Vergleich
+selbst wählen:
 Chips **Auto / Basis / davor / Vorjahr** (wandern mit dem Fenster mit; bei Auto ist die
 gewählte Variante gestrichelt markiert) oder den Vergleichsbalken verschieben und an
 den Kanten in der Länge ziehen (Tastatur: ←/→ eine Woche, mit Umschalt die Länge). Ein
@@ -112,6 +115,11 @@ gilt je Sportart und bleibt im Browser (`laufanalyse.compare`); „Auto“ setzt
 Werte, die mit der Länge wachsen (längste Einheit, Serie, Pause), werden bei anders
 langen Vergleichen fensterweise gemittelt und mit „≈“ markiert, wenn die Längen nicht
 aufgehen. Zeiträume, die vor der ersten Aktivität beginnen, zählen erst ab dieser.
+
+Das Herz auf jeder Kachel setzt sie auf die Favoritenliste: Favoriten stehen ganz oben in
+eigener Gruppe (in der Reihenfolge des Markierens) statt in ihrer Gruppe. Die Liste gilt
+für alle Sportarten (Kennzahlen, die eine Sportart nicht hat, fehlen dort) und bleibt im
+Browser (`laufanalyse.favorites`).
 
 Ein Vergleich braucht mindestens 3 Aktivitäten und muss zu mindestens der Hälfte in
 der aufgezeichneten Zeit liegen, sonst nimmt die App die nächste Möglichkeit; passt

@@ -9,7 +9,7 @@
   <link rel="icon" href="/static/favicon-32.png" type="image/png" sizes="32x32">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
   <script src="/static/theme.js?v=1"></script>
-  <link rel="stylesheet" href="/static/app.css?v=19">
+  <link rel="stylesheet" href="/static/app.css?v=20">
 </head>
 <body>
   <header class="bar">
@@ -67,7 +67,10 @@
               </div>
               <div class="cmp__line" id="cmp-line">
                 <svg class="cmp__ticks" id="cmp-ticks" viewBox="0 0 1000 10" preserveAspectRatio="none" aria-hidden="true"></svg>
-                <div class="cmp__win" id="cmp-win" title="Zeitfenster im Diagramm"></div>
+                <div class="cmp__win" id="cmp-win" tabindex="0" role="group" aria-label="Zeitfenster: ziehen zum Verschieben, Kanten ziehen für die Länge; Pfeiltasten verschieben um eine Woche, mit Umschalt ändern sie die Länge">
+                  <span class="cmp__edge cmp__edge--a" data-edge="a"></span>
+                  <span class="cmp__edge cmp__edge--b" data-edge="b"></span>
+                </div>
                 <div class="cmp__band" id="cmp-band" tabindex="0" role="group" aria-label="Vergleichszeitraum: ziehen zum Verschieben, Kanten ziehen für die Länge; Pfeiltasten verschieben um eine Woche, mit Umschalt ändern sie die Länge">
                   <span class="cmp__edge cmp__edge--a" data-edge="a"></span>
                   <span class="cmp__edge cmp__edge--b" data-edge="b"></span>
@@ -276,10 +279,10 @@
   <script src="/static/view.js?v=2"></script>
   <script src="/static/local.js?v=6"></script>
   <script src="/static/trends.js?v=3"></script>
-  <script src="/static/app.js?v=28"></script>
+  <script src="/static/app.js?v=29"></script>
   <script src="/static/panel.js?v=1"></script>
   <script src="/static/settings.js?v=6"></script>
   <script src="/static/export.js?v=2"></script>
-  <script src="/static/insights.js?v=5"></script>
+  <script src="/static/insights.js?v=6"></script>
 </body>
 </html>

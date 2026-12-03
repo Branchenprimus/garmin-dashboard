@@ -1693,6 +1693,19 @@
     onChange: (fn) => listeners.add(fn),
     onView: (fn) => viewListeners.add(fn),
     // Input for the trends panel: the current sport's activities and time window.
+    // Sets the time window by dates (from the trends timeline), clamped to the axis like the slider.
+    // Moves the chart's time window. resize: each end stops at the data's edge; otherwise the
+    // window keeps its length and slides. Returns the window actually set.
+    setTimeWindow: ([a, b], resize = false) => {
+      if (!chart || !state.bounds) return null;
+      const [lo, hi] = state.bounds.t;
+      if (resize) { a = Math.max(lo, a); b = Math.min(hi, b); }
+      const span = Math.min(hi - lo, Math.max(7 * DAY, b - a));
+      const start = Math.max(lo, Math.min(hi - span, a));
+      const pct = (t) => ((t - lo) / (hi - lo)) * 100;
+      chart.dispatchAction({ type: "dataZoom", dataZoomId: "dzX", start: pct(start), end: pct(start + span) });
+      return [start, start + span];
+    },
     trendInput: () => (state.bounds ? {
       sport: state.sport,
       info: SPORTS[state.sport],
