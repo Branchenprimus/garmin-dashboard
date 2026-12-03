@@ -593,6 +593,11 @@ body {
 .wizard__panel[hidden] { display: none; }
 .wizard__panel p { margin: 0; }
 .wizard__list { display: grid; gap: 14px; margin: 0; padding-left: 1.3em; }
+.button--link { display: inline-flex; align-items: center; text-decoration: none; }
+@media (max-width: 640px) { /* sync button and key link side by side on phones too */
+  #sync-now-row { gap: 8px; flex-wrap: nowrap; }
+  #sync-now-row .button { padding: 8px 10px; font-size: 0.88rem; white-space: nowrap; }
+}
 .wizard__link { display: inline-flex; align-items: center; margin-top: 8px; text-decoration: none; }
 .wizard__progress { color: var(--text-secondary); }
 .wizard__done { font-size: 1.05rem; font-weight: 600; }
