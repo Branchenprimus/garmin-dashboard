@@ -154,8 +154,9 @@ Das durchgestrichene Auge daneben blendet eine Kachel aus (auch die Intensitäts
 hat eins): Sie rutscht nach unten in den grauen Bereich „Ausgeblendet“ und rechnet dort
 gedimmt weiter; das Auge holt sie zurück. Eine Kennzahl ist entweder Favorit oder
 ausgeblendet; das Herz auf einer ausgeblendeten Kachel blendet sie wieder ein. Gespeichert
-wie die Favoriten für alle Sportarten (`laufanalyse.hidden`). Jeder Abschnitt hat so viele
-Spalten wie Kacheln (3–4), damit die Reihen bis an den Rand reichen.
+wie die Favoriten für alle Sportarten (`laufanalyse.hidden`). Höchstens drei Kacheln je Reihe,
+jede ein Drittel breit (schmale Leiste: weniger, mindestens 160 px); eine vierte beginnt die
+nächste Reihe in derselben Breite, statt sich zu strecken.
 
 Beim Verschieben ändert nichts seine Höhe: Vergleichs-/Fensterzeile (je 1 Zeile,
 nebeneinander oder bei schmaler Leiste untereinander) und Kacheln (Name 2 Zeilen, Änderung und
