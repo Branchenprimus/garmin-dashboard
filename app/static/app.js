@@ -194,6 +194,35 @@
   // Single quotes only: ECharts writes the family into SVG attributes as is (export).
   const FONT = getComputedStyle(document.body).fontFamily.replace(/"/g, "'");
 
+  // The time axis as it is being laid out (the zoom state can lag a frame behind): visible span
+  // and value -> pixel. null outside a chart render (e.g. the export, which shows everything).
+  function xAxisNow() {
+    try {
+      const axis = chart && chart.getModel().getComponent("xAxis", 0).axis;
+      if (!axis) return null;
+      const [t0, t1] = axis.scale.getExtent();
+      const [left, right] = axis.getExtent();
+      return { span: t1 - t0, left: Math.min(left, right), right: Math.max(left, right), px: (t) => left + ((t - t0) / (t1 - t0)) * (right - left) };
+    } catch (e) {
+      return null;
+    }
+  }
+
+  // Time axis labels. Under ~2.5 months days ("01.12."), else months - and then only at month
+  // starts: ECharts also ticks mid-month, which would repeat "Jan 26". axisNow() gives the span
+  // and, for the live chart, pixel positions: a label centred closer to the plot's edge than half
+  // its width would hang outside and is left out.
+  function timeLabel(axisNow) {
+    return (v) => {
+      const d = new Date(v);
+      const axis = axisNow();
+      if (axis && axis.px && (axis.px(v) < axis.left + 26 || axis.px(v) > axis.right - 26)) return "";
+      if ((axis ? axis.span : Infinity) < 75 * DAY) return `${String(d.getDate()).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")}.`;
+      if (d.getDate() !== 1) return "";
+      return `${MONTHS[d.getMonth()]} ${String(d.getFullYear()).slice(2)}`;
+    };
+  }
+
   function volumeColor(km, ref, ramp) {
     if (!(km > 0)) return null;
     const x = Math.min(1, km / (ref || 1)) * (ramp.length - 1);
@@ -661,12 +690,7 @@
           fontSize: 13,
           hideOverlap: true,
           // Months; zoomed in to under ~2.5 months days, so labels don't repeat ("Sep 25" x 8).
-          formatter: (v) => {
-            const d = new Date(v);
-            const span = state.bounds ? ((state.xPct[1] - state.xPct[0]) / 100) * (state.bounds.t[1] - state.bounds.t[0]) : Infinity;
-            if (span < 75 * DAY) return `${String(d.getDate()).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")}.`;
-            return `${MONTHS[d.getMonth()]} ${String(d.getFullYear()).slice(2)}`;
-          },
+          formatter: timeLabel(xAxisNow),
         },
       },
       yAxis: Object.assign({
@@ -1681,6 +1705,7 @@
     opt.grid = { left, right, top, bottom: STRIP_BELOW + 62 }; // room for axis labels and the km keys below
     opt.xAxis.min = t[0];
     opt.xAxis.max = t[1];
+    opt.xAxis.axisLabel = Object.assign({}, opt.xAxis.axisLabel, { formatter: timeLabel(() => ({ span: t[1] - t[0] })) });
     Object.assign(opt.yAxis, { min: y[0], max: y[1], name: s.axis, nameGap: 54 });
     opt.yAxis.axisLabel = Object.assign({}, opt.yAxis.axisLabel, { showMinLabel: true, showMaxLabel: true });
     // Without handles the bar shows no numbers: put the HR extent into its end labels.
