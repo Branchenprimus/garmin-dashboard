@@ -306,19 +306,33 @@
     return dayMonth.format(a) === dayMonth.format(last) ? dayMonth.format(a) : `${dayMonth.format(a)}–${dayMonth.format(last)}`;
   }
 
-  // What the hovered bin i (of n) compares with: the comparison's same bin when the figure has a
-  // comparison line; else the whole comparison, for a sum its share per bin. null: no comparison.
-  function hoverRef(f, i, n) {
-    if (f.prevSpark) return f.prevSpark[i] == null ? null : f.prevSpark[i];
-    if (f.prev == null) return null;
-    return f.sum ? f.prev / n : f.prev;
+  // Hover over sparkline point v of bin [a, b): what the tile then says. ref: the figure's
+  // sparkRef, the comparison's normal level (sums: its weekly average; else its value), the same
+  // for every point, so the comparison is always meaningful whatever its length. short: the
+  // comparison's name ("Basis", "Vorjahr" ...). Returns {first, second, cls}.
+  function hoverText(f, v, ref, info, short, bin) {
+    let first = "kein Vergleich";
+    let cls = "is-neutral";
+    if (v != null && ref != null) {
+      const c = Trends.change({ value: v, prev: ref, better: f.better, level: false });
+      const text = changeText(f, c, info);
+      const up = f.format === "metric" && info.inverse ? c.diff < 0 : c.diff > 0;
+      first = `${text === "unverändert" ? "=" : up ? "▲" : "▼"} ${text}`;
+      if (text !== "unverändert") cls = c.good === true ? "is-good" : c.good === false ? "is-bad" : "is-neutral";
+    }
+    // Sums are per week; a bin of several weeks says so.
+    const perWeek = f.sum && bin[1] - bin[0] > 8 * DAY ? " (je Woche)" : "";
+    // A weekly average of a count (3,6 activities) needs its decimal.
+    const refValue = f.format === "num0" && f.sum && Math.abs(ref) < 10 ? n1.format(ref) : ref == null ? "" : show(f, ref, info)[0];
+    const refText = ref == null ? "" : f.refWeekly || f.sum ? ` · ${short} Ø ${refValue} je Woche` : ` · ${short} ${refValue}`;
+    return { first, second: `${binText(bin)}${perWeek}${refText}`, cls };
   }
 
   const api = {
     DAY, MONTHS, fmtPace, windowValues, pctOf, quantile, stripRef, yearRef, computeBounds, rebaseWindow,
     pickPace, optionalNumber, parseRuns, stripRows, symbolSize, hexToRgb, rampAt, volumeColor,
     shiftUnit, blockRange, presetEnd, canStep, quarterName, blockLabel, blockLabelShort,
-    show, changeText, binText, hoverRef,
+    show, changeText, binText, hoverText,
   };
   if (typeof module === "object" && module.exports) {
     module.exports = api;

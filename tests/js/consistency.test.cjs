@@ -143,12 +143,13 @@ for (const [sport, inverse, seed] of [["run", true, 7], ["bike", false, 11], ["s
       for (const [tot, rate] of [["kmTotal", "kmWeek"], ["hoursTotal", "hoursWeek"], ["count", "sessionsWeek"]]) {
         assert.equal(fig(res, tot).level, fig(res, rate).level, `${what} ${tot} verdict`);
       }
-      // Sparkline bins tile the window, and the sum sparklines add up to the totals.
+      // Sparkline bins tile the window; sum sparklines are per week and add up to the totals.
       assert.equal(res.bins[0][0], a);
       close(res.bins[res.bins.length - 1][1], b, `${what} bins end`);
+      const binW = res.bins[0][1] - res.bins[0][0];
       for (const k of ["kmTotal", "hoursTotal", "count", "calories"]) {
         const f = fig(res, k);
-        if (f.spark) close(f.spark.reduce((x, v) => x + v, 0), f.value, `${what} ${k} spark`);
+        if (f.spark) close(f.spark.reduce((x, v) => x + v, 0) * (binW / WEEK), f.value, `${what} ${k} spark`);
       }
       // The comparison: same recount over its range (one piece) and comparison bins tile it.
       if (res.comparison) {
@@ -161,33 +162,36 @@ for (const [sport, inverse, seed] of [["run", true, 7], ["bike", false, 11], ["s
           if (f && f.prev != null && !res.comparison.clipped) close(f.prev, prev[k], `${what} prev ${k}`);
         }
         if (onePiece && !res.comparison.clipped) close(fig(res, "kmTotal").prev, prev.kmTotal, `${what} prev kmTotal`);
-        const km = fig(res, "kmTotal");
-        if (km.prevSpark && !res.comparison.clipped) {
-          // Scaled to the window's bin length: together they make the comparison per window length.
-          close(km.prevSpark.reduce((x, v) => x + v, 0), prev.kmTotal * (span / (p1 - p0)), `${what} prev spark`);
+        // The dashed line: sums at the comparison's weekly average, rates and averages at its value.
+        for (const k of ["kmTotal", "hoursTotal", "count", "kmWeek", "hoursWeek", "paceAvg", "hrAvg"]) {
+          const f = fig(res, k);
+          if (!f.spark || f.prev == null || res.comparison.clipped) continue;
+          const want = { kmTotal: prev.kmWeek, hoursTotal: prev.hoursWeek, count: prev.sessionsWeek }[k] ?? prev[k];
+          close(f.sparkRef, want, `${what} sparkRef ${k}`);
         }
       }
     }
   });
 }
 
-test("hover: a bin compares with the same bin of the comparison, texts agree with the tiles", () => {
+test("hover: every point compares with the comparison's normal level, texts agree with the values", () => {
   const runs = history("run", 7);
   const [a, b] = C.blockRange({ unit: "quarter", anchor: [C.shiftUnit(END, "quarter", -1), END], n: 0 });
   const res = T.compute({ runs, window: [a, b], zones: null, sport: "run", inverse: true, now: NOW });
   const info = { fmt: C.fmtPace, unit: "min/km", inverse: true };
-  const n = res.bins.length;
+  let checked = 0;
   for (const f of res.groups.flatMap((g) => g.figures)) {
     if (!f.spark) continue;
-    for (let i = 0; i < n; i++) {
-      const ref = C.hoverRef(f, i, n);
-      if (f.prevSpark) assert.equal(ref, f.prevSpark[i]);
-      if (ref == null || f.spark[i] == null) continue;
-      const c = T.change({ value: f.spark[i], prev: ref, better: f.better, level: false });
-      const text = C.changeText(f, c, info);
-      // Direction in the text follows the sign of the difference.
-      if (text !== "unverändert" && f.format !== "metric") assert.equal(text[0], c.diff > 0 ? "+" : "−", `${f.key} ${i}`);
-      if (f.format === "metric" && text !== "unverändert") assert.match(text, c.diff < 0 ? /schneller$/ : /langsamer$/);
-    }
+    res.bins.forEach((bin, i) => {
+      const v = f.spark[i];
+      const h = C.hoverText(f, v, f.sparkRef, info, "Basis", bin);
+      if (v == null || f.sparkRef == null) { assert.equal(h.first, "kein Vergleich"); return; }
+      checked++;
+      const diff = v - f.sparkRef;
+      if (h.first.endsWith("unverändert")) return;
+      if (f.format === "metric") assert.match(h.first, diff < 0 ? /schneller$/ : /langsamer$/, `${f.key} ${i}`);
+      else assert.ok(h.first.includes(diff > 0 ? "+" : "−"), `${f.key} ${i}: ${h.first}`);
+    });
   }
+  assert.ok(checked > 50);
 });

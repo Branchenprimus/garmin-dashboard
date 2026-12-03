@@ -248,13 +248,24 @@ test("change texts: signs, pace words, percent and the rounding to 'unverändert
   assert.equal(C.changeText({ format: "km" }, ch(20, 10, "up", true), run), "unverändert");
 });
 
-test("hover: bin text and what a bin compares with", () => {
+test("hover: bin text, per-week note and the comparison's normal level", () => {
   assert.equal(C.binText([d(2026, 12, 1), d(2026, 12, 2)]), "01.12.");
   assert.equal(C.binText([d(2026, 11, 30), d(2026, 12, 7)]), "30.11.–06.12.");
-  const line = { prevSpark: [3, null, 5], prev: 12, sum: true };
-  assert.equal(C.hoverRef(line, 0, 3), 3);
-  assert.equal(C.hoverRef(line, 1, 3), null);
-  assert.equal(C.hoverRef({ prev: 12, sum: true }, 0, 4), 3); // a sum: its share per bin
-  assert.equal(C.hoverRef({ prev: 5.5 }, 0, 4), 5.5); // a mean: the whole comparison
-  assert.equal(C.hoverRef({ prev: null }, 0, 4), null);
+  const run = { fmt: C.fmtPace, unit: "min/km", inverse: true };
+  const week = [d(2026, 11, 30), d(2026, 12, 7)];
+  const twoWeeks = [d(2026, 11, 23), d(2026, 12, 7)];
+  const km = { format: "km", sum: true, better: "up" };
+  assert.deepEqual(C.hoverText(km, 42, 35, run, "Basis", week),
+    { first: "▲ +7,0 km", second: "30.11.–06.12. · Basis Ø 35,0 je Woche", cls: "is-good" });
+  assert.deepEqual(C.hoverText(km, 30, 35, run, "Basis", twoWeeks),
+    { first: "▼ −5,0 km", second: "23.11.–06.12. (je Woche) · Basis Ø 35,0 je Woche", cls: "is-bad" });
+  const pace = { format: "metric", better: "down" };
+  assert.deepEqual(C.hoverText(pace, 5.5, 5.75, run, "Vorjahr", twoWeeks),
+    { first: "▲ 0:15 schneller", second: "23.11.–06.12. · Vorjahr 5:45", cls: "is-good" });
+  assert.deepEqual(C.hoverText({ format: "num0", unit: "bpm", better: "none" }, 150, 150.2, run, "davor", week),
+    { first: "= unverändert", second: "30.11.–06.12. · davor 150", cls: "is-neutral" });
+  assert.deepEqual(C.hoverText(km, 42, null, run, "Basis", week), { first: "kein Vergleich", second: "30.11.–06.12.", cls: "is-neutral" });
+  assert.equal(C.hoverText(km, null, 35, run, "Basis", week).first, "kein Vergleich");
+  assert.equal(C.hoverText({ format: "num0", sum: true, better: "up" }, 5, 3.6, run, "davor", week).second, "30.11.–06.12. · davor Ø 3,6 je Woche");
+  assert.equal(C.hoverText({ format: "km", better: "up", refWeekly: true }, 18, 21.25, run, "davor", week).second, "30.11.–06.12. · davor Ø 21,3 je Woche");
 });

@@ -27,6 +27,7 @@ Läufe, Radfahrten oder Schwimmeinheiten (Datum × Pace bzw. Tempo, Farbe = Ø H
 | Touchpad-Pinch / Strg+Mausrad / Cmd+Mausrad | ändert die Größe des Zeitfensters um den Cursor; mit Shift die Pace-Achse (Touchscreen-Pinch zoomt wie bisher beide Achsen). Safari-Gesten werden ebenfalls ausgewertet; `#debug-wheel` an der URL zeigt die rohen Wheel-Events zur Fehlersuche |
 | Linker / unterer Slider | Pace- bzw. Datumsfenster; die breiten Griffe an den Enden ändern die Größe, Fläche verschiebt |
 | Farbbalken oben | Farbskala der Ø Herzfrequenz und zugleich HF-Filter (zwei Griffe) |
+| km-Farbskalen (Wochen-km … Jahres-km) | nur in voller Größe; passt sie nicht in eine Zeile, wird sie ausgeblendet |
 | Legende | Garmin-HF-Zonen ein-/ausblenden |
 | Rechte Leiste | 10 Cluster-Stufen (1, 2, 3, 4, 5, 6, 8, 10, 15, 20) als Mini-Grafik mit *n* Punkten; Klick auf Stufe *n* fasst je *n* zeitlich aufeinanderfolgende Aktivitäten **innerhalb einer HF-Zone** zusammen. Tastatur: 1–9 und 0 wählen die Stufen der Reihe nach (1→1 … 6→6, 7→8, 8→10, 9→15, 0→20) |
 | Werkzeuge oben rechts | Nur Icons: Entwicklung, Export, Einstellungen, ganz rechts Zurücksetzen (linksdrehender Pfeil). Ab 1640 px Fensterbreite (dann passen Volumenskalen und alle Namen in die zweite Kopfzeile) stehen die Namen immer daneben; schmaler schiebt sich der Knopf beim Darüberfahren (oder Tastaturfokus) nach links auf und zeigt seinen Namen. Beim Darüberfahren spielt immer eine kleine passende Animation (Trendlinie zeichnet sich, Pfeil wippt nach unten, Zahnrad dreht, Pfeil dreht links herum); ohne Animation bei „Bewegung reduzieren“, auf Touchgeräten nur Icons |
@@ -178,15 +179,18 @@ Mittelwerte (Pace, Effizienz, Trainingseffekt) und Je-Woche-Werte werden mit dem
 Standardfehler beider Zeiträume geprüft (Änderung ≥ 1,65 Standardfehler, also etwa
 95 %); sonst steht „unverändert“ da. Für Werte ohne Streuung gelten Mindeständerungen
 (längste Einheit 5 %, Serie 1 Woche, Pause 2 Tage, VO2max 1).
-Der Verlauf unter jeder Kachel zeigt die Wochen des Fensters (höchstens 26 Punkte),
-oben ist immer besser. Darunter liegt grau gestrichelt der Vergleichszeitraum, in gleich
-vielen Abschnitten und auf derselben Skala (ist der Vergleich länger, etwa die Basis, sind seine
-Abschnitte länger; Summen werden dann auf die Abschnittslänge des Fensters umgerechnet).
+Der Verlauf unter jeder Kachel zeigt die Wochen des Fensters (höchstens 26 Punkte; längere
+Fenster fassen mehrere Wochen zu einem Punkt zusammen), oben ist immer besser. Summen (km,
+Dauer, Einheiten, Höhenmeter, Kalorien) sind je Punkt auf eine Woche umgerechnet. Die grau
+gestrichelte waagerechte Linie ist das Normalniveau des Vergleichszeitraums auf derselben
+Skala: bei Summen dessen Ø je Woche, bei der längsten Einheit die Ø längste je Woche, sonst
+sein Wert (z. B. Ø Pace). So ist der Vergleich bei jeder Länge eindeutig („war diese Woche
+über oder unter meinem Normalwert?“); ein Abschnitt-zu-Abschnitt-Vergleich wäre bei einem
+längeren Vergleich (Basis) willkürlich.
 Fährt man über einen Verlauf (oder über die Säulen der Intensitätskarte), markiert eine
-senkrechte Linie mit je einem Punkt auf beiden Linien denselben Abschnitt in allen Kacheln; jede
-zeigt dann den Wert dieses Abschnitts, die Änderung gegen denselben Abschnitt des Vergleichs und
-die Daten (Tooltip: beide Zeiträume). Ohne Vergleichslinie (z. B. VO2max ohne Werte im Vergleich)
-steht der Abschnitt gegen den ganzen Vergleich, Summen gegen dessen Anteil je Abschnitt („Ø“).
+senkrechte Linie mit Punkt denselben Abschnitt in allen Kacheln; jede zeigt dann den Wert
+dieses Abschnitts, die Änderung gegen das Normalniveau und die Daten
+(„30.09.–06.10. · Basis Ø 37,5 je Woche“; mehrwöchige Abschnitte: „(je Woche)“).
 Die Säule der Intensitätskarte hebt sich hervor. Die Kacheln rechnen beim Verschieben und Zoomen live mit
 (einmal je Bildschirm-Frame).
 

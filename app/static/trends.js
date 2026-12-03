@@ -265,7 +265,7 @@
           { key: "paceAvg", label: "im Schnitt", hint: inverse ? "Gesamtdauer durch Gesamtdistanz (nach Strecke gewichtet)" : "Gesamtdistanz durch Gesamtdauer (nach Zeit gewichtet)", format: "metric", better: inverse ? "down" : "up", delta: "abs", value: (rs) => weighted(rs, "pace", inverse ? "distance" : "duration"), samples: (rs) => rs.map((r) => r.pace) },
           { key: "hrAvg", label: "Ø Herzfrequenz", hint: "nach Dauer gewichtet", format: "num0", unit: "bpm", better: "none", delta: "abs", minChange: { abs: 2 }, value: (rs) => weighted(rs, "hr", "duration"), samples: (rs) => rs.map((r) => r.hr) },
           ...(sport === "swim" ? [] : [
-            { key: "climbPerKm", label: "Ø Höhenmeter je km", hint: "wie hügelig: Höhenmeter geteilt durch Strecke", format: "num1", unit: "m/km", better: "none", delta: "pct", needs: "elevation", value: (rs) => { const w = rs.filter((r) => has(r.elevation) && r.distance > 0); return w.length ? total(w, "elevation") / total(w, "distance") : null; }, samples: (rs) => rs.filter((r) => has(r.elevation) && r.distance > 0).map((r) => r.elevation / r.distance) },
+            { key: "climbPerKm", label: "Ø Höhenmeter je km", hint: "wie hügelig: Höhenmeter geteilt durch Strecke", format: "num1", unit: "m/km", better: "none", delta: "pct", zero: false, needs: "elevation", value: (rs) => { const w = rs.filter((r) => has(r.elevation) && r.distance > 0); return w.length ? total(w, "elevation") / total(w, "distance") : null; }, samples: (rs) => rs.filter((r) => has(r.elevation) && r.distance > 0).map((r) => r.elevation / r.distance) },
           ]),
           // Per week: comparable across periods of any length.
           { key: "kmWeek", label: "km je Woche", format: "km", better: "up", delta: "pct", value: (rs, a, b) => total(rs, "distance") / weeks(a, b), samples: perWeek((w) => total(w, "distance")) },
@@ -301,7 +301,7 @@
         title: "Garmin",
         figures: [
           { key: "vo2max", label: "VO2max", format: "num0", better: "up", delta: "abs", spark: "last", minChange: { abs: 1 }, value: (rs) => latest(rs, "vo2max") },
-          { key: "te", label: "Ø Aerober Trainingseffekt", format: "num1", better: "none", delta: "abs", value: (rs) => mean(rs.map((r) => r.teAerobic).filter(has)), samples: (rs) => rs.map((r) => r.teAerobic).filter(has) },
+          { key: "te", label: "Ø Aerober Trainingseffekt", format: "num1", better: "none", delta: "abs", zero: false, value: (rs) => mean(rs.map((r) => r.teAerobic).filter(has)), samples: (rs) => rs.map((r) => r.teAerobic).filter(has) },
           { key: "load", label: "Trainingsbelastung je Woche", format: "int", better: "none", delta: "pct", needs: "load", value: (rs, a, b) => sum(rs.map((r) => r.load || 0)) / weeks(a, b), samples: perWeek((w) => sum(w.map((r) => r.load || 0))) },
           { key: "maxHrAvg", label: "Ø maximale HF", format: "num0", unit: "bpm", better: "none", delta: "abs", needs: "maxHr", minChange: { abs: 2 }, value: (rs) => mean(rs.map((r) => r.maxHr).filter(has)), samples: (rs) => rs.map((r) => r.maxHr).filter(has) },
           ...(sport === "run" ? [
@@ -451,11 +451,6 @@
     const binW = span / nb;
     const bins = Array.from({ length: nb }, (_, i) => [t0 + i * binW, t0 + (i + 1) * binW]);
     const binRuns = bins.map(([a, b]) => cur.filter((r) => r.t >= a && r.t < b));
-    // The comparison in as many bins as the window (its second sparkline, point by point under
-    // the hover line). A longer comparison has longer bins: sums are scaled to the window's bin.
-    const cmpBinW = (p1 - p0) / nb;
-    const cmpBins = cmp ? Array.from({ length: nb }, (_, i) => [p0 + i * cmpBinW, p0 + (i + 1) * cmpBinW]) : null;
-    const cmpBinRuns = cmpBins ? cmpBins.map(([a, b]) => prev.filter((r) => r.t >= a && r.t < b)) : null;
 
     const zoneData = runs.some((r) => r.zoneS);
     const withIntensity = garminZones && zoneData;
@@ -473,21 +468,32 @@
         }
         if (!has(value) && !has(before)) continue;
         let spark = null;
-        let prevSpark = null;
+        let sparkRef = null;
         if (f.spark !== false) {
-          // Empty bin: 0 for sums and rates, a gap for averages.
+          // Empty bin: 0 for sums and rates, a gap for averages. Sums are per week (a bin is
+          // about a week, longer windows bundle several), so every point reads the same.
           const zero = f.zero != null ? f.zero : ["km", "hours", "num1", "int"].includes(f.format);
-          const series = (list, runsOf, scale) => list.map(([a, b], i) => {
-            const rs = runsOf[i];
+          const scale = f.sum ? WEEK / binW : 1;
+          spark = bins.map(([a, b], i) => {
+            const rs = binRuns[i];
             if (!rs.length) return zero ? 0 : null;
             const v = f.value(rs, a, b);
             return has(v) ? v * scale : null;
           });
-          spark = series(bins, binRuns, 1);
           if (spark.filter(has).length < 2) spark = null;
-          if (spark && cmpBins && prev.length) {
-            prevSpark = series(cmpBins, cmpBinRuns, f.sum && cmpBinW > 0 ? binW / cmpBinW : 1);
-            if (prevSpark.filter(has).length < 2) prevSpark = null;
+          // What a point compares with (dashed line, hover): the comparison's normal level. Sums:
+          // its weekly average; per-period figures (longest): their mean over its weeks; else
+          // the comparison's value.
+          if (spark && prev.length && has(before)) {
+            if (f.sum) sparkRef = (f.value(prev, p0, p1) * WEEK) / (p1 - p0);
+            else if (f.perSpan) {
+              const vals = [];
+              for (let w = p0; w + WEEK / 2 <= p1; w += WEEK) {
+                const rs = prev.filter((r) => r.t >= w && r.t < Math.min(p1, w + WEEK));
+                if (rs.length) vals.push(f.value(rs, w, Math.min(p1, w + WEEK)));
+              }
+              sparkRef = mean(vals.filter(has));
+            } else sparkRef = before;
           }
         }
         // Length-dependent figures against a period of another length are only approximate.
@@ -513,8 +519,8 @@
           level,
           approx,
           spark,
-          prevSpark,
-          prevBins: prevSpark ? cmpBins : null,
+          sparkRef: has(sparkRef) ? sparkRef : null,
+          refWeekly: Boolean(f.sum || f.perSpan), // sparkRef is a weekly average
         });
       }
       return { key: g.key, title: g.title, figures };

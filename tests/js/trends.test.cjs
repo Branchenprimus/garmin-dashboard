@@ -266,19 +266,38 @@ test("Basisdaten: totals, weighted averages, Garmin extras only when present", (
   assert.equal(fig(swim, "climbPerKm"), undefined);
 });
 
-test("sparklines: the comparison in the same bins, sums scaled to the window's bin", () => {
-  // 10 km every Monday for 12 weeks; window = last 2 weeks, base = 6 weeks before (3x longer bins)
+test("sparklines: sums per week, compared with the comparison's weekly average", () => {
+  // 10 km every Monday, the last two weeks 20 km; window = last 2 weeks, base = the 6 weeks before
   const runs = [];
-  for (let w = 0; w < 12; w++) runs.push(run(w * 7, { distance: 10 }));
+  for (let w = 0; w < 12; w++) runs.push(run(w * 7, { distance: w >= 10 ? 20 : 10, pace: w >= 10 ? 5 : 6 }));
   const res = T.compute({ runs, window: [MON + 70 * DAY, MON + 84 * DAY], zones: ZONES, sport: "run", inverse: true, now: MON + 84 * DAY });
   assert.equal(res.comparison.kind, "base");
   const km = fig(res, "kmTotal");
   assert.equal(km.spark.length, res.bins.length);
-  assert.equal(km.prevSpark.length, km.spark.length);
-  assert.deepEqual(km.spark, [10, 10]);
-  // each comparison bin is 3 weeks with 30 km: scaled to one week -> 10
-  assert.deepEqual(km.prevSpark.map((v) => Math.round(v * 10) / 10), [10, 10]);
-  // rates are not scaled; the comparison bins are returned for the hover dates
-  assert.deepEqual(fig(res, "kmWeek").prevSpark.map((v) => Math.round(v * 10) / 10), [10, 10]);
-  assert.equal(km.prevBins.length, 2);
+  assert.deepEqual(km.spark, [20, 20]);
+  // the base is three times as long: 60 km in 6 weeks -> 10 km per week, whatever its length
+  assert.equal(km.sparkRef, 10);
+  assert.equal(fig(res, "kmWeek").sparkRef, 10);
+  assert.equal(fig(res, "count").sparkRef, 1);
+  // the longest activity per point compares with the typical longest per week, not the overall one
+  assert.equal(fig(res, "longest").sparkRef, 10);
+  assert.equal(fig(res, "longest").refWeekly, true);
+  assert.equal(fig(res, "paceAvg").refWeekly, false);
+  // averages compare with the comparison's own value (the tile's "davor")
+  assert.equal(fig(res, "paceAvg").sparkRef, fig(res, "paceAvg").prev);
+  assert.equal(fig(res, "paceAvg").sparkRef, 6);
+  assert.equal(km.prevSpark, undefined);
+});
+
+test("sparklines of long windows: bins of two weeks, sums still per week", () => {
+  const runs = [];
+  for (let w = 0; w < 120; w++) runs.push(run(w * 7, { distance: 10 }));
+  const res = T.compute({ runs, window: [MON + 68 * 7 * DAY, MON + 120 * 7 * DAY], zones: ZONES, sport: "run", inverse: true, now: MON + 120 * 7 * DAY });
+  assert.equal(res.bins.length, 26);
+  assert.equal(res.bins[0][1] - res.bins[0][0], 14 * DAY);
+  assert.ok(fig(res, "kmTotal").spark.every((v) => Math.abs(v - 10) < 1e-9));
+  assert.ok(fig(res, "count").spark.every((v) => Math.abs(v - 1) < 1e-9));
+  assert.ok(fig(res, "kmWeek").spark.every((v) => Math.abs(v - 10) < 1e-9));
+  // the year before holds 52 Mondays in 363 days: about 10 km per week
+  assert.ok(Math.abs(fig(res, "kmTotal").sparkRef - 10) < 0.05);
 });

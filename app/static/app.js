@@ -349,7 +349,19 @@
       key.querySelector(`[data-unit="${x.unit}"]`).hidden = !unitOn(x.unit);
     }
     key.hidden = false;
+    fitVolumeKey();
   }
+
+  // The colour key is shown only in full size: if it does not fit in one line of the bar, it is
+  // hidden (the strips' tooltips still give the km). Measured with the key shown, in one go.
+  function fitVolumeKey() {
+    const key = document.getElementById("volume-key");
+    if (key.hidden) return;
+    key.classList.remove("is-cramped");
+    key.classList.toggle("is-cramped", key.scrollWidth > key.clientWidth + 1);
+  }
+  if (window.ResizeObserver) new ResizeObserver(fitVolumeKey).observe(document.querySelector(".bar"));
+  else window.addEventListener("resize", fitVolumeKey);
 
   function weekTooltip(params) {
     const w = state.weeks[params.value[4]];
