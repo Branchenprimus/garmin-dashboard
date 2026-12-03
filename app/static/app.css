@@ -856,6 +856,9 @@ body {
 .cmp__edge:hover::after, .cmp__win:focus-visible .cmp__edge::after, .cmp__band:focus-visible .cmp__edge::after { background: var(--accent); }
 .cmp__edge--a { left: -9px; }
 .cmp__edge--b { right: -9px; }
+/* Comparison ends where the window starts (Basis, davor): one handle, the window's. */
+.cmp__band { z-index: 0; }
+.cmp__band.is-joined .cmp__edge--b { display: none; }
 .cmp__line { overflow: visible; margin-left: 8px; margin-right: 8px; }
 .cmp__years { position: relative; height: 16px; margin: 0 8px; color: var(--text-muted); font-size: 0.75rem; font-variant-numeric: tabular-nums; }
 .cmp__year { position: absolute; top: 0; padding-left: 3px; border-left: 1px solid var(--border); line-height: 16px; white-space: nowrap; }

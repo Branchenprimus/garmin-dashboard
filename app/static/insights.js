@@ -407,6 +407,8 @@
     if (cmp) {
       place(ui.band, cmp.range[0], cmp.range[1]);
       ui.band.classList.toggle("is-thin", Boolean(cmp.thin));
+      // Touching the window: its left handle moves both (the comparison follows the window).
+      ui.band.classList.toggle("is-joined", Math.abs(cmp.range[1] - input.window[0]) < DAY);
       ui.band.title = `Vergleich ${app.formatDate(cmp.range[0])} – ${app.formatDate(cmp.range[1])}: verschieben oder an den Kanten ziehen`;
     }
     const mode = choiceFor(input.sport).mode;
