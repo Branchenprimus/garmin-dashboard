@@ -110,7 +110,8 @@ selbst wählen:
 Chips **Auto / Basis / davor / Vorjahr** (wandern mit dem Fenster mit; bei Auto ist die
 gewählte Variante gestrichelt markiert) oder den Vergleichsbalken verschieben und an
 den Kanten in der Länge ziehen (Tastatur: ←/→ eine Woche, mit Umschalt die Länge). Ein
-gezogener Zeitraum bleibt auf festen Daten, auch wenn das Fenster wandert. Die Wahl
+gezogener Zeitraum bleibt auf festen Daten, auch wenn das Fenster wandert. Solange er aktiv
+ist, steht die Pille **Custom** markiert da; eine andere Pille setzt zurück und blendet sie aus. Die Wahl
 gilt je Sportart und bleibt im Browser (`laufanalyse.compare`); „Auto“ setzt zurück.
 Werte, die mit der Länge wachsen (längste Einheit, Serie, Pause), werden bei anders
 langen Vergleichen fensterweise gemittelt und mit „≈“ markiert, wenn die Längen nicht

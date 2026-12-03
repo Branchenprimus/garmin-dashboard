@@ -412,6 +412,7 @@
     const mode = choiceFor(input.sport).mode;
     for (const chip of ui.chips.querySelectorAll("[data-mode]")) {
       chip.setAttribute("aria-pressed", String(chip.dataset.mode === mode));
+      if (chip.dataset.mode === "custom") chip.hidden = mode !== "custom"; // only while a dragged range is active
       chip.classList.toggle("is-auto", mode === "auto" && cmp != null && chip.dataset.mode === cmp.kind);
     }
     // The window as the chart has it (input.window may reach into the future; res.current stops today).
@@ -421,7 +422,7 @@
 
   ui.chips.addEventListener("click", (e) => {
     const chip = e.target.closest("[data-mode]");
-    if (!chip || !last) return;
+    if (!chip || !last || chip.dataset.mode === "custom") return; // custom is set by dragging the band
     setChoice(last.sport, { mode: chip.dataset.mode }, true);
   });
 
