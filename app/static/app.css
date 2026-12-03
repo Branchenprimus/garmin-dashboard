@@ -243,6 +243,16 @@ body {
 .badge--ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, transparent); }
 .badge--busy { color: var(--text-muted); }
 .badge--error { color: var(--error); border-color: color-mix(in srgb, var(--error) 55%, transparent); }
+/* Pill + pencil: the pencil shows on hover (always, faint, where there is no hover). */
+.source { display: inline-flex; align-items: center; gap: 2px; min-width: 0; }
+.badge-edit { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--text-muted); cursor: pointer; opacity: 0; transition: opacity 120ms; }
+.badge-edit[hidden] { display: none; }
+.badge-edit svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.source:hover .badge-edit, .badge-edit:focus-visible { opacity: 1; }
+.badge-edit:hover { color: var(--text-primary); background: var(--surface-2); }
+.badge-edit:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+@media (hover: none) { .badge-edit { opacity: 0.6; } }
+.input.badge-input { min-height: 0; height: 24px; max-width: 30ch; min-width: 10ch; padding: 0 9px; border-radius: 999px; font-size: 0.8rem; }
 
 /* Sport switch: one segmented control next to the sync pill. */
 .sports {
@@ -495,6 +505,9 @@ body {
 .account .input { flex: 1 1 0; width: auto; min-width: 0; min-height: 36px; padding: 4px 8px; }
 .account__hint { flex: none; color: var(--text-muted); font-size: 0.85rem; font-variant-numeric: tabular-nums; }
 .account__remove { flex: none; }
+/* One key: just its name (switching and removing are elsewhere then). */
+.accounts.is-single input[type="radio"], .accounts.is-single .account__remove { display: none; }
+.accounts.is-single .account { border-color: var(--border); }
 .dialog .account__remove { min-width: 36px; min-height: 36px; padding: 0; font-size: 1rem; line-height: 1; }
 .button-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .button-row[hidden] { display: none; }

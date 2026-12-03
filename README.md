@@ -33,7 +33,7 @@ Läufe, Radfahrten oder Schwimmeinheiten (Datum × Pace bzw. Tempo, Farbe = Ø H
 | Entwicklung (Tabelle mit Pfeil) | Kennzahlen des Zeitfensters gegen den gleich langen Zeitraum davor, als Kacheln mit Änderung (grün besser, rot schlechter) und Wochenverlauf; unten die aktuelle Ansicht in Zahlen. Siehe „Entwicklung“ |
 | Export (Quadrat mit Pfeil) | Vorschau und Download: PNG (1920 × 1080), SVG oder Vektor-PDF der aktuellen Ansicht in 16:9, ohne Regler und Bedienelemente, mit optionaler Titelzeile. Die Vorschau folgt live dem Zeitfenster (wie die Entwicklung; nach jeder Vorschau eine Pause so lang wie ihr Aufbau, damit das Ziehen flüssig bleibt). Dateiname `garmin-datenanalyse-<sportart>-<datum>.<format>` |
 | Zahnrad | Einstellungen: Garmin-Schlüssel (mehrere, mit Namen), Auto-Sync, HF-Zonen (bei Garmin-Zonen mit der max. HF laut Garmin), Pace höhenbereinigt (GAP, nur Laufen, Standard an; aus = echte Pace, gilt für Diagramm, Cluster, Entwicklung und Export), Farbschema; ganz unten „Aktuelle Ansicht“: sichtbare Aktivitäten (samt Ausreißern außerhalb der Achse) und Zeitraum |
-| Status-Pille (neben dem Titel) | Name der Uhr wie in der Garmin-App (Geräteliste: Gerät der neuesten Aktivität, sonst das primäre; sonst Garmins „zuletzt benutztes Gerät“; sonst „Garmin“ – dann steht im Server-Log, welche Quelle mit welchem HTTP-Status bzw. welchen Feldnamen antwortete, nie Werte oder Schlüssel). Tooltip: letzte Synchronisierung. Bei Fehlern ⓘ antippen. Mit mehreren Schlüsseln: Name des Kontos, Klick öffnet den Kontowechsel |
+| Status-Pille (neben dem Titel) | Name des Kontos: beim Einrichten abgefragt, in den Einstellungen oder mit dem Stift neben der Pille änderbar (erscheint beim Darüberfahren; Enter speichert, Esc bricht ab). Garmins Personal API liefert den Namen der Uhr nicht (Geräte-Endpunkte antworten mit 404); falls doch, steht er im Tooltip, sonst loggt der Server nur HTTP-Status und Feldnamen. Tooltip: letzte Synchronisierung. Bei Fehlern ⓘ antippen. Mit mehreren Schlüsseln öffnet ein Klick den Kontowechsel |
 | Seitenleiste | Entwicklung, Export und Einstellungen schieben sich von rechts herein und stauchen das Diagramm. Breite an der linken Kante ziehen (oder mit Fokus auf der Kante ←/→, Doppelklick = Standard); sie bleibt im Browser gespeichert. Erneuter Klick aufs Icon, × oder Esc schließt. Auf dem Handy füllt sie den Bildschirm |
 | Status oben links | grün = synchronisiert (Zeitpunkt), grau = Sync läuft, rot = Fehler (Klick zeigt ihn, mit „Erneut versuchen“) |
 
@@ -216,7 +216,8 @@ erlaubt. Folgen:
 
 **Mehrere Garmin-Schlüssel.** In den Einstellungen unter „Garmin-Verbindung“ lassen
 sich weitere Schlüssel mit Namen (Alias) hinzufügen, umbenennen, auswählen und
-entfernen; mit mehr als einem Schlüssel zeigt die Status-Pille den Namen und öffnet per
+entfernen. Die Status-Pille zeigt immer den Namen des aktiven Kontos (der erste wird beim
+Einrichten abgefragt, ohne Eingabe „Mein Konto“); mit mehr als einem Schlüssel öffnet sie per
 Klick eine Liste zum Wechseln.
 - Der erste Schlüssel bleibt unter `laufanalyse.key` mit seinen Einstellungen in
   `.settings` (Versionen vor den Konten lesen ihn unverändert); weitere stehen mit

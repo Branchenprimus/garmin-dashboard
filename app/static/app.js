@@ -51,6 +51,8 @@
     empty: document.getElementById("empty"),
     sports: document.getElementById("sports"),
     source: document.getElementById("source"),
+    sourceEdit: document.getElementById("source-edit"),
+    sourceAlias: document.getElementById("source-alias"),
     levels: document.getElementById("group-levels"),
     reset: document.getElementById("reset"),
     popover: document.getElementById("popover"),
@@ -1247,23 +1249,28 @@
     });
   }
 
+  let editingAlias = false; // the pill's name is being edited (pencil)
+
   function renderStatus() {
     const b = el.source;
     b.classList.remove("badge--ok", "badge--busy", "badge--error");
     b.hidden = false;
     hideStatusPop();
     if (!store.key) {
+      el.sourceEdit.hidden = true;
       b.textContent = "Demodaten · einrichten";
       b.title = "Garmin verbinden";
       return;
     }
-    // One account: the watch's name as in the Garmin app (from the last sync), else "Garmin".
-    // Several: the alias, which says whose data this is; click to switch.
-    const watch = typeof store.data.device === "string" && store.data.device ? store.data.device : "Garmin";
+    // The account's name (set at setup, editable with the pencil); Garmin's personal API doesn't
+    // tell the watch's name, if it ever does, it goes to the tooltip. Several: click to switch.
+    const watch = typeof store.data.device === "string" && store.data.device ? store.data.device : "";
     const several = store.accounts.length > 1;
     const acc = activeAccount();
-    const device = several && acc ? acc.alias : watch;
-    const last = [several ? `${watch} · Klick: Konto wechseln` : "", store.data.lastSuccess ? `Zuletzt synchronisiert: ${timeFormat.format(new Date(store.data.lastSuccess))}` : ""].filter(Boolean).join("\n");
+    const device = acc ? acc.alias : "Garmin";
+    el.sourceEdit.hidden = editingAlias;
+    if (editingAlias) b.hidden = true;
+    const last = [watch, several ? "Klick: Konto wechseln" : "", store.data.lastSuccess ? `Zuletzt synchronisiert: ${timeFormat.format(new Date(store.data.lastSuccess))}` : ""].filter(Boolean).join("\n");
     if (store.loading) {
       b.classList.add("badge--busy");
       b.textContent = `${device} · lade …`;
@@ -1377,13 +1384,15 @@
   }
 
   // Replaces the active account's key; without any account, creates the first one ("main").
-  function setKey(key) {
+  // alias (optional, from the setup): the account's name.
+  function setKey(key, alias) {
     key = key.trim();
     const acc = activeAccount();
-    if (!acc) return addAccount(key, "");
+    if (!acc) return addAccount(key, alias || "");
+    if (alias && alias.trim()) acc.alias = Local.cleanAlias(alias, acc.alias);
     const other = accountWithKey(key, acc.id);
     if (other) throw new Error(`Dieser Schlüssel ist schon als „${other.alias}“ hinterlegt.`);
-    if (acc.key === key) return acc.id;
+    if (acc.key === key) { saveAccounts(); notify(); return acc.id; }
     acc.key = key;
     if (acc.id === "main") Local.save("key", key);
     saveAccounts();
@@ -2014,6 +2023,35 @@
 
   loadStore();
   el.source.addEventListener("click", onStatusClick);
+  // Pencil next to the pill (shown on hover): rename the active account in place.
+  function editAlias() {
+    const acc = activeAccount();
+    if (!acc) return;
+    editingAlias = true;
+    hideStatusPop();
+    el.sourceAlias.value = acc.alias;
+    el.sourceAlias.style.width = `${Math.max(10, acc.alias.length + 2)}ch`;
+    el.sourceAlias.hidden = false;
+    renderStatus();
+    el.sourceAlias.focus();
+    el.sourceAlias.select();
+  }
+  function endAlias(save) {
+    if (!editingAlias) return;
+    editingAlias = false;
+    const acc = activeAccount();
+    el.sourceAlias.hidden = true;
+    if (save && acc && el.sourceAlias.value.trim() && el.sourceAlias.value.trim() !== acc.alias) renameAccount(acc.id, el.sourceAlias.value);
+    renderStatus();
+    el.sourceEdit.focus({ preventScroll: true });
+  }
+  el.sourceEdit.addEventListener("click", editAlias);
+  el.sourceAlias.addEventListener("input", () => { el.sourceAlias.style.width = `${Math.max(10, el.sourceAlias.value.length + 2)}ch`; });
+  el.sourceAlias.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); endAlias(true); }
+    else if (e.key === "Escape") { e.stopPropagation(); endAlias(false); }
+  });
+  el.sourceAlias.addEventListener("blur", () => endAlias(true));
   document.getElementById("status-pop-close").addEventListener("click", hideStatusPop);
   document.getElementById("status-pop-retry").addEventListener("click", () => { hideStatusPop(); syncNow(); });
   document.getElementById("status-pop-settings").addEventListener("click", () => { hideStatusPop(); LaufApp.openSettings(); });

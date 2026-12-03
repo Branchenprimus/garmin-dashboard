@@ -9,13 +9,17 @@
   <link rel="icon" href="/static/favicon-32.png" type="image/png" sizes="32x32">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
   <script src="/static/theme.js?v=1"></script>
-  <link rel="stylesheet" href="/static/app.css?v=31">
+  <link rel="stylesheet" href="/static/app.css?v=32">
 </head>
 <body>
   <header class="bar">
     <div class="bar__title">
       <h1>Garmin Datenanalyse</h1>
-      <button type="button" class="badge" id="source" hidden></button>
+      <span class="source">
+        <button type="button" class="badge" id="source" hidden></button>
+        <input class="input badge-input" id="source-alias" type="text" maxlength="30" autocomplete="off" spellcheck="false" aria-label="Name des Kontos" hidden>
+        <button type="button" class="badge-edit" id="source-edit" title="Namen bearbeiten" aria-label="Namen bearbeiten" hidden><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 20h4L19.5 8.5a2.1 2.1 0 0 0-4-4L4 16z"/><path d="M14 6l4 4"/></svg></button>
+      </span>
       <div class="sports" id="sports" role="group" aria-label="Sportart" hidden>
         <button type="button" class="sport" data-sport="run" aria-pressed="true" aria-label="Laufen"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="15.5" cy="4.2" r="2.1" class="fill"/><path d="M6.2 10.4 9.6 7.9h4.2l2.4 3.4 3.2.7M13.8 7.9l-2.9 6.2 3.6 2.6-1 5M10.9 14.1l-1.6 3.4H4.6"/></svg></button>
         <button type="button" class="sport" data-sport="bike" aria-pressed="false" aria-label="Radfahren"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="5.5" cy="16.5" r="3.7"/><circle cx="18.5" cy="16.5" r="3.7"/><path d="M5.5 16.5 9.3 9.2h7.1L18.5 16.5M9.3 9.2l3.4 7.3H5.5M16.4 9.2 15.4 6h-2.2M12.7 16.5l3.7-7.3M7.6 6.8h3.3"/></svg></button>
@@ -143,6 +147,7 @@
             <section class="dialog__section" aria-labelledby="s-garmin">
               <h3 id="s-garmin">Garmin-Verbindung</h3>
               <p class="setting__state" id="key-state"></p>
+              <p class="setting__label accounts__label" id="accounts-label" hidden>Name, steht oben in der Statuspille (Stift daneben ändert ihn auch)</p>
               <ul class="accounts" id="accounts" aria-label="Hinterlegte Garmin-Schlüssel" hidden></ul>
               <div class="key-form" id="key-form" hidden>
                 <div class="setting__row" id="alias-row">
@@ -284,8 +289,12 @@
         <li>In Garmin Connect einen Schlüssel erzeugen. Laufzeit wählen (30 Tage bis 1 Jahr);
           der Schlüssel wird nur einmal angezeigt.
           <a class="button wizard__link" href="https://connect.garmin.com/app/settings/personalApiToken" target="_blank" rel="noopener noreferrer">Garmin Connect öffnen ↗</a></li>
-        <li>Schlüssel hier einfügen:</li>
+        <li>Schlüssel hier einfügen und einen Namen vergeben (steht oben in der Statuspille):</li>
       </ol>
+      <div class="setting__row wizard__alias">
+        <label class="setting__label" for="wizard-alias">Name</label>
+        <input class="input" id="wizard-alias" type="text" maxlength="30" autocomplete="off" placeholder="z. B. Forerunner 265 oder Anna">
+      </div>
       <div class="key-row">
         <input class="input" id="wizard-key" type="password" autocomplete="off" spellcheck="false" placeholder="Schlüssel einfügen" aria-label="Personal-API-Schlüssel">
         <button type="button" class="button button--primary" id="wizard-check">Prüfen</button>
@@ -317,9 +326,9 @@
   <script src="/static/local.js?v=8"></script>
   <script src="/static/datastore.js?v=1"></script>
   <script src="/static/trends.js?v=6"></script>
-  <script src="/static/app.js?v=35"></script>
+  <script src="/static/app.js?v=36"></script>
   <script src="/static/panel.js?v=1"></script>
-  <script src="/static/settings.js?v=7"></script>
+  <script src="/static/settings.js?v=8"></script>
   <script src="/static/export.js?v=3"></script>
   <script src="/static/insights.js?v=14"></script>
 </body>

@@ -170,7 +170,10 @@
   // Rebuilt only when the list changes, so typing in an alias field keeps its focus.
   let accountsSig = "";
   function renderAccounts(accounts) {
-    s.accounts.hidden = accounts.length < 2;
+    // Always the name field (also with one key); radio and ✕ only with several.
+    s.accounts.hidden = accounts.length < 1;
+    s.accounts.classList.toggle("is-single", accounts.length === 1);
+    $("accounts-label").hidden = accounts.length < 1;
     const sig = accounts.map((a) => `${a.id}:${a.alias}:${a.hint}:${a.active}`).join("|");
     if (sig === accountsSig || s.accounts.contains(document.activeElement)) return;
     accountsSig = sig;
@@ -325,6 +328,7 @@
   const w = {
     dialog: $("wizard"),
     key: $("wizard-key"),
+    alias: $("wizard-alias"),
     check: $("wizard-check"),
     msg: $("wizard-msg"),
     progress: $("wizard-progress"),
@@ -355,8 +359,9 @@
       return;
     }
     w.check.disabled = false;
-    app.setKey(key);
+    app.setKey(key, w.alias.value);
     w.key.value = "";
+    w.alias.value = "";
     setMsg(w.msg, "");
     step(2);
     w.progress.textContent = "Lade deine Aktivitäten von Garmin …";
