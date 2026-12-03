@@ -451,6 +451,11 @@
     const binW = span / nb;
     const bins = Array.from({ length: nb }, (_, i) => [t0 + i * binW, t0 + (i + 1) * binW]);
     const binRuns = bins.map(([a, b]) => cur.filter((r) => r.t >= a && r.t < b));
+    // The comparison in as many bins as the window (its second sparkline, point by point under
+    // the hover line). A longer comparison has longer bins: sums are scaled to the window's bin.
+    const cmpBinW = (p1 - p0) / nb;
+    const cmpBins = cmp ? Array.from({ length: nb }, (_, i) => [p0 + i * cmpBinW, p0 + (i + 1) * cmpBinW]) : null;
+    const cmpBinRuns = cmpBins ? cmpBins.map(([a, b]) => prev.filter((r) => r.t >= a && r.t < b)) : null;
 
     const zoneData = runs.some((r) => r.zoneS);
     const withIntensity = garminZones && zoneData;
@@ -468,16 +473,22 @@
         }
         if (!has(value) && !has(before)) continue;
         let spark = null;
+        let prevSpark = null;
         if (f.spark !== false) {
-          spark = bins.map(([a, b], i) => {
-            const rs = binRuns[i];
-            // Empty bin: 0 for sums and rates, a gap for averages.
-            const zero = f.zero != null ? f.zero : ["km", "hours", "num1", "int"].includes(f.format);
+          // Empty bin: 0 for sums and rates, a gap for averages.
+          const zero = f.zero != null ? f.zero : ["km", "hours", "num1", "int"].includes(f.format);
+          const series = (list, runsOf, scale) => list.map(([a, b], i) => {
+            const rs = runsOf[i];
             if (!rs.length) return zero ? 0 : null;
             const v = f.value(rs, a, b);
-            return has(v) ? v : null;
+            return has(v) ? v * scale : null;
           });
+          spark = series(bins, binRuns, 1);
           if (spark.filter(has).length < 2) spark = null;
+          if (spark && cmpBins && prev.length) {
+            prevSpark = series(cmpBins, cmpBinRuns, f.sum && cmpBinW > 0 ? binW / cmpBinW : 1);
+            if (prevSpark.filter(has).length < 2) prevSpark = null;
+          }
         }
         // Length-dependent figures against a period of another length are only approximate.
         const approx = Boolean(f.perSpan && cut.approx && has(before));
@@ -502,6 +513,8 @@
           level,
           approx,
           spark,
+          prevSpark,
+          prevBins: prevSpark ? cmpBins : null,
         });
       }
       return { key: g.key, title: g.title, figures };

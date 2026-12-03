@@ -265,3 +265,20 @@ test("Basisdaten: totals, weighted averages, Garmin extras only when present", (
   assert.equal(fig(swim, "elevationTotal"), undefined);
   assert.equal(fig(swim, "climbPerKm"), undefined);
 });
+
+test("sparklines: the comparison in the same bins, sums scaled to the window's bin", () => {
+  // 10 km every Monday for 12 weeks; window = last 2 weeks, base = 6 weeks before (3x longer bins)
+  const runs = [];
+  for (let w = 0; w < 12; w++) runs.push(run(w * 7, { distance: 10 }));
+  const res = T.compute({ runs, window: [MON + 70 * DAY, MON + 84 * DAY], zones: ZONES, sport: "run", inverse: true, now: MON + 84 * DAY });
+  assert.equal(res.comparison.kind, "base");
+  const km = fig(res, "kmTotal");
+  assert.equal(km.spark.length, res.bins.length);
+  assert.equal(km.prevSpark.length, km.spark.length);
+  assert.deepEqual(km.spark, [10, 10]);
+  // each comparison bin is 3 weeks with 30 km: scaled to one week -> 10
+  assert.deepEqual(km.prevSpark.map((v) => Math.round(v * 10) / 10), [10, 10]);
+  // rates are not scaled; the comparison bins are returned for the hover dates
+  assert.deepEqual(fig(res, "kmWeek").prevSpark.map((v) => Math.round(v * 10) / 10), [10, 10]);
+  assert.equal(km.prevBins.length, 2);
+});

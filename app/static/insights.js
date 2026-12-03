@@ -77,13 +77,14 @@
 
   // Sparkline: higher always means better (pace-like figures are flipped). Weeks without a value
   // (no activity in that HR band, no VO2max) are bridged; sums are 0 there, not missing.
-  function sparkline(values, flip) {
+  // prev: the comparison in the same bins, drawn underneath (same scale, so heights compare).
+  function sparkline(values, flip, prev) {
     const svg = document.createElementNS(SVG, "svg");
     svg.setAttribute("viewBox", "0 0 100 44");
     svg.setAttribute("preserveAspectRatio", "none");
     svg.setAttribute("class", "tile__spark");
     svg.setAttribute("aria-hidden", "true");
-    const nums = values.filter((v) => v != null);
+    const nums = values.concat(prev || []).filter((v) => v != null);
     let lo = Math.min(...nums);
     let hi = Math.max(...nums);
     if (hi - lo < 1e-9) { lo -= 1; hi += 1; }
@@ -94,10 +95,12 @@
     };
     svg.sparkY = y; // for the hover marker (viewBox units, 0..44)
     let seg = [];
+    let cls = "";
     const flush = () => {
       if (seg.length > 1) {
         const line = document.createElementNS(SVG, "polyline");
         line.setAttribute("points", seg.join(" "));
+        if (cls) line.setAttribute("class", cls);
         svg.append(line);
       } else if (seg.length === 1) {
         const [cx, cy] = seg[0].split(",");
@@ -105,14 +108,23 @@
         dot.setAttribute("cx", cx);
         dot.setAttribute("cy", cy);
         dot.setAttribute("r", "1.2");
+        if (cls) dot.setAttribute("class", cls);
         svg.append(dot);
       }
       seg = [];
     };
-    values.forEach((v, i) => {
-      if (v != null) seg.push(`${x(i).toFixed(2)},${y(v).toFixed(2)}`);
-    });
-    flush();
+    const draw = (list) => {
+      list.forEach((v, i) => {
+        if (v != null) seg.push(`${x(i).toFixed(2)},${y(v).toFixed(2)}`);
+      });
+      flush();
+    };
+    if (prev) {
+      cls = "spark__prev";
+      draw(prev);
+      cls = "";
+    }
+    draw(values);
     return svg;
   }
 
@@ -292,10 +304,11 @@
       t.delta.title = rest ? `${first} · ${rest}${t.delta.dataset.unit ? ` ${t.delta.dataset.unit}` : ""}` : first;
     }
 
-    const ssig = f.spark ? f.spark.map((v) => (v == null ? "-" : v.toFixed(3))).join(",") : "";
+    const sigOf = (list) => (list ? list.map((v) => (v == null ? "-" : v.toFixed(3))).join(",") : "");
+    const ssig = f.spark ? `${sigOf(f.spark)}|${sigOf(f.prevSpark)}` : "";
     if (ssig !== t.sparkSig) {
       t.sparkSig = ssig;
-      const next = f.spark ? sparkline(f.spark, f.better === "down") : null;
+      const next = f.spark ? sparkline(f.spark, f.better === "down", f.prevSpark) : null;
       if (t.spark && next) t.spark.replaceWith(next);
       else if (t.spark) t.spark.remove();
       else if (next) t.root.append(next);
@@ -538,8 +551,9 @@
       t.root.classList.remove("is-dim");
       if (!t.cursor) {
         t.cursor = el("span", "spark-cursor");
+        t.dotPrev = el("span", "spark-dot spark-dot--prev");
         t.dot = el("span", "spark-dot");
-        t.root.append(t.cursor, t.dot);
+        t.root.append(t.cursor, t.dotPrev, t.dot);
       }
       // SVG elements have no offsetLeft/Top: measure against the tile (border box -> padding box).
       const sr = t.spark.getBoundingClientRect();
@@ -557,6 +571,12 @@
         t.dot.style.left = `${left}px`;
         t.dot.style.top = `${y0 + (t.spark.sparkY(v) / 44) * sr.height}px`;
       }
+      const pv = f.prevSpark ? f.prevSpark[i] : null;
+      t.dotPrev.hidden = pv == null;
+      if (pv != null) {
+        t.dotPrev.style.left = `${left}px`;
+        t.dotPrev.style.top = `${y0 + (t.spark.sparkY(pv) / 44) * sr.height}px`;
+      }
       // Value of the bin; a sum compares with the comparison's share per bin.
       t.value.dataset.sig = "";
       if (v == null) t.value.replaceChildren(el("span", "tile__none", "keine Daten"));
@@ -564,8 +584,11 @@
         const [sv1, unit] = show(f, v, info);
         t.value.replaceChildren(sv1, ...(unit ? [" ", el("span", "tile__unit", unit)] : []));
       }
-      const ref = f.prev == null ? null : f.sum ? f.prev / n : f.prev;
-      let first = "kein Vergleich";
+      // Against the comparison's same bin (its line); without one, against the whole comparison
+      // (a sum: its share per bin).
+      const binRef = Boolean(f.prevSpark);
+      const ref = binRef ? pv : f.prev == null ? null : f.sum ? f.prev / n : f.prev;
+      let first = binRef && v != null ? `${short}: keine Daten` : "kein Vergleich";
       let cls = "is-neutral";
       if (v != null && ref != null) {
         const c = Trends.change({ value: v, prev: ref, better: f.better, level: false });
@@ -574,10 +597,11 @@
         first = `${text === "unverändert" ? "=" : up ? "▲" : "▼"} ${text}`;
         if (text !== "unverändert") cls = c.good === true ? "is-good" : c.good === false ? "is-bad" : "is-neutral";
       }
-      const refText = ref == null ? "" : ` · ${short}${f.sum ? " Ø" : ""} ${show(f, ref, info)[0]}`;
+      const refText = ref == null ? "" : ` · ${short}${f.sum && !binRef ? " Ø" : ""} ${show(f, ref, info)[0]}`;
       t.delta.dataset.sig = "";
       t.delta.className = `tile__delta ${cls}`;
       t.delta.replaceChildren(el(ref != null && v != null ? "b" : "span", "line", first), el("span", "line", `${binText(bins[i])}${refText}`));
+      t.delta.title = binRef && f.prevBins ? `${binText(bins[i])} gegen ${short} ${binText(f.prevBins[i])}` : "";
     }
     // Intensity: the same column stands out.
     const cols = card.weeks.children;
@@ -589,7 +613,7 @@
     hoverIndex = null;
     for (const t of tiles.values()) {
       t.root.classList.remove("is-hover", "is-dim");
-      if (t.cursor) { t.cursor.remove(); t.dot.remove(); t.cursor = null; t.dot = null; }
+      if (t.cursor) { t.cursor.remove(); t.dot.remove(); t.dotPrev.remove(); t.cursor = null; t.dot = null; t.dotPrev = null; }
     }
     for (const c of card.weeks.children) c.classList.remove("is-faded");
     scheduleRender(); // the tiles show the whole window again

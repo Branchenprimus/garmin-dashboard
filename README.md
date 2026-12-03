@@ -179,12 +179,15 @@ Standardfehler beider Zeiträume geprüft (Änderung ≥ 1,65 Standardfehler, al
 95 %); sonst steht „unverändert“ da. Für Werte ohne Streuung gelten Mindeständerungen
 (längste Einheit 5 %, Serie 1 Woche, Pause 2 Tage, VO2max 1).
 Der Verlauf unter jeder Kachel zeigt die Wochen des Fensters (höchstens 26 Punkte),
-oben ist immer besser. Fährt man über einen Verlauf (oder über die Säulen der
-Intensitätskarte), markiert eine senkrechte Linie mit Punkt denselben Zeitabschnitt in allen
-Kacheln; jede zeigt dann den Wert dieses Abschnitts, die Änderung gegen den Vergleich und die
-Daten des Abschnitts. Summen (Distanz, Dauer, Einheiten, Höhenmeter, Kalorien gesamt) stehen dabei
-gegen den Vergleich je Abschnitt („Ø“), sonst wäre jede Woche ein Minus. Die Säule der
-Intensitätskarte hebt sich hervor. Die Kacheln rechnen beim Verschieben und Zoomen live mit
+oben ist immer besser. Darunter liegt grau gestrichelt der Vergleichszeitraum, in gleich
+vielen Abschnitten und auf derselben Skala (ist der Vergleich länger, etwa die Basis, sind seine
+Abschnitte länger; Summen werden dann auf die Abschnittslänge des Fensters umgerechnet).
+Fährt man über einen Verlauf (oder über die Säulen der Intensitätskarte), markiert eine
+senkrechte Linie mit je einem Punkt auf beiden Linien denselben Abschnitt in allen Kacheln; jede
+zeigt dann den Wert dieses Abschnitts, die Änderung gegen denselben Abschnitt des Vergleichs und
+die Daten (Tooltip: beide Zeiträume). Ohne Vergleichslinie (z. B. VO2max ohne Werte im Vergleich)
+steht der Abschnitt gegen den ganzen Vergleich, Summen gegen dessen Anteil je Abschnitt („Ø“).
+Die Säule der Intensitätskarte hebt sich hervor. Die Kacheln rechnen beim Verschieben und Zoomen live mit
 (einmal je Bildschirm-Frame).
 
 | Gruppe | Kennzahl |

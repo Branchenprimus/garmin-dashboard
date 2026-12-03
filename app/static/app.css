@@ -928,10 +928,14 @@ body {
 .tile__spark { width: 100%; height: 44px; margin-top: 2px; color: var(--accent); }
 .tile__spark polyline { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 .tile__spark circle { fill: currentColor; }
+/* The comparison's line: muted and dashed like the comparison band (window: accent, solid). */
+.tile__spark .spark__prev { stroke: var(--text-muted); stroke-width: 1.3; stroke-dasharray: 3 3; }
+.tile__spark circle.spark__prev { fill: var(--text-muted); stroke: none; }
 /* Hover: a marker at the same point in time on every sparkline (see insights.js). */
 .tile { position: relative; }
 .spark-cursor { position: absolute; width: 1px; margin-left: -0.5px; background: var(--text-secondary); pointer-events: none; }
 .spark-dot { position: absolute; width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px; border: 1.5px solid var(--surface-2); border-radius: 50%; background: var(--accent); pointer-events: none; }
+.spark-dot--prev { background: var(--text-muted); }
 .spark-dot[hidden] { display: none; }
 .tile.is-hover .tile__value { color: var(--accent); }
 .tile.is-dim { opacity: 0.55; }
