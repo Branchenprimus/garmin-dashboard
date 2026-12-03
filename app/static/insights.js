@@ -10,8 +10,10 @@
   const n1 = new Intl.NumberFormat("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const n2 = new Intl.NumberFormat("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const ui = {
-    period: $("insights-period"),
+    sport: $("insights-sport"),
     compare: $("insights-compare"),
+    cmpText: $("cmp-text"),
+    winText: $("win-text"),
     groups: $("insights-groups"),
     chips: $("cmp-chips"),
     line: $("cmp-line"),
@@ -220,14 +222,6 @@
 
   function setText(node, text) {
     if (node.textContent !== text) node.textContent = text;
-  }
-
-  // A box of fixed single lines (spans, built once); the full text goes to the tooltip.
-  function setLines(node, lines) {
-    while (node.children.length < lines.length) node.append(el("span", "line"));
-    lines.forEach((text, i) => setText(node.children[i], text));
-    const title = lines.join("\n");
-    if (node.title !== title) node.title = title;
   }
 
   function updateTile(f, info, cmp) {
@@ -489,8 +483,8 @@
     if (!Panel.isOpen("insights")) return;
     const input = app.trendInput();
     if (!input) {
-      setLines(ui.period, ["Noch keine Daten.", ""]);
-      setLines(ui.compare, ["", "", ""]);
+      setText(ui.sport, "");
+      setRanges("Vergleich: –", "Noch keine Daten", "");
       ui.groups.replaceChildren();
       layoutKey = "";
       return;
@@ -499,13 +493,15 @@
     const res = Trends.compute({ runs: input.runs, window: input.window, zones: input.zones, sport: input.sport, inverse: info.inverse, compare: choiceFor(input.sport), garminZones: input.garminZones !== false });
     const cmp = res.comparison;
     renderTimeline(input, res);
+    setText(ui.sport, info.label);
     const weeks = Math.round(res.weeks);
     const d = app.formatDate;
-    setLines(ui.period, [
-      `${info.label} · ${d(res.current[0])} – ${d(res.current[1])}`,
-      `${weeks} ${weeks === 1 ? "Woche" : "Wochen"} · ${res.count} ${res.count === 1 ? info.one : info.many}`,
-    ]);
-    setLines(ui.compare, compareLines(res, info));
+    const [cmpLine, ...why] = compareLines(res, info);
+    const win = `Zeitfenster: ${d(res.current[0])} – ${d(res.current[1])}`;
+    setRanges(cmpLine.replace(/ · .*/, ""), win, [
+      `${win} · ${weeks} ${weeks === 1 ? "Woche" : "Wochen"} · ${res.count} ${res.count === 1 ? info.one : info.many}`,
+      cmpLine, ...why,
+    ].join("\n"));
     renderGroups(res.groups, info, cmp, res);
   }
 
@@ -539,15 +535,21 @@
     scheduleRender();
   }
 
-  // Three fixed lines (the box never changes its height while the windows move):
-  // what is compared · how it was chosen · why / notes.
+  // One line: comparison and window dates (fixed, single lines); the details are in the tooltip.
+  function setRanges(cmpText, winText, title) {
+    setText(ui.cmpText, cmpText);
+    setText(ui.winText, winText);
+    if (ui.compare.title !== title) ui.compare.title = title;
+  }
+
+  // What is compared · how it was chosen · why / notes (the first line is shown, all in the tooltip).
   function compareLines(res, info) {
     const cmp = res.comparison;
     const d = app.formatDate;
     if (!cmp) {
       return res.weeks > 52
-        ? ["Kein Vergleich", "Fenster über 1 Jahr, davor zu wenig", "Fenster kürzen oder Zeitraum ziehen"]
-        : ["Kein Vergleich", `Davor/Vorjahr unter 3 ${info.many}`, "Oben lässt sich ein Zeitraum wählen"];
+        ? ["Vergleich: keiner (Fenster über 1 Jahr)", "Davor zu wenig Daten", "Fenster kürzen oder Zeitraum ziehen"]
+        : [`Vergleich: keiner (unter 3 ${info.many})`, `Davor/Vorjahr unter 3 ${info.many}`, "Oben lässt sich ein Zeitraum wählen"];
     }
     const n = `${cmp.count} ${cmp.count === 1 ? info.one : info.many}`;
     const first = `Vergleich: ${d(cmp.range[0])} – ${d(cmp.range[1])} · ${n}`;

@@ -750,12 +750,16 @@ body {
 .button--stroke svg .faint { opacity: 0.5; }
 
 /* Trends */
+/* Top of "Entwicklung" (title, chips, timeline, dates) stays while the tiles scroll; compact. */
+.insights__top { position: sticky; top: 0; z-index: 2; background: var(--surface-1); border-bottom: 1px solid var(--border); }
+.panel .insights__top .dialog__head { position: static; padding: 12px 20px 4px; }
+.panel .insights__top .dialog__section { padding: 4px 20px 10px; border: 0; }
+.insights__sport { margin-left: 10px; padding-left: 10px; border-left: 1px solid var(--border); color: var(--text-secondary); font-weight: 500; }
 .insights__period { gap: 6px; }
 .insights__period p { margin: 0; }
-#insights-period { font-weight: 600; font-variant-numeric: tabular-nums; }
 /* Fixed heights while the windows move: every text is a fixed number of single lines with a
    fixed line box (fallback glyphs like ▲ can't stretch it); full texts in the tooltips. */
-#insights-period .line, #insights-compare .line, .tile__value, .tile__delta .line {
+.cmp__text, .tile__value, .tile__delta .line {
   display: block;
   min-width: 0;
   overflow: hidden;
@@ -764,10 +768,11 @@ body {
 }
 /* Grid/flex items default to their content's width: without this a long line would widen the panel. */
 .insights__period > *, #insights-groups .tiles > *, .tile > *, .tile__head > * { min-width: 0; }
-#insights-period, #insights-compare { overflow: hidden; }
-#insights-period .line { height: 1.45em; line-height: 1.45; }
-#insights-period .line + .line { font-weight: 400; color: var(--text-secondary); }
-#insights-compare .line { height: 1.4em; line-height: 1.4; }
+/* Comparison and window dates: side by side when there is room (depends on the panel width
+   only, never on the dates, so nothing moves while dragging). */
+.cmp__ranges { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 0 12px; font-size: 0.8rem; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.cmp__range { display: flex; align-items: center; gap: 6px; min-width: 0; height: 1.45em; line-height: 1.45; }
+.cmp__range .cmp__key { flex: none; margin: 0; }
 /* Labels don't change while dragging: two fixed lines, so long names stay readable. */
 .tile__label { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; height: 2.6em; line-height: 1.3; overflow-wrap: anywhere; }
 .tile__value { height: 1.2em; }
@@ -882,7 +887,7 @@ body {
 .theme-opt__kind { color: var(--text-muted); font-weight: 400; }
 
 /* Comparison: preset chips and a small timeline of the whole history with window and comparison. */
-.cmp__chips { display: flex; flex-wrap: nowrap; gap: 6px; margin-top: 8px; overflow-x: auto; scrollbar-width: none; }
+.cmp__chips { display: flex; flex-wrap: nowrap; gap: 6px; overflow-x: auto; scrollbar-width: none; }
 .cmp__chips::-webkit-scrollbar { display: none; }
 .cmp__chips .chip { flex: none; }
 @media (max-width: 640px) { .cmp__chips { gap: 4px; } .cmp__chips .chip { padding: 4px 9px; font-size: 0.8rem; } }
@@ -958,12 +963,10 @@ body {
 .cmp__line { overflow: visible; margin-left: 8px; margin-right: 8px; }
 .cmp__years { position: relative; height: 16px; margin: 0 8px; color: var(--text-muted); font-size: 0.75rem; font-variant-numeric: tabular-nums; }
 .cmp__year { position: absolute; top: 0; padding-left: 3px; border-left: 1px solid var(--border); line-height: 16px; white-space: nowrap; }
-.cmp__legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; color: var(--text-muted); font-size: 0.8rem; }
 .cmp__key { display: inline-block; width: 14px; height: 9px; margin-left: 6px; border-radius: 2px; }
 .cmp__key:first-child { margin-left: 0; }
 .cmp__key--win { border: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 28%, transparent); }
 .cmp__key--cmp { border: 2px solid var(--text-secondary); background: color-mix(in srgb, var(--text-secondary) 20%, transparent); }
-.cmp__key--tick { width: 2px; height: 11px; border-radius: 0; background: var(--text-muted); }
 
 /* Favourites: heart on each tile; favourite tiles move to the top group. */
 .tile__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; }

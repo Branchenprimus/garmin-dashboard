@@ -495,17 +495,22 @@
     const item = list[params.value[4]];
     if (!item) return;
     const key = blockKey(params.seriesId, item.start);
+    // Zoomed in, "Entwicklung" opens with that week/month/year; the same block again zooms back
+    // and closes the panel, if the block click opened it.
     if (state.block && state.block.key === key) {
-      const back = state.block.restore;
+      const { restore, opened } = state.block;
       state.block = null;
-      animateWindow(back);
+      animateWindow(restore);
+      if (opened && window.Panel && Panel.isOpen("insights")) Panel.close();
       return;
     }
     const [lo, hi] = state.bounds.t;
     const pctOf = (t) => Math.max(0, Math.min(100, ((t - lo) / (hi - lo)) * 100));
     // The start point stays until it is restored or the window is moved by hand.
-    state.block = { key, restore: state.block ? state.block.restore : state.xPct.slice() };
+    const opened = state.block ? state.block.opened : !(window.Panel && Panel.isOpen("insights"));
+    state.block = { key, opened, restore: state.block ? state.block.restore : state.xPct.slice() };
     animateWindow([pctOf(item.start), pctOf(item.end)]);
+    if (window.Panel) Panel.open("insights");
   }
 
   function onPointClick(params) {

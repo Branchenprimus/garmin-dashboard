@@ -58,8 +58,9 @@ verankert, sodass neu synchronisierte Läufe sichtbar werden.
   „2025“; Referenz ist das stärkste Jahr, das laufende Jahr zählt bis heute). Gezählt
   werden alle Aktivitäten, unabhängig vom HF-Filter; leere Wochen bleiben sichtbar.
 - Klick auf eine Woche, einen Monat oder ein Jahr zoomt das Zeitfenster in einer kurzen
-  Animation genau auf diesen Block; erneuter Klick auf denselben Block führt zum
-  Ausgangspunkt zurück (auch nach mehreren Block-Klicks). Manuelles Verschieben oder
+  Animation genau auf diesen Block und öffnet dazu „Entwicklung“; erneuter Klick auf
+  denselben Block führt zum Ausgangspunkt zurück (auch nach mehreren Block-Klicks) und
+  schließt die Seitenleiste wieder, falls der Block-Klick sie geöffnet hat. Manuelles Verschieben oder
   Zoomen vergisst den Ausgangspunkt. Unter etwa 2,5 Monaten zeigt die Zeitachse Tage.
 - Kreisgröße = Anzahl Läufe im Cluster; Gesamt-km eines Clusters im Tooltip.
 - Jede HF-Zone (persönliche Garmin-Zonen der Sportart, sonst Garmins Standardzonen,
@@ -105,6 +106,11 @@ Grund über die Kacheln (Details im Tooltip jeder Kachel):
 | bis 1 Jahr | **Vorjahr**: derselbe Zeitraum ein Jahr früher |
 | über 1 Jahr | nur **davor** (das Vorjahr würde sich mit dem Fenster überlappen) |
 
+Der obere Teil (Titel „Entwicklung | Sportart“, Pillen, Zeitstrahl und die Zeile
+„Vergleich: … · Zeitfenster: …“) bleibt beim Scrollen stehen, nur die Kacheln laufen
+darunter durch. Anzahl Wochen und Aktivitäten, die Art des Vergleichs und Hinweise
+stehen im Tooltip dieser Zeile.
+
 Über den Kacheln zeigt ein Zeitstrahl die ganze Historie der Sportart (Striche =
 Aktivitäten) mit Zeitfenster (Akzentfarbe) und Vergleich (grau). Das Zeitfenster lässt
 sich dort wie der Schieberegler der Hauptgrafik verschieben und an den Griffen in der
@@ -134,8 +140,8 @@ ausgeblendet; das Herz auf einer ausgeblendeten Kachel blendet sie wieder ein. G
 wie die Favoriten für alle Sportarten (`laufanalyse.hidden`). Jeder Abschnitt hat so viele
 Spalten wie Kacheln (3–4), damit die Reihen bis an den Rand reichen.
 
-Beim Verschieben ändert nichts seine Höhe: Kopfzeile (2 Zeilen), Vergleichstext
-(3 Zeilen: Zeitraum · Art · Grund/Hinweise) und Kacheln (Name 2 Zeilen, Änderung und
+Beim Verschieben ändert nichts seine Höhe: Vergleichs-/Fensterzeile (je 1 Zeile,
+nebeneinander oder bei schmaler Leiste untereinander) und Kacheln (Name 2 Zeilen, Änderung und
 Vergleichswert je 1 Zeile, Verlauf mit festem Platz) haben feste Zeilen; was nicht
 passt, endet mit „…“ und steht vollständig im Tooltip.
 

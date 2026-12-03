@@ -9,7 +9,7 @@
   <link rel="icon" href="/static/favicon-32.png" type="image/png" sizes="32x32">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
   <script src="/static/theme.js?v=1"></script>
-  <link rel="stylesheet" href="/static/app.css?v=29">
+  <link rel="stylesheet" href="/static/app.css?v=30">
 </head>
 <body>
   <header class="bar">
@@ -54,12 +54,12 @@
       <div class="panel__resize" id="panel-resize" role="separator" aria-orientation="vertical" aria-label="Breite der Seitenleiste" tabindex="0"></div>
       <div class="panel__inner">
           <section class="panel__view insights" id="insights" data-view="insights" aria-labelledby="insights-title" hidden>
+            <div class="insights__top">
             <div class="dialog__head">
-              <h2 id="insights-title">Entwicklung</h2>
+              <h2 id="insights-title">Entwicklung<span class="insights__sport" id="insights-sport"></span></h2>
               <button type="button" class="popover__close" data-close aria-label="Schließen">×</button>
             </div>
             <div class="dialog__section insights__period">
-              <p id="insights-period" aria-live="polite"></p>
               <div class="cmp__chips" id="cmp-chips" role="group" aria-label="Vergleichszeitraum">
                 <button type="button" class="chip" data-mode="auto" title="Die App wählt nach Fensterlänge und Datenlage">Auto</button>
                 <button type="button" class="chip" data-mode="base" title="Dreimal so lang direkt vor dem Fenster">Basis</button>
@@ -79,8 +79,11 @@
                 </div>
               </div>
               <div class="cmp__years" id="cmp-years" aria-hidden="true"></div>
-              <p class="cmp__legend" aria-hidden="true"><span class="cmp__key cmp__key--win"></span>Zeitfenster <span class="cmp__key cmp__key--cmp"></span>Vergleich <span class="cmp__key cmp__key--tick"></span>Aktivität</p>
-              <p class="setting__hint" id="insights-compare" aria-live="polite"></p>
+              <p class="cmp__ranges" id="insights-compare" aria-live="polite">
+                <span class="cmp__range"><span class="cmp__key cmp__key--cmp" aria-hidden="true"></span><span class="cmp__text" id="cmp-text"></span></span>
+                <span class="cmp__range"><span class="cmp__key cmp__key--win" aria-hidden="true"></span><span class="cmp__text" id="win-text"></span></span>
+              </p>
+            </div>
             </div>
             <div id="insights-groups"></div>
             <section class="dialog__section" aria-labelledby="s-view">
@@ -301,10 +304,10 @@
   <script src="/static/local.js?v=8"></script>
   <script src="/static/datastore.js?v=1"></script>
   <script src="/static/trends.js?v=5"></script>
-  <script src="/static/app.js?v=33"></script>
+  <script src="/static/app.js?v=34"></script>
   <script src="/static/panel.js?v=1"></script>
   <script src="/static/settings.js?v=7"></script>
   <script src="/static/export.js?v=2"></script>
-  <script src="/static/insights.js?v=12"></script>
+  <script src="/static/insights.js?v=13"></script>
 </body>
 </html>
