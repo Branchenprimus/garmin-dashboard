@@ -9,7 +9,7 @@
   <link rel="icon" href="/static/favicon-32.png" type="image/png" sizes="32x32">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
   <script src="/static/theme.js?v=1"></script>
-  <link rel="stylesheet" href="/static/app.css?v=18">
+  <link rel="stylesheet" href="/static/app.css?v=19">
 </head>
 <body>
   <header class="bar">
@@ -23,11 +23,9 @@
       </div>
     </div>
     <div class="bar__tools">
-      <div class="volume-key" id="volume-key" hidden>
-        <span class="volume-key__name">Wochen-km</span>
-        <span>0</span>
-        <span class="volume-key__ramp" aria-hidden="true"></span>
-        <span class="volume-key__max"></span>
+      <div class="volume-key" id="volume-key" title="Klick auf einen Wochen- oder Monatsblock unter dem Diagramm zoomt darauf, erneuter Klick zurück" hidden>
+        <span class="volume-key__item"><span class="volume-key__name">Wochen-km</span><span>0</span><span class="volume-key__ramp" data-ramp="week" aria-hidden="true"></span><span data-max="week"></span></span>
+        <span class="volume-key__item"><span class="volume-key__name">Monats-km</span><span>0</span><span class="volume-key__ramp" data-ramp="month" aria-hidden="true"></span><span data-max="month"></span></span>
       </div>
       <button type="button" class="button" id="reset">Zurücksetzen</button>
       <button type="button" class="button button--icon button--stroke" id="open-insights" aria-label="Entwicklung" title="Entwicklung: Kennzahlen im Zeitfenster gegenüber davor" aria-controls="panel" aria-expanded="false">
@@ -278,10 +276,10 @@
   <script src="/static/view.js?v=2"></script>
   <script src="/static/local.js?v=6"></script>
   <script src="/static/trends.js?v=3"></script>
-  <script src="/static/app.js?v=27"></script>
+  <script src="/static/app.js?v=28"></script>
   <script src="/static/panel.js?v=1"></script>
   <script src="/static/settings.js?v=6"></script>
   <script src="/static/export.js?v=2"></script>
-  <script src="/static/insights.js?v=4"></script>
+  <script src="/static/insights.js?v=5"></script>
 </body>
 </html>

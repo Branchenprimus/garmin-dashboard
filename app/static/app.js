@@ -78,12 +78,14 @@
       text2: token("--text-secondary"),
       muted: token("--text-muted"),
       accent: token("--accent"),
+      accent2: token("--accent-2"),
       weekLine: token("--week-line"),
       ramp: ["--hr-1", "--hr-2", "--hr-3", "--hr-4", "--hr-5"].map(token),
     });
     const accent = hexToRgb(theme.accent);
     theme.filler = `rgba(${accent.join(", ")}, 0.18)`;
     theme.volume = volumeRamp(theme.bg, theme.accent, theme.light);
+    theme.volume2 = volumeRamp(theme.bg, theme.accent2 || theme.accent, theme.light);
   }
 
   // Sequential km ramp in the theme's accent hue (deliberately not the HR ramp): from close to the
@@ -158,8 +160,8 @@
     const narrow = isNarrow();
     const top = narrow ? 96 : 64;
     return {
-      grid: { left: narrow ? 70 : 92, right: narrow ? 12 : 20, top, bottom: 72 + STRIP_GAP + STRIP_H },
-      yZoom: { left: narrow ? 4 : 8, width: narrow ? 22 : 26, top, bottom: 72 + STRIP_GAP + STRIP_H },
+      grid: { left: narrow ? 70 : 92, right: narrow ? 12 : 20, top, bottom: 72 + STRIP_BELOW },
+      yZoom: { left: narrow ? 4 : 8, width: narrow ? 22 : 26, top, bottom: 72 + STRIP_BELOW },
       xZoom: { left: narrow ? 70 : 92, right: narrow ? 12 : 20, bottom: 12, height: narrow ? 30 : 28 },
       visualMap: { right: narrow ? 40 : 56, top: 14, itemHeight: narrow ? 150 : 260 },
       // Phones show only the zone name; its bpm range is in the tooltip.
@@ -176,20 +178,22 @@
     return n <= 1 ? 9 : Math.min(36, 9 + 3.4 * Math.sqrt(n - 1));
   }
 
-  // Weekly volume strip below the plot: one cell per week, colour = km, number when it fits.
+  // Volume below the plot: a week strip (colour = km, number when it fits) and under it a flat month
+  // bar in a second accent colour. Clicking a block zooms the time window onto it (see blockClick).
   const STRIP_GAP = 4;
   const STRIP_H = 30;
-  // Narrower weeks can't hold a readable number, not even rotated: the strip then shows months.
-  const WEEK_MIN_PX = 12;
+  const MONTH_GAP = 3;
+  const MONTH_H = 16;
+  const STRIP_BELOW = STRIP_GAP + STRIP_H + MONTH_GAP + MONTH_H; // everything below the plot area
   // Single quotes only: ECharts writes the family into SVG attributes as is (export).
   const FONT = getComputedStyle(document.body).fontFamily.replace(/"/g, "'");
 
-  function volumeColor(km, ref) {
+  function volumeColor(km, ref, ramp) {
     if (!(km > 0)) return null;
-    const x = Math.min(1, km / (ref || 1)) * (theme.volume.length - 1);
-    const i = Math.min(theme.volume.length - 2, Math.floor(x));
-    const lo = hexToRgb(theme.volume[i]);
-    const hi = hexToRgb(theme.volume[i + 1]);
+    const x = Math.min(1, km / (ref || 1)) * (ramp.length - 1);
+    const i = Math.min(ramp.length - 2, Math.floor(x));
+    const lo = hexToRgb(ramp[i]);
+    const hi = hexToRgb(ramp[i + 1]);
     const f = x - i;
     return lo.map((v, k) => Math.round(v + (hi[k] - v) * f));
   }
@@ -201,44 +205,48 @@
   const HIDDEN_TEXT = { type: "text", ignore: true, silent: true, x: 0, y: 0, rotation: 0, style: { text: "" } };
   const HIDDEN_LINE = { type: "line", ignore: true, silent: true, shape: { x1: 0, y1: 0, x2: 0, y2: 0 }, style: {} };
 
-  // One strip cell from x0 to x1: [rect, label]. Colour = km; number horizontal when it fits, else rotated.
-  function stripCell(cs, x0, x1, km, ref) {
+  function kmLabel(km) {
+    return sp().kmDigits && km > 0 && km < 10 ? number1.format(km) : String(Math.round(km));
+  }
+
+  // One cell from x0 to x1 in a row {y, h, ramp, ref}: [rect, label]. labels: candidate texts,
+  // longest first; the first that fits horizontally is shown, else (tall rows) rotated, else none.
+  function stripCell(cs, x0, x1, km, row, labels) {
     const left = Math.max(cs.x, x0);
     const right = Math.min(cs.x + cs.width, x1);
     if (right <= left) return [HIDDEN_RECT, HIDDEN_TEXT];
-    const rgb = volumeColor(km, ref);
-    const y = cs.y + cs.height + STRIP_GAP;
+    const rgb = volumeColor(km, row.ref, row.ramp);
     const width = Math.max(0, right - left - 1);
     const rect = {
       type: "rect",
       ignore: false,
-      shape: { x: left + 0.5, y, width, height: STRIP_H, r: 2 },
+      cursor: "pointer",
+      shape: { x: left + 0.5, y: row.y, width, height: row.h, r: 2 },
       style: rgb
         ? { fill: `rgb(${rgb.join(",")})`, stroke: null, lineWidth: 0 }
         : { fill: theme.surface2, stroke: theme.border, lineWidth: 1 },
     };
-    const label = sp().kmDigits && km > 0 && km < 10 ? number1.format(km) : String(Math.round(km));
     const light = rgb && rgb[0] * 0.299 + rgb[1] * 0.587 + rgb[2] * 0.114 > 140;
     const fill = !rgb ? theme.muted : light ? "#14181a" : "#f4f3ef";
-    const text = (rotation, px) => ({
+    const px = row.h >= 24 ? 12 : 11;
+    const text = (label, rotation, size) => ({
       type: "text",
       ignore: false,
       silent: true,
       x: left + width / 2,
-      y: y + STRIP_H / 2,
+      y: row.y + row.h / 2,
       rotation, // always set: 0 = horizontal, PI/2 = reads bottom to top
-      style: { text: label, align: "center", verticalAlign: "middle", fill, font: `600 ${px}px ${FONT}` },
+      style: { text: label, align: "center", verticalAlign: "middle", fill, font: `600 ${size}px ${FONT}` },
     });
-    if (width >= label.length * 7 + 6) return [rect, text(0, 12)];
-    if (width >= 11 && STRIP_H >= label.length * 6.5 + 6) return [rect, text(Math.PI / 2, 11)];
+    for (const label of labels) {
+      if (width >= label.length * (px * 0.58) + 6) return [rect, text(label, 0, px)];
+    }
+    const short = labels[labels.length - 1];
+    if (row.h >= 24 && width >= 11 && row.h >= short.length * 6.5 + 6) return [rect, text(short, Math.PI / 2, 11)];
     return [rect, HIDDEN_TEXT];
   }
 
-  function weekPx(api, t) {
-    return api.coord([t + 7 * DAY, state.bounds.pace[0]])[0] - api.coord([t, state.bounds.pace[0]])[0];
-  }
-
-  // Week: [week line, rect, label], always all three.
+  // Week: [week line, rect, label], always all three. Narrow weeks keep their colour, without number.
   function renderWeek(params, api) {
     const cs = params.coordSys;
     const x0 = api.coord([api.value(0), state.bounds.pace[0]])[0];
@@ -247,34 +255,30 @@
     const line = x1 - x0 >= 6 && x0 >= cs.x && x0 <= cs.x + cs.width
       ? { type: "line", ignore: false, silent: true, shape: { x1: x0, y1: cs.y, x2: x0, y2: cs.y + cs.height }, style: { stroke: theme.weekLine, lineWidth: 1 } }
       : HIDDEN_LINE;
-    const cell = x1 - x0 >= WEEK_MIN_PX ? stripCell(cs, x0, x1, api.value(2), state.volumeRef) : [HIDDEN_RECT, HIDDEN_TEXT];
-    return { type: "group", children: [line].concat(cell) };
+    const row = { y: cs.y + cs.height + STRIP_GAP, h: STRIP_H, ramp: theme.volume, ref: state.volumeRef };
+    const km = api.value(2);
+    return { type: "group", children: [line].concat(stripCell(cs, x0, x1, km, row, [kmLabel(km)])) };
   }
 
-  // Month: [rect, label], shown only while weeks are too narrow for numbers.
+  // Month: [rect, label] in the flat bar below the weeks: "Jan 25 · 158", "158" or nothing.
   function renderMonth(params, api) {
     const cs = params.coordSys;
-    if (weekPx(api, api.value(0)) >= WEEK_MIN_PX) return { type: "group", children: [HIDDEN_RECT, HIDDEN_TEXT] };
     const x0 = api.coord([api.value(0), state.bounds.pace[0]])[0];
     const x1 = api.coord([api.value(1), state.bounds.pace[0]])[0];
-    return { type: "group", children: stripCell(cs, x0, x1, api.value(2), state.monthRef) };
-  }
-
-  // Strip mode for the header key, from the current window (same threshold as the renderers).
-  function stripShowsMonths() {
-    if (!chart || !state.bounds) return false;
-    const g = gridRect();
-    const visible = ((state.xPct[1] - state.xPct[0]) / 100) * (state.bounds.t[1] - state.bounds.t[0]);
-    return (g.width * 7 * DAY) / visible < WEEK_MIN_PX;
+    const row = { y: cs.y + cs.height + STRIP_GAP + STRIP_H + MONTH_GAP, h: MONTH_H, ramp: theme.volume2, ref: state.monthRef };
+    const km = api.value(2);
+    const d = new Date(api.value(0));
+    const name = `${MONTHS[d.getMonth()]} ${String(d.getFullYear()).slice(2)}`;
+    return { type: "group", children: stripCell(cs, x0, x1, km, row, [`${name} · ${kmLabel(km)} km`, `${name} · ${kmLabel(km)}`, kmLabel(km)]) };
   }
 
   function renderVolumeKey() {
     const key = document.getElementById("volume-key");
     if (!state.volumeRef) { key.hidden = true; return; }
-    const months = stripShowsMonths();
-    key.querySelector(".volume-key__name").textContent = months ? "Monats-km" : "Wochen-km";
-    key.querySelector(".volume-key__ramp").style.background = `linear-gradient(90deg, ${theme.volume.join(", ")})`;
-    key.querySelector(".volume-key__max").textContent = `${Math.round(months ? state.monthRef : state.volumeRef)}+`;
+    key.querySelector('[data-ramp="week"]').style.background = `linear-gradient(90deg, ${theme.volume.join(", ")})`;
+    key.querySelector('[data-max="week"]').textContent = `${Math.round(state.volumeRef)}+`;
+    key.querySelector('[data-ramp="month"]').style.background = `linear-gradient(90deg, ${theme.volume2.join(", ")})`;
+    key.querySelector('[data-max="month"]').textContent = `${Math.round(state.monthRef || 0)}+`;
     key.hidden = false;
   }
 
@@ -285,7 +289,8 @@
     const last = new Date(w.end - DAY / 2);
     return `<div class="tt"><strong>KW ${week}/${year}</strong>`
       + `<span>${shortDate.format(w.start)} – ${shortDate.format(last)}</span>`
-      + `<span><b>${number1.format(w.km)}</b> km · ${w.runs} ${w.runs === 1 ? sp().one : sp().many}</span></div>`;
+      + `<span><b>${number1.format(w.km)}</b> km · ${w.runs} ${w.runs === 1 ? sp().one : sp().many}</span>`
+      + `<span class="tt__hint">${blockHint("weeks", w.start, "diese Woche")}</span></div>`;
   }
 
   function monthTooltip(params) {
@@ -296,7 +301,7 @@
     return `<div class="tt"><strong>${MONTHS[d.getMonth()]} ${d.getFullYear()}</strong>`
       + `<span><b>${number1.format(m.km)}</b> km · ${m.runs} ${m.runs === 1 ? sp().one : sp().many}</span>`
       + `<span>Ø ${number1.format(m.km / weeks)} km je Woche</span>`
-      + `<span class="tt__hint">Reinzoomen zeigt die Wochen</span></div>`;
+      + `<span class="tt__hint">${blockHint("months", m.start, "diesen Monat")}</span></div>`;
   }
 
   function tooltip(params) {
@@ -392,11 +397,63 @@
 
   let pressAt = null;
 
+  // ---- Click on a week or month block: zoom the time window onto it, again: back ----
+
+  const ZOOM_MS = 220;
+  let zoomAnim = 0;
+  let zoomUntil = 0; // datazoom events before this time come from the animation
+
+  function blockKey(series, start) {
+    return `${series}:${start}`;
+  }
+
+  function blockHint(series, start, what) {
+    return state.block && state.block.key === blockKey(series, start) ? "Klick: zurück zur vorherigen Ansicht" : `Klick: auf ${what} zoomen`;
+  }
+
+  // Glides the time window to `to` (percent) in a short ease-out; instant with reduced motion.
+  function animateWindow(to) {
+    cancelAnimationFrame(zoomAnim);
+    const from = state.xPct.slice();
+    const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const t0 = performance.now();
+    const step = (now) => {
+      const f = reduce ? 1 : Math.min(1, (now - t0) / ZOOM_MS);
+      const e = 1 - (1 - f) ** 3;
+      zoomUntil = performance.now() + 100;
+      chart.dispatchAction({ type: "dataZoom", dataZoomId: "dzX", start: from[0] + (to[0] - from[0]) * e, end: from[1] + (to[1] - from[1]) * e });
+      if (f < 1) zoomAnim = requestAnimationFrame(step);
+    };
+    zoomAnim = requestAnimationFrame(step);
+  }
+
+  function blockClick(params) {
+    const list = params.seriesId === "weeks" ? state.weeks : state.months;
+    const item = list[params.value[4]];
+    if (!item) return;
+    const key = blockKey(params.seriesId, item.start);
+    if (state.block && state.block.key === key) {
+      const back = state.block.restore;
+      state.block = null;
+      animateWindow(back);
+      return;
+    }
+    const [lo, hi] = state.bounds.t;
+    const pctOf = (t) => Math.max(0, Math.min(100, ((t - lo) / (hi - lo)) * 100));
+    // The start point stays until it is restored or the window is moved by hand.
+    state.block = { key, restore: state.block ? state.block.restore : state.xPct.slice() };
+    animateWindow([pctOf(item.start), pctOf(item.end)]);
+  }
+
   function onPointClick(params) {
-    if (state.source !== "garmin" || !String(params.seriesId).startsWith("pts-")) return;
     const e = params.event && params.event.event;
-    // A drag that started on a point pans the chart; it is not a click.
+    // A drag that started on a point or block pans the chart; it is not a click.
     if (pressAt && e && Math.hypot(e.clientX - pressAt[0], e.clientY - pressAt[1]) > 4) return;
+    if (params.seriesId === "weeks" || params.seriesId === "months") {
+      blockClick(params);
+      return;
+    }
+    if (state.source !== "garmin" || !String(params.seriesId).startsWith("pts-")) return;
     const cluster = state.clusters[params.value[4]];
     if (!cluster) return;
     const point = e ? [e.clientX, e.clientY] : [window.innerWidth / 2, window.innerHeight / 2];
@@ -556,12 +613,15 @@
         axisTick: { show: false },
         splitLine: { show: false }, // week lines from the volume series replace the month grid
         axisLabel: {
-          margin: STRIP_GAP + STRIP_H + 8,
+          margin: STRIP_BELOW + 8,
           color: theme.text2,
           fontSize: 13,
           hideOverlap: true,
+          // Months; zoomed in to under ~2.5 months days, so labels don't repeat ("Sep 25" x 8).
           formatter: (v) => {
             const d = new Date(v);
+            const span = state.bounds ? ((state.xPct[1] - state.xPct[0]) / 100) * (state.bounds.t[1] - state.bounds.t[0]) : Infinity;
+            if (span < 75 * DAY) return `${String(d.getDate()).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")}.`;
             return `${MONTHS[d.getMonth()]} ${String(d.getFullYear()).slice(2)}`;
           },
         },
@@ -675,6 +735,8 @@
 
   // Slider drags carry the new window in the event; only fall back to the (cloning) getOption.
   function onDataZoom(params) {
+    // Moved by hand (not by the block animation): forget the block's start point.
+    if (state.block && performance.now() > zoomUntil) state.block = null;
     let known = true;
     for (const item of params.batch || [params]) {
       if (item.start == null || item.end == null) known = false;
@@ -1568,7 +1630,7 @@
     delete opt.dataZoom;
     opt.backgroundColor = theme.bg;
     opt.tooltip = { show: false };
-    opt.grid = { left, right, top, bottom: STRIP_GAP + STRIP_H + 62 }; // room for axis labels and the km key below
+    opt.grid = { left, right, top, bottom: STRIP_BELOW + 62 }; // room for axis labels and the km keys below
     opt.xAxis.min = t[0];
     opt.xAxis.max = t[1];
     Object.assign(opt.yAxis, { min: y[0], max: y[1], name: s.axis, nameGap: 54 });
@@ -1594,25 +1656,22 @@
     data.set("weeks", state.weeks.map((w, i) => [w.start, w.end, w.km, w.runs, i]));
     data.set("months", state.months.map((m, i) => [m.start, m.end, m.km, m.runs, i]));
     opt.series = opt.series.map((x) => Object.assign({}, x, { data: data.get(x.id) || [], silent: true }));
-    // Volume key (the header's "Wochen-km 0 ▭ 40+"), bottom right below the strip.
-    const plotW = EXPORT_W - left - right;
-    const months = (plotW * 7 * DAY) / (t[1] - t[0]) < WEEK_MIN_PX;
+    // Volume keys (as in the header), bottom right below the strip.
     if (state.volumeRef) {
-      const ref = Math.round(months ? state.monthRef : state.volumeRef);
       const y0 = EXPORT_H - 20;
       const textStyle = (text, x, align) => ({
         type: "text", x, y: y0, style: { text, fill: theme.text2, font: `13px ${FONT}`, align, verticalAlign: "middle" },
       });
-      const stops = theme.volume.map((color, i) => ({ offset: i / (theme.volume.length - 1), color }));
-      opt.graphic = [
-        textStyle(`${months ? "Monats" : "Wochen"}-km  0`, EXPORT_W - right - 132, "right"),
-        {
-          type: "rect",
-          shape: { x: EXPORT_W - right - 124, y: y0 - 5, width: 86, height: 10, r: 2 },
-          style: { fill: new echarts.graphic.LinearGradient(0, 0, 1, 0, stops) },
-        },
-        textStyle(`${ref}+`, EXPORT_W - right - 30, "left"),
-      ];
+      const keyAt = (x, name, ramp, ref) => {
+        const stops = ramp.map((color, i) => ({ offset: i / (ramp.length - 1), color }));
+        return [
+          textStyle(`${name}  0`, x - 8, "right"),
+          { type: "rect", shape: { x, y: y0 - 5, width: 86, height: 10, r: 2 }, style: { fill: new echarts.graphic.LinearGradient(0, 0, 1, 0, stops) } },
+          textStyle(`${Math.round(ref)}+`, x + 94, "left"),
+        ];
+      };
+      opt.graphic = keyAt(EXPORT_W - right - 124, "Monats-km", theme.volume2, state.monthRef || 0)
+        .concat(keyAt(EXPORT_W - right - 124 - 290, "Wochen-km", theme.volume, state.volumeRef));
     }
     return opt;
   }

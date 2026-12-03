@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import base64
 import json
+import logging
 import time
 from datetime import date
 
@@ -18,6 +19,7 @@ TOKEN_PATH = "/personalapitoken-service/personal-api/personal-api-key/token"
 SEARCH_PATH = "/activitylist-service/activities/search/activities"
 REFRESH_BEFORE_SECONDS = 3600
 FALLBACK_TOKEN_SECONDS = 23 * 3600
+_LOGGER = logging.getLogger(__name__)
 
 
 class GarminError(Exception):
@@ -138,14 +140,60 @@ class GarminClient:
         return parse_hr_zones(self._get_json(HR_ZONES_PATH, {}))
 
     def get_device_name(self, device_id: object = None) -> str | None:
-        return device_name(self._get_json(DEVICES_PATH, {}), device_id)
+        """Watch name from the device list, else from "last used device". None if neither has one.
+
+        Which source answered how is logged as HTTP status and field names only (no values, no key),
+        so a missing name can be diagnosed from the server log.
+        """
+        sources = ((DEVICES_PATH, lambda d: device_name(d, device_id)), (LAST_USED_PATH, last_used_name))
+        tried = []
+        for path, parse in sources:
+            try:
+                data = self._get_json(path, {})
+            except GarminRateLimited:
+                raise
+            except GarminError as exc:
+                tried.append(f"{path}: {exc}")
+                continue
+            name = parse(data)
+            if name:
+                return name
+            tried.append(f"{path}: {_shape(data)}, kein Name")
+        _LOGGER.warning("Garmin device name not found: %s", "; ".join(tried))
+        return None
 
 
 HR_ZONES_PATH = "/biometric-service/heartRateZones/v2"
 DEVICES_PATH = "/device-service/deviceregistration/devices"
+LAST_USED_PATH = "/device-service/deviceservice/mylastused"
 
 # Name fields of a registered device, most personal first ("Jans Forerunner" before "Forerunner 265").
 _DEVICE_NAME_FIELDS = ("displayName", "deviceName", "productDisplayName")
+
+
+def _shape(data: object) -> str:
+    """Type and field names of a response, for the log (never values)."""
+    if isinstance(data, list):
+        first = next((d for d in data if isinstance(d, dict)), None)
+        return f"Liste mit {len(data)} Einträgen, Felder {sorted(first)[:20] if first else []}"
+    if isinstance(data, dict):
+        return f"Objekt, Felder {sorted(data)[:20]}"
+    return type(data).__name__
+
+
+def _clean(name: object) -> str | None:
+    return name.strip()[:60] if isinstance(name, str) and name.strip() else None
+
+
+def last_used_name(data: object) -> str | None:
+    """Name from Garmin's "last used device" answer."""
+    if not isinstance(data, dict):
+        return None
+    for field in ("lastUsedDeviceName", "displayName", "deviceName", "productDisplayName"):
+        name = _clean(data.get(field))
+        if name:
+            return name
+    return None
 
 
 def device_name(data: object, device_id: object = None) -> str | None:
@@ -154,6 +202,8 @@ def device_name(data: object, device_id: object = None) -> str | None:
     The device that recorded the newest activity (device_id) if it is registered, else the
     primary activity tracker, else the first device. None without a usable name.
     """
+    if isinstance(data, dict):  # some answers wrap the list
+        data = next((v for v in data.values() if isinstance(v, list)), [])
     devices = [d for d in data if isinstance(d, dict)] if isinstance(data, list) else []
     if not devices:
         return None
@@ -163,9 +213,9 @@ def device_name(data: object, device_id: object = None) -> str | None:
     if chosen is None:
         chosen = next((d for d in devices if d.get("primaryActivityTrackerIndicator") is True), devices[0])
     for field in _DEVICE_NAME_FIELDS:
-        name = chosen.get(field)
-        if isinstance(name, str) and name.strip():
-            return name.strip()[:60]
+        name = _clean(chosen.get(field))
+        if name:
+            return name
     return None
 
 # Our sport key -> Garmin activity type (parent type: includes trail/treadmill, road/indoor, pool/open water)

@@ -33,7 +33,7 @@ Läufe, Radfahrten oder Schwimmeinheiten (Datum × Pace bzw. Tempo, Farbe = Ø H
 | Entwicklung (Tabelle mit Pfeil) | Kennzahlen des Zeitfensters gegen den gleich langen Zeitraum davor, als Kacheln mit Änderung (grün besser, rot schlechter) und Wochenverlauf; unten die aktuelle Ansicht in Zahlen. Siehe „Entwicklung“ |
 | Export (Quadrat mit Pfeil) | Vorschau und Download: PNG (1920 × 1080), SVG oder Vektor-PDF der aktuellen Ansicht in 16:9, ohne Regler und Bedienelemente, mit optionaler Titelzeile. Dateiname `garmin-datenanalyse-<sportart>-<datum>.<format>` |
 | Zahnrad | Einstellungen: Garmin-Schlüssel, Auto-Sync, HF-Zonen (bei Garmin-Zonen mit der max. HF laut Garmin), Pace höhenbereinigt (GAP, nur Laufen, Standard an; aus = echte Pace, gilt für Diagramm, Cluster, Entwicklung und Export), Farbschema |
-| Status-Pille (neben dem Titel) | Name der Uhr wie in der Garmin-App (Gerät der neuesten Aktivität, sonst das primäre Gerät; ohne Zugriff auf die Geräteliste „Garmin“). Tooltip: letzte Synchronisierung. Bei Fehlern ⓘ antippen |
+| Status-Pille (neben dem Titel) | Name der Uhr wie in der Garmin-App (Geräteliste: Gerät der neuesten Aktivität, sonst das primäre; sonst Garmins „zuletzt benutztes Gerät“; sonst „Garmin“ – dann steht im Server-Log, welche Quelle mit welchem HTTP-Status bzw. welchen Feldnamen antwortete, nie Werte oder Schlüssel). Tooltip: letzte Synchronisierung. Bei Fehlern ⓘ antippen |
 | Seitenleiste | Entwicklung, Export und Einstellungen schieben sich von rechts herein und stauchen das Diagramm. Breite an der linken Kante ziehen (oder mit Fokus auf der Kante ←/→, Doppelklick = Standard); sie bleibt im Browser gespeichert. Erneuter Klick aufs Icon, × oder Esc schließt. Auf dem Handy füllt sie den Bildschirm |
 | Status oben links | grün = synchronisiert (Zeitpunkt), grau = Sync läuft, rot = Fehler (Klick zeigt ihn, mit „Erneut versuchen“) |
 
@@ -50,12 +50,15 @@ verankert, sodass neu synchronisierte Läufe sichtbar werden.
   Sportarten, damit der HF-Filter überall dasselbe bedeutet. Die km-Leiste zeigt
   die gewählte Sportart.
 - Wochen: senkrechte Linien an jedem Montag (ab 6 px Abstand) und darunter eine
-  Volumenleiste mit einer Zelle je Woche. Farbe = Wochen-km (Grünskala bis zum
-  95. Perzentil), Zahl waagerecht oder, in schmalen Zellen, senkrecht; Tooltip
-  mit KW, km und Anzahl Läufe. Ist eine Woche schmaler als 12 px, zeigt die
-  Leiste stattdessen Monatssummen (eigene Skala, Schlüssel oben wechselt auf
-  „Monats-km“). Gezählt werden alle Läufe, unabhängig vom HF-Filter; Wochen ohne
-  Lauf bleiben als leere Zelle sichtbar.
+  Volumenleiste mit einer Zelle je Woche. Farbe = Wochen-km (Akzentskala bis zum
+  95. Perzentil), Zahl waagerecht oder, in schmalen Zellen, senkrecht; zu schmale
+  Wochen zeigen nur die Farbe. Darunter ein flacher Monatsbalken in einer zweiten
+  Akzentfarbe („Jan 25 · 158 km“, „158“ oder nur Farbe, je nach Platz). Gezählt
+  werden alle Aktivitäten, unabhängig vom HF-Filter; leere Wochen bleiben sichtbar.
+- Klick auf eine Woche oder einen Monat zoomt das Zeitfenster in einer kurzen
+  Animation genau auf diesen Block; erneuter Klick auf denselben Block führt zum
+  Ausgangspunkt zurück (auch nach mehreren Block-Klicks). Manuelles Verschieben oder
+  Zoomen vergisst den Ausgangspunkt. Unter etwa 2,5 Monaten zeigt die Zeitachse Tage.
 - Kreisgröße = Anzahl Läufe im Cluster; Gesamt-km eines Clusters im Tooltip.
 - Jede HF-Zone (persönliche Garmin-Zonen der Sportart, sonst Garmins Standardzonen,
   sonst 10-bpm-Bänder; mit eigener max. HF gelten dieselben Zonen für alle) hat eigene

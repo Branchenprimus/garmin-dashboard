@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from app.config import Settings
 from app.demo_data import generate_activities, generate_runs
-from app.garmin import DEVICES_PATH, HR_ZONES_PATH, TOKEN_PATH, activity_from_item, device_name, parse_hr_zones, run_from_activity
+from app.garmin import DEVICES_PATH, HR_ZONES_PATH, LAST_USED_PATH, TOKEN_PATH, activity_from_item, device_name, parse_hr_zones, run_from_activity
 from app.main import app, create_app
 
 API_KEY = "test-key-not-real"
@@ -43,6 +43,8 @@ class FakeGarmin:
         self.token_status = 200
         self.zones_status = 200
         self.devices_status = 200
+        self.last_used_status = 404
+        self.last_used = {"userDeviceId": 8, "lastUsedDeviceName": "Forerunner 265"}
         self.devices = [
             {"deviceId": 7, "displayName": "Alte Uhr", "productDisplayName": "Forerunner 245"},
             {"deviceId": 8, "displayName": "Jans Forerunner", "productDisplayName": "Forerunner 265",
@@ -63,6 +65,8 @@ class FakeGarmin:
         assert request.headers["authorization"].startswith("Bearer header.")
         if request.url.path == DEVICES_PATH:
             return httpx.Response(self.devices_status, json=self.devices if self.devices_status == 200 else {})
+        if request.url.path == LAST_USED_PATH:
+            return httpx.Response(self.last_used_status, json=self.last_used if self.last_used_status == 200 else {})
         if request.url.path == HR_ZONES_PATH:
             return httpx.Response(self.zones_status, json=self.zones if self.zones_status == 200 else {})
         params = dict(request.url.params)
@@ -223,6 +227,20 @@ def test_sync_names_the_watch_of_the_newest_activity():
     assert res.json()["device"] is None
 
 
+def test_device_name_falls_back_to_last_used_and_logs_only_shapes(caplog):
+    fake = FakeGarmin([activity(1, "2026-11-01")])
+    fake.devices_status = 403
+    fake.last_used_status = 200
+    with fake.app() as client:
+        assert client.post("/api/garmin/sync", json={"key": API_KEY}).json()["device"] == "Forerunner 265"
+        fake.last_used = {"userDeviceId": 8}
+        with caplog.at_level(logging.WARNING):
+            assert client.post("/api/garmin/sync", json={"key": API_KEY}).json()["device"] is None
+    log = caplog.text
+    assert "HTTP 403" in log and "userDeviceId" in log  # status and field names for diagnosis
+    assert API_KEY not in log and "Forerunner" not in log  # never the key or values
+
+
 def test_device_name_fallbacks():
     devices = [{"deviceId": 1, "productDisplayName": "Edge 540"}, {"deviceId": 2, "displayName": " ", "productDisplayName": "fenix 8", "primaryActivityTrackerIndicator": True}]
     assert device_name(devices, 1) == "Edge 540"
@@ -230,6 +248,7 @@ def test_device_name_fallbacks():
     assert device_name(devices) == "fenix 8"
     assert device_name({}, 1) is None
     assert device_name([], None) is None
+    assert device_name({"devices": devices}, 1) == "Edge 540"  # wrapped list
 
 
 def test_zone_failure_does_not_fail_sync():
