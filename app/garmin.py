@@ -270,6 +270,16 @@ GARMIN_EXTRAS = {
     "te_aerobic": "aerobicTrainingEffect",
     "training_load": "activityTrainingLoad",
     "elevation_m": "elevationGain",
+    "calories": "calories",
+    "max_hr": "maxHR",
+    "power_w": "avgPower",  # bikes with a power meter, runs with running power
+}
+
+# Sport-specific extras: output key -> (Garmin field, factor).
+SPORT_EXTRAS = {
+    "run": {"cadence": ("averageRunningCadenceInStepsPerMinute", 1), "stride_m": ("avgStrideLength", 0.01)},  # stride in cm
+    "bike": {"cadence": ("averageBikingCadenceInRevPerMinute", 1)},
+    "swim": {"swolf": ("averageSwolf", 1)},
 }
 
 
@@ -362,6 +372,10 @@ def activity_from_item(item: dict, sport: str = "run") -> dict | None:
         value = _number(item.get(field))
         if value is not None:
             out[key] = round(value, 2)
+    for key, (field, factor) in SPORT_EXTRAS[sport].items():
+        value = _number(item.get(field))
+        if value is not None:
+            out[key] = round(value * factor, 2)
     zones = zone_seconds(item)
     if zones:
         out["zone_s"] = zones

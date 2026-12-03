@@ -1864,6 +1864,12 @@
           zoneS: Array.isArray(r.zone_s) && r.zone_s.length === 5 && r.zone_s.every((v) => Number.isFinite(v) && v >= 0) ? r.zone_s : null,
           load: optionalNumber(r.training_load),
           elevation: optionalNumber(r.elevation_m),
+          calories: optionalNumber(r.calories),
+          maxHr: optionalNumber(r.max_hr),
+          cadence: optionalNumber(r.cadence), // run: steps/min, bike: rpm
+          stride: optionalNumber(r.stride_m),
+          power: optionalNumber(r.power_w),
+          swolf: optionalNumber(r.swolf),
         };
       })
       .filter((r) => r.id != null && Number.isFinite(r.t) && Number.isFinite(r.hr) && Number.isFinite(r.pace) && r.pace > 0);

@@ -46,9 +46,11 @@
       case "pct": return [n0.format(v), "%"];
       case "weeks": return [n0.format(v), v === 1 ? "Woche" : "Wochen"];
       case "days": return [n0.format(v), v === 1 ? "Tag" : "Tage"];
-      case "num1": return [n1.format(v), ""];
-      case "num0": return [n0.format(v), ""];
-      default: return [n0.format(v), UNITS[f.key] || ""];
+      case "min": return [n0.format(v), "min"];
+      case "num2": return [n2.format(v), f.unit || ""];
+      case "num1": return [n1.format(v), f.unit || ""];
+      case "num0": return [n0.format(v), f.unit || ""];
+      default: return [n0.format(v), f.unit || UNITS[f.key] || ""];
     }
   }
 
@@ -65,7 +67,7 @@
         return `${fmtPace(abs)} ${c.diff < 0 ? "schneller" : "langsamer"}`;
       }
       case "pct": return `${sign}${n0.format(abs)} Pkt.`;
-      case "num1": return `${sign}${n1.format(abs)}`;
+      case "num1": return `${sign}${n1.format(abs)}${f.unit ? ` ${f.unit}` : ""}`;
       default: {
         const [v, unit] = show(f, abs, info);
         return `${sign}${v}${unit ? ` ${unit}` : ""}`;
@@ -465,7 +467,7 @@
         box.append(...g.figures.map((f) => tileFor(f.key).root));
         sec.append(box);
         if (g.key === "garmin") {
-          sec.append(el("p", "setting__hint", "Werte aus Garmin Connect, soweit Uhr und Aktivität sie liefern. VO2max: letzter Wert im Zeitraum."));
+          sec.append(el("p", "setting__hint", "Werte aus Garmin Connect, soweit Uhr und Aktivität sie liefern. VO2max: letzter Wert im Zeitraum; Kadenz, Leistung, SWOLF, max. HF: Mittel der Aktivitäten, die den Wert haben."));
         }
         return sec;
       }));

@@ -154,6 +154,18 @@ def test_garmin_extras_only_when_present():
     assert "elevation_m" not in out and "training_load" not in out
 
 
+def test_extra_fields_per_sport():
+    run = activity(7, "2026-11-10") | {"calories": 612.0, "maxHR": 171.0, "averageRunningCadenceInStepsPerMinute": 168.4, "avgStrideLength": 112.5, "avgPower": 280.0, "averageBikingCadenceInRevPerMinute": 90.0}
+    out = run_from_activity(run)
+    assert out["calories"] == 612.0 and out["max_hr"] == 171.0 and out["power_w"] == 280.0
+    assert out["cadence"] == 168.4 and out["stride_m"] == 1.12
+    ride = activity(8, "2026-11-10", kind="cycling") | {"averageBikingCadenceInRevPerMinute": 88.0, "avgStrideLength": 100.0}
+    bike = activity_from_item(ride, "bike")
+    assert bike["cadence"] == 88.0 and "stride_m" not in bike and "calories" not in bike
+    swim = activity_from_item(activity(9, "2026-11-10", kind="lap_swimming") | {"averageSwolf": 42.0}, "swim")
+    assert swim["swolf"] == 42.0 and "cadence" not in swim
+
+
 def test_bike_and_swim_metrics():
     ride = activity(4, "2026-11-10", kind="cycling") | {"distance": 60000.0, "duration": 7200.0}
     assert activity_from_item(ride, "bike")["speed_kmh"] == 30.0

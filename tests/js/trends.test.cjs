@@ -230,3 +230,38 @@ test("switched-off time units: no calendar comparison, no manual choice, no Vorj
   const noYear = { week: true, month: true, quarter: true, year: false };
   assert.equal(T.chooseComparison(runs, half[0], half[1], "run", { mode: "auto" }, half, noYear).kind, "prev");
 });
+
+test("Basisdaten: totals, weighted averages, Garmin extras only when present", () => {
+  // two weeks: 10 km in 60 min and 5 km in 20 min (pace 6 and 4), then the window of two weeks
+  const runs = [];
+  for (let d = 0; d < 28; d += 7) {
+    runs.push(run(d, { pace: 6, distance: 10, duration: 60, hr: 140, elevation: 50, calories: 600, cadence: 170 }));
+    runs.push(run(d + 2, { pace: 4, distance: 5, duration: 20, hr: 160, elevation: 10, calories: 300, cadence: 176 }));
+  }
+  const res = T.compute({ runs, window: [MON + 14 * DAY, MON + 28 * DAY], zones: ZONES, sport: "run", inverse: true, now: MON + 28 * DAY });
+  assert.equal(fig(res, "kmTotal").value, 30);
+  assert.equal(fig(res, "hoursTotal").value, 160 / 60);
+  assert.equal(fig(res, "count").value, 4);
+  assert.equal(fig(res, "elevationTotal").value, 120);
+  assert.equal(fig(res, "calories").value, 1800);
+  assert.equal(fig(res, "kmAvg").value, 7.5);
+  assert.equal(fig(res, "durationAvg").value, 40);
+  // pace weighted by distance: (6*10 + 4*5) / 15; HR by time: (140*60 + 160*20) / 80
+  assert.ok(Math.abs(fig(res, "paceAvg").value - 80 / 15) < 1e-9);
+  assert.equal(fig(res, "hrAvg").value, 145);
+  assert.equal(fig(res, "climbPerKm").value, 4);
+  assert.equal(fig(res, "cadence").value, 173);
+  assert.equal(fig(res, "cadence").unit, "spm");
+  // no stride, power or SWOLF values: no tiles; totals agree with their per-week rate
+  assert.equal(fig(res, "stride"), undefined);
+  assert.equal(fig(res, "power"), undefined);
+  assert.equal(fig(res, "kmTotal").level, fig(res, "kmWeek").level);
+  assert.equal(fig(res, "kmTotal").sameAs, undefined);
+  // bike: speed weighted by time, no stride; swim: no elevation figures
+  const bike = T.compute({ runs: runs.map((r) => Object.assign({}, r, { pace: r.pace * 5 })), window: [MON + 14 * DAY, MON + 28 * DAY], zones: ZONES, sport: "bike", inverse: false, now: MON + 28 * DAY });
+  assert.ok(Math.abs(fig(bike, "paceAvg").value - (30 * 60 + 20 * 20) / 80) < 1e-9);
+  assert.equal(fig(bike, "cadence").unit, "rpm");
+  const swim = T.compute({ runs, window: [MON + 14 * DAY, MON + 28 * DAY], zones: ZONES, sport: "swim", inverse: true, now: MON + 28 * DAY });
+  assert.equal(fig(swim, "elevationTotal"), undefined);
+  assert.equal(fig(swim, "climbPerKm"), undefined);
+});

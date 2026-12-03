@@ -186,6 +186,13 @@
   // better: "up" | "down" | "none"; delta: "pct" (relative) or "abs" (difference).
   function definitions(sport, inverse, band, withIntensity) {
     const weeks = (a, b) => (b - a) / WEEK;
+    const total = (rs, k) => sum(rs.map((r) => r[k] || 0));
+    // Mean of k weighted by w (pace by distance, speed and HR by time); plain mean without weights.
+    const weighted = (rs, k, w) => {
+      const ok = rs.filter((r) => has(r[k]) && r[w] > 0);
+      const tw = total(ok, w);
+      return tw > 0 ? sum(ok.map((r) => r[k] * r[w])) / tw : mean(rs.map((r) => r[k]).filter(has));
+    };
     const perBeat = (rs) => rs.map((r) => {
       const v = metresPerMinute(r, sport);
       return v && r.hr > 0 ? v / r.hr : null;
@@ -238,14 +245,35 @@
     const groups = [
       { key: "efficiency", title: "Effizienz", figures: efficiency },
       {
-        key: "volume",
-        title: "Volumen",
+        key: "basis",
+        title: "Basisdaten",
         figures: [
-          { key: "kmWeek", label: "km je Woche", format: "km", better: "up", delta: "pct", value: (rs, a, b) => sum(rs.map((r) => r.distance || 0)) / weeks(a, b), samples: perWeek((w) => sum(w.map((r) => r.distance || 0))) },
-          { key: "sessionsWeek", label: "Einheiten je Woche", format: "num1", better: "up", delta: "pct", value: (rs, a, b) => rs.length / weeks(a, b), samples: perWeek((w) => w.length) },
-          { key: "hoursWeek", label: "Stunden je Woche", format: "hours", better: "up", delta: "pct", value: (rs, a, b) => sum(rs.map((r) => r.duration || 0)) / 60 / weeks(a, b), samples: perWeek((w) => sum(w.map((r) => r.duration || 0)) / 60) },
-          // Grows with the length of the period: a longer base is compared window by window.
+          // Totals grow with the length of the period: a longer comparison is taken window by window.
+          // sameAs: changed or not as its per-week rate (week-to-week scatter), so both agree.
+          { key: "kmTotal", label: "Distanz gesamt", format: "km", better: "up", delta: "pct", perSpan: true, sameAs: "kmWeek", minChange: { rel: 0.05 }, value: (rs) => total(rs, "distance") },
+          { key: "hoursTotal", label: "Dauer gesamt", format: "hours", better: "up", delta: "pct", perSpan: true, sameAs: "hoursWeek", minChange: { rel: 0.05 }, value: (rs) => total(rs, "duration") / 60 },
+          { key: "count", label: "Einheiten", format: "num0", better: "up", delta: "abs", perSpan: true, sameAs: "sessionsWeek", zero: true, minChange: { abs: 1 }, value: (rs) => rs.length },
+          ...(sport === "swim" ? [] : [
+            { key: "elevationTotal", label: "Höhenmeter gesamt", format: "num0", unit: "m", better: "up", delta: "pct", perSpan: true, sameAs: "elevation", zero: true, minChange: { rel: 0.05 }, needs: "elevation", value: (rs) => total(rs, "elevation") },
+          ]),
+          { key: "calories", label: "Kalorien gesamt", format: "num0", unit: "kcal", better: "none", delta: "pct", perSpan: true, zero: true, minChange: { rel: 0.05 }, needs: "calories", value: (rs) => total(rs, "calories") },
           { key: "longest", label: "Längste Einheit", format: "km", better: "up", delta: "pct", spark: "max", perSpan: true, minChange: { rel: 0.05 }, value: (rs) => (rs.length ? Math.max(...rs.map((r) => r.distance || 0)) : null) },
+          // Per activity: the scatter is the activity-to-activity scatter.
+          { key: "kmAvg", label: "Ø Distanz je Einheit", format: "km", better: "none", delta: "pct", zero: false, value: (rs) => (rs.length ? total(rs, "distance") / rs.length : null), samples: (rs) => rs.map((r) => r.distance || 0) },
+          { key: "durationAvg", label: "Ø Dauer je Einheit", format: "min", better: "none", delta: "pct", zero: false, value: (rs) => (rs.length ? total(rs, "duration") / rs.length : null), samples: (rs) => rs.map((r) => r.duration || 0) },
+          // Weighted like a watch would: pace by distance, speed by time.
+          { key: "paceAvg", label: "im Schnitt", hint: inverse ? "Gesamtdauer durch Gesamtdistanz (nach Strecke gewichtet)" : "Gesamtdistanz durch Gesamtdauer (nach Zeit gewichtet)", format: "metric", better: inverse ? "down" : "up", delta: "abs", value: (rs) => weighted(rs, "pace", inverse ? "distance" : "duration"), samples: (rs) => rs.map((r) => r.pace) },
+          { key: "hrAvg", label: "Ø Herzfrequenz", hint: "nach Dauer gewichtet", format: "num0", unit: "bpm", better: "none", delta: "abs", minChange: { abs: 2 }, value: (rs) => weighted(rs, "hr", "duration"), samples: (rs) => rs.map((r) => r.hr) },
+          ...(sport === "swim" ? [] : [
+            { key: "climbPerKm", label: "Ø Höhenmeter je km", hint: "wie hügelig: Höhenmeter geteilt durch Strecke", format: "num1", unit: "m/km", better: "none", delta: "pct", needs: "elevation", value: (rs) => { const w = rs.filter((r) => has(r.elevation) && r.distance > 0); return w.length ? total(w, "elevation") / total(w, "distance") : null; }, samples: (rs) => rs.filter((r) => has(r.elevation) && r.distance > 0).map((r) => r.elevation / r.distance) },
+          ]),
+          // Per week: comparable across periods of any length.
+          { key: "kmWeek", label: "km je Woche", format: "km", better: "up", delta: "pct", value: (rs, a, b) => total(rs, "distance") / weeks(a, b), samples: perWeek((w) => total(w, "distance")) },
+          { key: "sessionsWeek", label: "Einheiten je Woche", format: "num1", better: "up", delta: "pct", value: (rs, a, b) => rs.length / weeks(a, b), samples: perWeek((w) => w.length) },
+          { key: "hoursWeek", label: "Stunden je Woche", format: "hours", better: "up", delta: "pct", value: (rs, a, b) => total(rs, "duration") / 60 / weeks(a, b), samples: perWeek((w) => total(w, "duration") / 60) },
+          ...(sport === "swim" ? [] : [
+            { key: "elevation", label: "Höhenmeter je Woche", format: "int", better: "up", delta: "pct", needs: "elevation", value: (rs, a, b) => total(rs, "elevation") / weeks(a, b), samples: perWeek((w) => total(w, "elevation")) },
+          ]),
         ],
       },
       {
@@ -275,16 +303,22 @@
           { key: "vo2max", label: "VO2max", format: "num0", better: "up", delta: "abs", spark: "last", minChange: { abs: 1 }, value: (rs) => latest(rs, "vo2max") },
           { key: "te", label: "Ø Aerober Trainingseffekt", format: "num1", better: "none", delta: "abs", value: (rs) => mean(rs.map((r) => r.teAerobic).filter(has)), samples: (rs) => rs.map((r) => r.teAerobic).filter(has) },
           { key: "load", label: "Trainingsbelastung je Woche", format: "int", better: "none", delta: "pct", needs: "load", value: (rs, a, b) => sum(rs.map((r) => r.load || 0)) / weeks(a, b), samples: perWeek((w) => sum(w.map((r) => r.load || 0))) },
-          ...(sport === "swim" ? [] : [
-            { key: "elevation", label: "Höhenmeter je Woche", format: "int", better: "up", delta: "pct", needs: "elevation", value: (rs, a, b) => sum(rs.map((r) => r.elevation || 0)) / weeks(a, b), samples: perWeek((w) => sum(w.map((r) => r.elevation || 0))) },
-          ]),
+          { key: "maxHrAvg", label: "Ø maximale HF", format: "num0", unit: "bpm", better: "none", delta: "abs", needs: "maxHr", minChange: { abs: 2 }, value: (rs) => mean(rs.map((r) => r.maxHr).filter(has)), samples: (rs) => rs.map((r) => r.maxHr).filter(has) },
+          ...(sport === "run" ? [
+            { key: "cadence", label: "Ø Kadenz", format: "num0", unit: "spm", better: "none", delta: "abs", needs: "cadence", minChange: { abs: 2 }, value: (rs) => mean(rs.map((r) => r.cadence).filter(has)), samples: (rs) => rs.map((r) => r.cadence).filter(has) },
+            { key: "stride", label: "Ø Schrittlänge", format: "num2", unit: "m", better: "up", delta: "abs", needs: "stride", minChange: { abs: 0.02 }, value: (rs) => mean(rs.map((r) => r.stride).filter(has)), samples: (rs) => rs.map((r) => r.stride).filter(has) },
+          ] : []),
+          ...(sport === "bike" ? [{ key: "cadence", label: "Ø Trittfrequenz", format: "num0", unit: "rpm", better: "none", delta: "abs", needs: "cadence", minChange: { abs: 2 }, value: (rs) => mean(rs.map((r) => r.cadence).filter(has)), samples: (rs) => rs.map((r) => r.cadence).filter(has) }] : []),
+          ...(sport === "swim" ? [{ key: "swolf", label: "Ø SWOLF", format: "num0", unit: "", better: "down", delta: "abs", needs: "swolf", hint: "Sekunden plus Züge je Bahn: kleiner ist effizienter", minChange: { abs: 1 }, value: (rs) => mean(rs.map((r) => r.swolf).filter(has)), samples: (rs) => rs.map((r) => r.swolf).filter(has) }] : []),
+          // Running power or a power meter on the bike; only when Garmin has it.
+          { key: "power", label: "Ø Leistung", format: "num0", unit: "W", better: "up", delta: "pct", needs: "power", minChange: { rel: 0.03 }, value: (rs) => mean(rs.map((r) => r.power).filter(has)), samples: (rs) => rs.map((r) => r.power).filter(has) },
         ],
       },
     ];
     return intensityGroup.concat(groups);
   }
 
-  const NEEDS = { load: "load", elevation: "elevation" };
+  // needs: the field a Garmin figure depends on; without any value the figure is left out.
 
   // Which period to compare the window [t0, t1) with. Rules, by window length:
   //  - up to 8 weeks: a base of three times the window right before it (short windows hold few
@@ -389,7 +423,8 @@
     return prev !== 0 ? Math.abs(diff / prev) >= min.rel : true;
   }
 
-  // runs: the sport's activities {t, hr, pace, distance, duration, vo2max?, teAerobic?, load?, elevation?}.
+  // runs: the sport's activities {t, hr, pace, distance, duration, vo2max?, teAerobic?, load?, elevation?,
+  // calories?, maxHr?, cadence?, stride?, power?, swolf?}.
   // now: the current time; a window reaching into the future only counts up to now (per-week
   // figures would otherwise be diluted by days that haven't happened).
   // garminZones: false when the user set own zones - Garmin's zone times would contradict them,
@@ -423,7 +458,7 @@
       const figures = [];
       for (const f of g.figures) {
         // Garmin sums would read 0 without any Garmin value: skip the figure instead.
-        if (f.needs && !runs.some((r) => has(r[NEEDS[f.needs]]))) continue;
+        if (f.needs && !runs.some((r) => has(r[f.needs]))) continue;
         const value = cur.length ? f.value(cur, t0, t1) : null;
         let before = null;
         if (prev.length) {
@@ -436,7 +471,9 @@
         if (f.spark !== false) {
           spark = bins.map(([a, b], i) => {
             const rs = binRuns[i];
-            if (!rs.length) return f.format === "km" || f.format === "hours" || f.format === "num1" || f.format === "int" ? 0 : null;
+            // Empty bin: 0 for sums and rates, a gap for averages.
+            const zero = f.zero != null ? f.zero : ["km", "hours", "num1", "int"].includes(f.format);
+            if (!rs.length) return zero ? 0 : null;
             const v = f.value(rs, a, b);
             return has(v) ? v : null;
           });
@@ -455,6 +492,8 @@
           label: f.label,
           hint: f.hint || null,
           format: f.format,
+          unit: f.unit || null,
+          sameAs: f.sameAs || null,
           better: f.better,
           delta: f.delta,
           value: has(value) ? value : null,
@@ -466,6 +505,14 @@
       }
       return { key: g.key, title: g.title, figures };
     }).filter((g) => g.figures.length);
+    const byKey = new Map(groups.flatMap((g) => g.figures.map((f) => [f.key, f])));
+    for (const g of groups) {
+      for (const f of g.figures) {
+        const rate = f.sameAs && byKey.get(f.sameAs);
+        if (rate && f.level != null && rate.level != null) f.level = rate.level;
+        delete f.sameAs;
+      }
+    }
 
     // The card: split per bin (same bins as the sparklines), window, comparison, and how many
     // activities in the window have zone times (older devices or swims may lack them).

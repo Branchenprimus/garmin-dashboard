@@ -180,9 +180,9 @@ oben ist immer besser. Die Kacheln rechnen beim Verschieben und Zoomen live mit
 | --- | --- |
 | Intensität | Anteil locker (Z1–2), mittel (Z3) und hart (Z4–5) an Garmins Zeit je HF-Zone, summiert über das Fenster. Breite Karte mit den Wochen als 100-%-Säulen und den Balken Fenster/Vergleich, darunter drei Kacheln (Änderung in Prozentpunkten, signifikant über die Wochenanteile). Ausgeblendet mit eigener max. HF (Garmins Zonenzeit passt dann nicht zu den Zonen) und wenn Garmin keine Zonenzeiten liefert |
 | Effizienz | Pace (Rad: Tempo) bei Z2 bzw. bei mittlerer HF, falls keine Zonen; Meter je Herzschlag (Ø Geschwindigkeit / Ø HF) |
-| Volumen | km, Einheiten und Stunden je Woche; längste Einheit |
+| Basisdaten | Summen: Distanz, Dauer, Einheiten, Höhenmeter (nicht Schwimmen), Kalorien; längste Einheit. Mittel: Ø Distanz und Ø Dauer je Einheit, Pace/Tempo im Schnitt (Pace nach Strecke, Tempo nach Zeit gewichtet, wie die Uhr), Ø HF (nach Dauer gewichtet), Ø Höhenmeter je km. Je Woche: km, Einheiten, Stunden, Höhenmeter. Summen gegen einen längeren Vergleich (Basis) werden fensterweise gemittelt; ob sich eine Summe „verändert“ hat, entscheidet ihr Wochenwert (Woche-zu-Woche-Streuung), damit beide übereinstimmen |
 | Konstanz | Anteil Wochen mit Training; Wochen in Folge (eine laufende leere Woche bricht die Serie nicht); längste Pause |
-| Garmin | VO2max (letzter Wert), Ø aerober Trainingseffekt, Trainingsbelastung und Höhenmeter je Woche – nur wenn Garmin sie liefert |
+| Garmin | VO2max (letzter Wert), Ø aerober Trainingseffekt, Trainingsbelastung je Woche, Ø maximale HF, Ø Kadenz und Schrittlänge (Laufen), Ø Trittfrequenz (Rad), Ø Leistung (Laufleistung oder Powermeter), Ø SWOLF (Schwimmen) – jeweils nur, wenn Garmin den Wert liefert |
 
 ## Farbschemata
 
@@ -222,7 +222,7 @@ erlaubt. Folgen:
 - Browserdaten löschen = abmelden; nach erneutem Einrichten lädt der erste Sync
   die gesamte Historie wieder von Garmin.
 - Updates und Redeploys behalten Schlüssel und Einstellungen: Sie liegen im Browser,
-  nicht im Container. Ändert sich das Datenformat (zuletzt für die Zeit je HF-Zone, Datenversion 4), wird nur die Daten-Kopie
+  nicht im Container. Ändert sich das Datenformat (zuletzt für Kalorien, max. HF, Kadenz, Schrittlänge, Leistung und SWOLF, Datenversion 5), wird nur die Daten-Kopie
   verworfen und beim nächsten Sync neu geladen; `.key` und `.settings`
   werden nie umbenannt oder gelöscht. Voraussetzung: gleiche Adresse
   (`garmin.darwin-labs.org`), denn Browser-Speicher gilt je Domain.

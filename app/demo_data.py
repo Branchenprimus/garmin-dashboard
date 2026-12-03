@@ -76,6 +76,26 @@ def _add_garmin_extras(items: list[dict], start: date, end: date, vo2: tuple[flo
         item["zone_s"] = _zone_seconds(item)
         if item["sport"] != "swim":
             item["elevation_m"] = round(item["distance_km"] * rng.uniform(3, 14 if item["sport"] == "bike" else 9))
+    _add_more_extras(items)
+
+
+def _add_more_extras(items: list[dict]) -> None:
+    """Calories, max HR, cadence, stride, power, SWOLF; own RNG so the values above stay as they were."""
+    rng = random.Random(len(items) * 13 + 5)
+    for item in items:
+        sport = item["sport"]
+        intensity = max(0.0, (item["avg_hr"] - 120) / 50)
+        kcal_min = {"run": 11.0, "bike": 9.0, "swim": 9.5}[sport]
+        item["calories"] = round(item["duration_min"] * kcal_min * (0.85 + 0.4 * intensity) + rng.gauss(0, 15))
+        item["max_hr"] = round(item["avg_hr"] + rng.uniform(8, 22))
+        if sport == "run":
+            item["cadence"] = round(162 + 12 * intensity + rng.gauss(0, 2.5), 1)
+            item["stride_m"] = round(1.0 + 0.25 * intensity + rng.gauss(0, 0.04), 2)
+        elif sport == "bike":
+            item["cadence"] = round(82 + 8 * intensity + rng.gauss(0, 3), 1)
+            item["power_w"] = round(150 + 90 * intensity + rng.gauss(0, 12))
+        else:
+            item["swolf"] = round(44 - 4 * intensity + rng.gauss(0, 1.5))
 
 
 def _zone_seconds(item: dict) -> list[float]:
