@@ -25,7 +25,7 @@
   const DAY = 864e5;
   const WEEK = 7 * DAY;
   const MIN_LEN = WEEK;
-  const MODES = ["auto", "base", "prev", "yoy", "custom"];
+  const MODES = ["auto", "base", "prev", "yoy", "qoq", "mom", "wow", "custom"];
   const UNITS = { load: "", elevation: "m" };
 
   function fmtPace(v) {
@@ -636,9 +636,19 @@
     }
     const mode = choiceFor(input.sport).mode;
     for (const chip of ui.chips.querySelectorAll("[data-mode]")) {
-      chip.setAttribute("aria-pressed", String(chip.dataset.mode === mode));
-      if (chip.dataset.mode === "custom") chip.hidden = mode !== "custom"; // only while a dragged range is active
-      chip.classList.toggle("is-auto", mode === "auto" && cmp != null && chip.dataset.mode === cmp.kind);
+      const m = chip.dataset.mode;
+      chip.setAttribute("aria-pressed", String(m === mode));
+      // Custom only while a dragged range is active; its place stays, so nothing moves.
+      if (m === "custom") chip.classList.toggle("is-off", mode !== "custom");
+      // Vorquartal/-monat/-woche only where they don't overlap the window (greyed, not removed).
+      if (Trends.EARLIER[m]) {
+        const off = !Trends.earlierAvailable(m, res.current[0], res.current[1]);
+        chip.classList.toggle("is-unavailable", off);
+        chip.setAttribute("aria-disabled", String(off));
+        const tip = off ? `${Trends.EARLIER[m].label} – nicht wählbar: Fenster länger als ${Trends.EARLIER[m].one}` : Trends.EARLIER[m].label;
+        if (chip.title !== tip) chip.title = tip;
+      }
+      chip.classList.toggle("is-auto", cmp != null && cmp.mode === "auto" && m === cmp.kind);
     }
     // The window as the chart has it (input.window may reach into the future; res.current stops today).
     last = { sport: input.sport, window: input.window.slice(), range: cmp ? cmp.range.slice() : null };
@@ -648,6 +658,7 @@
   ui.chips.addEventListener("click", (e) => {
     const chip = e.target.closest("[data-mode]");
     if (!chip || !last || chip.dataset.mode === "custom") return; // custom is set by dragging the band
+    if (chip.getAttribute("aria-disabled") === "true") return;
     setChoice(last.sport, { mode: chip.dataset.mode }, true);
   });
 
@@ -731,6 +742,20 @@
     if (!Panel.isOpen("insights") || renderTimer) return;
     renderTimer = requestAnimationFrame(render);
   }
+
+  // "i": what the comparisons mean (instead of text on the page). Click toggles; outside / Esc closes.
+  const info = { btn: $("cmp-info-btn"), box: $("cmp-info") };
+  function showInfo(open) {
+    info.box.hidden = !open;
+    info.btn.setAttribute("aria-expanded", String(open));
+  }
+  info.btn.addEventListener("click", () => showInfo(info.box.hidden));
+  document.addEventListener("pointerdown", (e) => {
+    if (!info.box.hidden && !info.box.contains(e.target) && e.target !== info.btn) showInfo(false);
+  });
+  info.box.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); showInfo(false); info.btn.focus(); } });
+  info.btn.addEventListener("keydown", (e) => { if (e.key === "Escape" && !info.box.hidden) { e.stopPropagation(); showInfo(false); } });
+  Panel.onClose("insights", () => showInfo(false));
 
   Panel.onOpen("insights", render);
   app.onView(scheduleRender);

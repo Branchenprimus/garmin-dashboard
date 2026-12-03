@@ -160,22 +160,33 @@
     }
   }
 
-  let previewTimer = 0;
+  // Live like "Entwicklung": while the window moves the preview renders again and again, but each
+  // render (a throwaway chart) is followed by a pause as long as it took, so dragging stays smooth;
+  // the last state is always rendered.
+  let previewBusy = false;
+  let previewAgain = false;
 
   function renderPreview() {
-    clearTimeout(previewTimer);
-    previewTimer = 0;
-    if (!Panel.isOpen("export") || !app.hasChart) return;
+    if (!Panel.isOpen("export") || !app.hasChart) return 0;
+    const started = performance.now();
     try {
       ui.img.src = pngDataUrl(PREVIEW_SCALE);
     } catch (e) {
       setMsg(`Vorschau fehlgeschlagen: ${e.message}`, "error");
     }
+    return performance.now() - started;
   }
 
   function schedulePreview() {
-    clearTimeout(previewTimer);
-    previewTimer = setTimeout(renderPreview, 200);
+    if (previewBusy) { previewAgain = true; return; }
+    previewBusy = true;
+    requestAnimationFrame(() => {
+      const took = renderPreview();
+      setTimeout(() => {
+        previewBusy = false;
+        if (previewAgain) { previewAgain = false; schedulePreview(); }
+      }, Math.min(500, took));
+    });
   }
 
   // Title follows the view until the user edits it.
@@ -186,7 +197,7 @@
     ui.title.value = app.exportTitle();
     ui.title.disabled = !ui.showTitle.checked;
     setMsg("");
-    renderPreview();
+    schedulePreview();
   }
 
   Panel.onOpen("export", onOpen);
@@ -202,7 +213,7 @@
   ui.title.addEventListener("keydown", (e) => { if (e.key === "Enter") download(); });
   ui.showTitle.addEventListener("change", () => {
     ui.title.disabled = !ui.showTitle.checked;
-    renderPreview();
+    schedulePreview();
   });
   ui.dialog.addEventListener("change", (e) => { if (e.target.name === "export-format") setMsg(""); });
   app.openExport = () => Panel.open("export");

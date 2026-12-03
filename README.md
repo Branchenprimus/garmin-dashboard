@@ -31,8 +31,8 @@ Läufe, Radfahrten oder Schwimmeinheiten (Datum × Pace bzw. Tempo, Farbe = Ø H
 | Rechte Leiste | 10 Cluster-Stufen (1, 2, 3, 4, 5, 6, 8, 10, 15, 20) als Mini-Grafik mit *n* Punkten; Klick auf Stufe *n* fasst je *n* zeitlich aufeinanderfolgende Aktivitäten **innerhalb einer HF-Zone** zusammen. Tastatur: 1–9 und 0 wählen die Stufen der Reihe nach (1→1 … 6→6, 7→8, 8→10, 9→15, 0→20) |
 | Zurücksetzen | Standardansicht wiederherstellen |
 | Entwicklung (Tabelle mit Pfeil) | Kennzahlen des Zeitfensters gegen den gleich langen Zeitraum davor, als Kacheln mit Änderung (grün besser, rot schlechter) und Wochenverlauf; unten die aktuelle Ansicht in Zahlen. Siehe „Entwicklung“ |
-| Export (Quadrat mit Pfeil) | Vorschau und Download: PNG (1920 × 1080), SVG oder Vektor-PDF der aktuellen Ansicht in 16:9, ohne Regler und Bedienelemente, mit optionaler Titelzeile. Dateiname `garmin-datenanalyse-<sportart>-<datum>.<format>` |
-| Zahnrad | Einstellungen: Garmin-Schlüssel (mehrere, mit Namen), Auto-Sync, HF-Zonen (bei Garmin-Zonen mit der max. HF laut Garmin), Pace höhenbereinigt (GAP, nur Laufen, Standard an; aus = echte Pace, gilt für Diagramm, Cluster, Entwicklung und Export), Farbschema |
+| Export (Quadrat mit Pfeil) | Vorschau und Download: PNG (1920 × 1080), SVG oder Vektor-PDF der aktuellen Ansicht in 16:9, ohne Regler und Bedienelemente, mit optionaler Titelzeile. Die Vorschau folgt live dem Zeitfenster (wie die Entwicklung; nach jeder Vorschau eine Pause so lang wie ihr Aufbau, damit das Ziehen flüssig bleibt). Dateiname `garmin-datenanalyse-<sportart>-<datum>.<format>` |
+| Zahnrad | Einstellungen: Garmin-Schlüssel (mehrere, mit Namen), Auto-Sync, HF-Zonen (bei Garmin-Zonen mit der max. HF laut Garmin), Pace höhenbereinigt (GAP, nur Laufen, Standard an; aus = echte Pace, gilt für Diagramm, Cluster, Entwicklung und Export), Farbschema; ganz unten „Aktuelle Ansicht“: sichtbare Aktivitäten (samt Ausreißern außerhalb der Achse) und Zeitraum |
 | Status-Pille (neben dem Titel) | Name der Uhr wie in der Garmin-App (Geräteliste: Gerät der neuesten Aktivität, sonst das primäre; sonst Garmins „zuletzt benutztes Gerät“; sonst „Garmin“ – dann steht im Server-Log, welche Quelle mit welchem HTTP-Status bzw. welchen Feldnamen antwortete, nie Werte oder Schlüssel). Tooltip: letzte Synchronisierung. Bei Fehlern ⓘ antippen. Mit mehreren Schlüsseln: Name des Kontos, Klick öffnet den Kontowechsel |
 | Seitenleiste | Entwicklung, Export und Einstellungen schieben sich von rechts herein und stauchen das Diagramm. Breite an der linken Kante ziehen (oder mit Fokus auf der Kante ←/→, Doppelklick = Standard); sie bleibt im Browser gespeichert. Erneuter Klick aufs Icon, × oder Esc schließt. Auf dem Handy füllt sie den Bildschirm |
 | Status oben links | grün = synchronisiert (Zeitpunkt), grau = Sync läuft, rot = Fehler (Klick zeigt ihn, mit „Erneut versuchen“) |
@@ -90,7 +90,7 @@ verankert, sodass neu synchronisierte Läufe sichtbar werden.
   oder Clusterstufe neu berechnet. Deshalb laufen Punkte im selben Frame mit.
 - Die Pace-Achse endet kurz nach den langsamsten 2 % (Gehpausen, GPS-Fehler);
   beim Rad beginnt sie entsprechend kurz unter den langsamsten 2 %. Ausgeblendete
-  Ausreißer zählt die Ansicht in den Einstellungen.
+  Ausreißer zählt „Aktuelle Ansicht“ unten in den Einstellungen.
 
 ## Entwicklung
 
@@ -105,6 +105,7 @@ Grund über die Kacheln (Details im Tooltip jeder Kachel):
 | bis 6 Monate | **davor**: gleich langer Zeitraum direkt davor. Rad und Schwimmen: zuerst **Vorjahr** (Saison) |
 | bis 1 Jahr | **Vorjahr**: derselbe Zeitraum ein Jahr früher |
 | über 1 Jahr | nur **davor** (das Vorjahr würde sich mit dem Fenster überlappen) |
+| genau eine Kalenderwoche (ab Montag), ein Monat, Quartal oder Jahr, z. B. nach Klick auf einen Block | zuerst der Block davor: **Vorwoche / Vormonat / Vorquartal / Vorjahr** |
 
 Der obere Teil (Titel „Entwicklung | Sportart“, Pillen, Zeitstrahl und die Zeile
 „Vergleich: … · Zeitfenster: …“) bleibt beim Scrollen stehen, nur die Kacheln laufen
@@ -116,8 +117,12 @@ Aktivitäten) mit Zeitfenster (Akzentfarbe) und Vergleich (grau). Das Zeitfenste
 sich dort wie der Schieberegler der Hauptgrafik verschieben und an den Griffen in der
 Länge ziehen (mindestens 1 Woche; Tastatur wie unten); die Grafik zieht mit. Vergleich
 selbst wählen:
-Chips **Auto / Basis / davor / Vorjahr** (wandern mit dem Fenster mit; bei Auto ist die
-gewählte Variante gestrichelt markiert) oder den Vergleichsbalken verschieben und an
+Chips **Auto / Basis / davor** und die Gruppe **Vorjahr / Vorquartal / Vormonat / Vorwoche**
+(derselbe Zeitraum um ein Jahr, drei Monate, einen Monat bzw. 7 Tage verschoben; Monate
+kalendergenau, der 31. wird zum Monatsletzten). Die drei kürzeren sind nur wählbar, wenn das
+Fenster nicht länger ist, sonst ausgegraut (sie bleiben stehen, damit nichts springt); eine
+gewählte, nicht mehr passende Variante übergibt an Auto. Alle wandern mit dem Fenster mit; bei
+Auto ist die gewählte Variante gestrichelt markiert. Das „i“ rechts erklärt alle Varianten oder den Vergleichsbalken verschieben und an
 den Kanten in der Länge ziehen (Tastatur: ←/→ eine Woche, mit Umschalt die Länge). Ein
 gezogener Zeitraum bleibt auf festen Daten, auch wenn das Fenster wandert. Solange er aktiv
 ist, steht die Pille **Custom** markiert da; eine andere Pille setzt zurück und blendet sie aus.

@@ -182,3 +182,34 @@ test("intensity: shares of Garmin's zone time in three levels, hidden with own z
   const none = T.compute({ runs: runs.map((r) => Object.assign({}, r, { zoneS: null })), window: [now - 56 * DAY, now], zones: null, sport: "run", inverse: true, now });
   assert.equal(none.intensity.hidden, "no-data");
 });
+
+test("earlier presets: calendar shifts, availability and Auto on calendar blocks", () => {
+  const L = (y, m, d) => new Date(y, m, d).getTime();
+  assert.equal(T.calendarBlock(L(2026, 8, 1), L(2026, 9, 1)), "mom");
+  assert.equal(T.calendarBlock(L(2026, 8, 7), L(2026, 8, 14)), "wow"); // Monday
+  assert.equal(T.calendarBlock(L(2026, 8, 8), L(2026, 8, 15)), null); // Tuesday
+  assert.equal(T.calendarBlock(L(2026, 6, 1), L(2026, 9, 1)), "qoq");
+  assert.equal(T.calendarBlock(L(2025, 0, 1), L(2026, 0, 1)), "yoy");
+  assert.equal(T.calendarBlock(L(2026, 8, 2), L(2026, 9, 2)), null);
+  // no overlap: a week fits Vorwoche, a month does not
+  assert.ok(T.earlierAvailable("wow", L(2026, 8, 7), L(2026, 8, 14)));
+  assert.ok(!T.earlierAvailable("wow", L(2026, 8, 1), L(2026, 9, 1)));
+  assert.ok(T.earlierAvailable("mom", L(2026, 1, 1), L(2026, 2, 1))); // 28-day February
+  assert.ok(T.earlierAvailable("yoy", L(2020, 0, 1), L(2026, 0, 1))); // always offered
+  const runs = [];
+  for (let t = L(2025, 0, 1); t < L(2026, 10, 30); t += 2 * DAY) runs.push({ t: t + 8 * 36e5 });
+  const month = [L(2026, 8, 1), L(2026, 9, 1)];
+  const auto = T.chooseComparison(runs, month[0], month[1], "run", { mode: "auto" }, month);
+  assert.equal(auto.kind, "mom");
+  assert.deepEqual(auto.range, [L(2026, 7, 1), L(2026, 8, 1)]);
+  // without the calendar block (e.g. 2–31 Sept) Auto keeps its usual rule (base for short windows)
+  assert.equal(T.chooseComparison(runs, L(2026, 8, 2), L(2026, 9, 1), "run", { mode: "auto" }, [L(2026, 8, 2), L(2026, 9, 1)]).kind, "base");
+  // chosen Vorwoche on a month window: overlap, so Auto decides and says why
+  const fb = T.chooseComparison(runs, month[0], month[1], "run", { mode: "wow" }, month);
+  assert.equal(fb.mode, "auto");
+  assert.match(fb.reason, /Vorwoche: Fenster länger als eine Woche/);
+  // month shift keeps the day, clamped to the month's end
+  const q = T.chooseComparison(runs, L(2026, 2, 31), L(2026, 3, 1), "run", { mode: "mom" });
+  assert.deepEqual(q.range, [L(2026, 1, 28), L(2026, 2, 1)]);
+  assert.equal(q.mode, "mom");
+});

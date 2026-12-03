@@ -30,6 +30,54 @@
     return d.getTime();
   }
 
+  // Calendar shifts (local time, so a week stays Monday 00:00 across DST). A month shift keeps
+  // the day, clamped to the month's end (31 March -> 28/29 February).
+  function shiftMonths(t, months) {
+    const d = new Date(t);
+    const day = d.getDate();
+    d.setDate(1);
+    d.setMonth(d.getMonth() + months);
+    d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()));
+    return d.getTime();
+  }
+
+  function shiftDays(t, days) {
+    const d = new Date(t);
+    d.setDate(d.getDate() + days);
+    return d.getTime();
+  }
+
+  // "Same period earlier" presets: shift, the longest window without overlap, and what they say.
+  const EARLIER = {
+    yoy: { shift: (t) => shiftYear(t, -1), short: "Vorjahr", unit: "Jahr", one: "ein Jahr", label: "gleicher Zeitraum im Vorjahr" },
+    qoq: { shift: (t) => shiftMonths(t, -3), short: "Vorquartal", unit: "Quartal", one: "ein Quartal", label: "gleicher Zeitraum ein Quartal früher" },
+    mom: { shift: (t) => shiftMonths(t, -1), short: "Vormonat", unit: "Monat", one: "ein Monat", label: "gleicher Zeitraum einen Monat früher" },
+    wow: { shift: (t) => shiftDays(t, -7), short: "Vorwoche", unit: "Woche", one: "eine Woche", label: "gleicher Zeitraum eine Woche früher" },
+  };
+  const OVERLAP_SLACK = 2 * 60 * 60 * 1000; // DST and rounding
+
+  // Can the window [t0, t1) be compared with itself one week/month/quarter earlier without
+  // overlapping? Vorjahr is always offered (as before); over a year it overlaps.
+  function earlierAvailable(kind, t0, t1) {
+    if (kind === "yoy") return true;
+    const e = EARLIER[kind];
+    return !!e && e.shift(t1) <= t0 + OVERLAP_SLACK;
+  }
+
+  // Is [a, b) exactly one calendar week (Monday), month, quarter or year? Then Auto compares it
+  // with the block before (e.g. after a click on a month in the volume strip).
+  function calendarBlock(a, b) {
+    const d = new Date(a);
+    if (d.getHours() || d.getMinutes() || d.getSeconds() || d.getMilliseconds()) return null;
+    const near = (x, y) => Math.abs(x - y) < OVERLAP_SLACK;
+    if (d.getDay() === 1 && near(b, shiftDays(a, 7))) return "wow";
+    if (d.getDate() !== 1) return null;
+    if (d.getMonth() === 0 && near(b, shiftYear(a, 1))) return "yoy";
+    if (d.getMonth() % 3 === 0 && near(b, shiftMonths(a, 3))) return "qoq";
+    if (near(b, shiftMonths(a, 1))) return "mom";
+    return null;
+  }
+
   // Values of fn(runs of the week) for each full 7-day step from a (a last part under half a
   // week is left out): the week-to-week scatter behind a "per week" figure.
   function weekly(rs, a, b, fn) {
@@ -253,10 +301,13 @@
     return { count, ok: count >= MIN_COUNT && coverage >= MIN_COVERAGE };
   }
 
-  // choice: {mode: "auto" (default) | "base" | "prev" | "yoy" | "custom", range: [a, b] for custom}.
-  // Presets follow the window; a custom period keeps its dates. A chosen period is used even with
-  // little data (thin: true), only "auto" falls back to the next candidate.
-  function chooseComparison(runs, t0, t1, sport, choice) {
+  // choice: {mode: "auto" (default) | "base" | "prev" | "yoy" | "qoq" | "mom" | "wow" | "custom",
+  // range: [a, b] for custom}. Presets follow the window; a custom period keeps its dates. A chosen
+  // period is used even with little data (thin: true), only "auto" falls back to the next candidate.
+  // A chosen Vorquartal/-monat/-woche that would overlap the (longer) window falls back to Auto.
+  // block: the window as set, before clipping to data and today; a calendar block there makes
+  // Auto start with the matching "earlier" preset.
+  function chooseComparison(runs, t0, t1, sport, choice, block) {
     const mode = choice && choice.mode ? choice.mode : "auto";
     const span = t1 - t0;
     const first = runs.reduce((m, r) => Math.min(m, r.t), Infinity);
@@ -264,14 +315,20 @@
     const C = {
       base: { kind: "base", range: [t0 - BASE_FACTOR * span, t0], short: "Basis", label: `${baseWeeks} Wochen davor`, why: "kurzes Fenster: dreifach lange Basis" },
       prev: { kind: "prev", range: [t0 - span, t0], short: "davor", label: "gleich langer Zeitraum davor", why: "direkt vorher, gleich lang" },
-      yoy: { kind: "yoy", range: [shiftYear(t0, -1), shiftYear(t1, -1)], short: "Vorjahr", label: "gleicher Zeitraum im Vorjahr", why: span > MEDIUM_SPAN ? "langes Fenster: gleiche Jahreszeit" : "Saisonsport: gleiche Jahreszeit" },
     };
+    for (const [kind, e] of Object.entries(EARLIER)) {
+      C[kind] = { kind, range: [e.shift(t0), e.shift(t1)], short: e.short, label: e.label, why: e.label };
+    }
+    C.yoy.why = span > MEDIUM_SPAN ? "langes Fenster: gleiche Jahreszeit" : "Saisonsport: gleiche Jahreszeit";
+    const cal = block ? calendarBlock(block[0], block[1]) : null;
     if (mode === "custom" && choice.range && choice.range[1] > choice.range[0]) {
       const c = { kind: "custom", range: choice.range.slice(), short: "Custom", label: "eigener Zeitraum", why: "von dir gesetzt" };
       const e = evaluate(runs, c, first);
       return Object.assign(c, { mode, count: e.count, thin: !e.ok, reason: c.why, fallback: false });
     }
-    if (C[mode]) {
+    let unavailable = null;
+    if (C[mode] && EARLIER[mode] && !earlierAvailable(mode, t0, t1)) unavailable = C[mode];
+    else if (C[mode]) {
       const c = C[mode];
       const e = evaluate(runs, c, first);
       return Object.assign({}, c, { mode, count: e.count, thin: !e.ok, reason: "von dir gewählt", fallback: false });
@@ -281,11 +338,17 @@
     else if (span <= MEDIUM_SPAN) order = SEASONAL.has(sport) ? ["yoy", "prev", "base"] : ["prev", "yoy", "base"];
     else if (span <= YEAR) order = ["yoy", "prev"];
     else order = ["prev"];
+    // A whole calendar week/month/quarter/year: first the same block before it.
+    if (cal && earlierAvailable(cal, t0, t1)) {
+      order = [cal, ...order.filter((k) => k !== cal)];
+      C[cal].why = `Kalender-${EARLIER[cal].unit}: ${C[cal].short}`;
+    }
     for (let i = 0; i < order.length; i++) {
       const c = C[order[i]];
       const e = evaluate(runs, c, first);
       if (e.ok) {
-        const reason = i === 0 ? c.why : `${C[order[0]].short}: zu wenig Daten`;
+        const reason = unavailable && i === 0 ? `${unavailable.short}: Fenster länger als ${EARLIER[unavailable.kind].one}`
+          : i === 0 ? c.why : `${C[order[0]].short}: zu wenig Daten`;
         return Object.assign({}, c, { mode: "auto", count: e.count, thin: false, reason, fallback: i > 0 });
       }
     }
@@ -334,7 +397,7 @@
     const span = t1 - t0;
     const inside = (a, b) => runs.filter((r) => r.t >= a && r.t < b);
     const cur = inside(t0, t1);
-    const cmp = chooseComparison(runs, t0, t1, sport, compare);
+    const cmp = chooseComparison(runs, t0, t1, sport, compare, window);
     const [p0, p1] = cmp ? clip(cmp.range) : [t0 - span, t0];
     if (cmp) cmp.clipped = p0 > cmp.range[0];
     const prev = cmp ? inside(p0, p1) : [];
@@ -437,7 +500,7 @@
     return { diff, rel, level, good };
   }
 
-  const api = { compute, change, chooseComparison, pieces, significant, efficiencyBand, streak, longestBreak, weekStart, intensity, LEVELS };
+  const api = { compute, change, chooseComparison, earlierAvailable, calendarBlock, EARLIER, pieces, significant, efficiencyBand, streak, longestBreak, weekStart, intensity, LEVELS };
   if (typeof module === "object" && module.exports) {
     module.exports = api;
   } else {

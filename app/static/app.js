@@ -879,17 +879,12 @@
     const hr = hrRange();
     const visible = RunCluster.filterRuns(state.filtered, { t, pace: p, hr });
     const s = sp();
-    const [fast, slow] = s.inverse ? p : [p[1], p[0]];
+    // Settings, "Aktuelle Ansicht": what is visible and when (the rest is on the chart itself).
+    const outliers = state.outliers ? `, ${state.outliers} außerhalb der Achse` : "";
     const rows = [
-      ["Sportart", s.label],
-      ["Sichtbar", `${visible.length} von ${state.runs.length} ${s.many}`],
+      ["Sichtbar", `${visible.length} von ${state.runs.length} ${s.many}${outliers}`],
       ["Zeitraum", `${shortDate.format(t[0])} – ${shortDate.format(t[1])}`],
-      [s.metric, `${s.fmt(fast)} – ${s.fmt(slow)} ${s.unit}`],
-      ["HF-Filter", state.hrRange ? `${Math.round(hr[0])}–${Math.round(hr[1])} bpm` : `aus (${Math.round(hr[0])}–${Math.round(hr[1])} bpm)`],
-      ["Cluster", state.group > 1 ? `${state.clusters.length} Punkte aus je ~${state.group} ${s.many}` : `${s.each} ein Punkt`],
     ];
-    if (state.hiddenBands.size) rows.push(["Ausgeblendet", Array.from(state.hiddenBands).map((k) => k.toUpperCase()).sort().join(", ")]);
-    if (state.outliers) rows.push(["Ausreißer", `${state.outliers} ${state.outliers === 1 ? s.one : s.many} außerhalb der Achse ausgeblendet`]);
     renderStats(rows);
     for (const fn of viewListeners) fn();
   }

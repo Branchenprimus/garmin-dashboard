@@ -9,7 +9,7 @@
   <link rel="icon" href="/static/favicon-32.png" type="image/png" sizes="32x32">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
   <script src="/static/theme.js?v=1"></script>
-  <link rel="stylesheet" href="/static/app.css?v=30">
+  <link rel="stylesheet" href="/static/app.css?v=31">
 </head>
 <body>
   <header class="bar">
@@ -64,8 +64,24 @@
                 <button type="button" class="chip" data-mode="auto" title="Die App wählt nach Fensterlänge und Datenlage">Auto</button>
                 <button type="button" class="chip" data-mode="base" title="Dreimal so lang direkt vor dem Fenster">Basis</button>
                 <button type="button" class="chip" data-mode="prev" title="Gleich lang direkt vor dem Fenster">davor</button>
-                <button type="button" class="chip" data-mode="yoy" title="Derselbe Zeitraum ein Jahr früher">Vorjahr</button>
-                <button type="button" class="chip" data-mode="custom" title="Selbst gezogener Vergleichszeitraum; eine andere Pille setzt zurück" hidden>Custom</button>
+                <span class="chip-group" role="group" aria-label="Gleicher Zeitraum früher">
+                  <button type="button" class="chip" data-mode="yoy" title="Derselbe Zeitraum ein Jahr früher">Vorjahr</button>
+                  <button type="button" class="chip" data-mode="qoq" title="Derselbe Zeitraum ein Quartal früher">Vorquartal</button>
+                  <button type="button" class="chip" data-mode="mom" title="Derselbe Zeitraum einen Monat früher">Vormonat</button>
+                  <button type="button" class="chip" data-mode="wow" title="Derselbe Zeitraum eine Woche früher">Vorwoche</button>
+                </span>
+                <button type="button" class="chip is-off" data-mode="custom" title="Selbst gezogener Vergleichszeitraum; eine andere Pille setzt zurück">Custom</button>
+                <button type="button" class="info-btn" id="cmp-info-btn" aria-expanded="false" aria-controls="cmp-info" aria-label="Erklärung der Vergleiche" title="Erklärung der Vergleiche">i</button>
+              </div>
+              <div class="cmp__info" id="cmp-info" role="dialog" aria-label="Erklärung der Vergleiche" hidden>
+                <dl>
+                  <dt>Auto</dt><dd>wählt nach Fensterlänge: bis 8 Wochen Basis, bis 6 Monate davor (Rad und Schwimmen zuerst Vorjahr), bis 1 Jahr Vorjahr, darüber davor. Ist das Fenster genau eine Kalenderwoche, ein Monat, Quartal oder Jahr (z. B. nach Klick auf einen Block), der Block davor. Unter 3 Aktivitäten die nächste Variante. Gestrichelt: was Auto gewählt hat.</dd>
+                  <dt>Basis</dt><dd>dreimal so lang direkt vor dem Fenster – stabil bei kurzen Fenstern.</dd>
+                  <dt>davor</dt><dd>gleich lang direkt vor dem Fenster.</dd>
+                  <dt>Vorjahr · Vorquartal · Vormonat · Vorwoche</dt><dd>derselbe Zeitraum ein Jahr, Quartal, Monat oder eine Woche früher. Nur wählbar, wenn das Fenster nicht länger ist (sonst überlappen sich beide).</dd>
+                  <dt>Custom</dt><dd>Vergleichsbalken im Zeitstrahl ziehen; bleibt auf festen Daten, eine Pille setzt zurück.</dd>
+                  <dt>Kacheln</dt><dd>alle Aktivitäten der Sportart im Zeitfenster, unabhängig vom HF-Filter. Grün besser, rot schlechter; Pfeile nur bei Änderungen über der üblichen Schwankung. Der Verlauf zeigt die Wochen im Fenster.</dd>
+                </dl>
               </div>
               <div class="cmp__line" id="cmp-line">
                 <svg class="cmp__ticks" id="cmp-ticks" viewBox="0 0 1000 10" preserveAspectRatio="none" aria-hidden="true"></svg>
@@ -86,14 +102,6 @@
             </div>
             </div>
             <div id="insights-groups"></div>
-            <section class="dialog__section" aria-labelledby="s-view">
-              <h3 id="s-view">Aktuelle Ansicht</h3>
-              <dl class="stats" id="stats" aria-live="polite"></dl>
-            </section>
-            <p class="dialog__foot">Grundlage sind alle Aktivitäten der gewählten Sportart im Zeitfenster, unabhängig vom
-              HF-Filter. Den Vergleichszeitraum wählt „Auto“ nach Fensterlänge und Datenlage; grün heißt besser, rot schlechter,
-              Pfeile nur bei Änderungen über der üblichen Schwankung.
-              Der Verlauf zeigt die Wochen im Zeitfenster (bei langen Fenstern mehrere Wochen je Punkt).</p>
           </section>
           <section class="panel__view export" id="export" data-view="export" aria-labelledby="export-title" hidden>
             <div class="dialog__head">
@@ -211,6 +219,11 @@
               <p class="setting__hint">Farbschema nach bekannten Editor-Themes, gilt für Diagramm und Exporte. Wird in diesem Browser gespeichert.</p>
             </section>
 
+            <section class="dialog__section" aria-labelledby="s-view">
+              <h3 id="s-view">Aktuelle Ansicht</h3>
+              <dl class="stats" id="stats" aria-live="polite"></dl>
+            </section>
+
             <p class="dialog__foot">Schlüssel, Aktivitäten und Einstellungen liegen nur in diesem Browser. Der Server leitet
               Anfragen an Garmin nur weiter und speichert nichts.</p>
           </section>
@@ -303,11 +316,11 @@
   <script src="/static/view.js?v=2"></script>
   <script src="/static/local.js?v=8"></script>
   <script src="/static/datastore.js?v=1"></script>
-  <script src="/static/trends.js?v=5"></script>
-  <script src="/static/app.js?v=34"></script>
+  <script src="/static/trends.js?v=6"></script>
+  <script src="/static/app.js?v=35"></script>
   <script src="/static/panel.js?v=1"></script>
   <script src="/static/settings.js?v=7"></script>
-  <script src="/static/export.js?v=2"></script>
-  <script src="/static/insights.js?v=13"></script>
+  <script src="/static/export.js?v=3"></script>
+  <script src="/static/insights.js?v=14"></script>
 </body>
 </html>
