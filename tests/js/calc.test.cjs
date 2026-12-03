@@ -1,0 +1,260 @@
+// Golden values for the chart's and the panel's calculations (calc.js): every number here is
+// worked out by hand, so a drifting helper fails loudly.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const C = require("../../app/static/calc.js");
+const T = require("../../app/static/trends.js");
+
+const DAY = 864e5;
+const d = (y, m, day, h = 0) => new Date(y, m - 1, day, h).getTime(); // local time
+const close = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `${a} != ${b}`);
+const closeAll = (a, b) => { assert.equal(a.length, b.length); a.forEach((v, i) => close(v, b[i])); };
+
+const RUN = { step: 0.25, pad: 0.1, slowPad: 0.75, inverse: true };
+const BIKE = { step: 1, pad: 0.5, slowPad: 4, inverse: false };
+const SWIM = { step: 1 / 12, pad: 0.05, slowPad: 0.3, inverse: true };
+
+test("pace format: minutes and rounded seconds, 59.5 s rolls over", () => {
+  assert.equal(C.fmtPace(5.75), "5:45");
+  assert.equal(C.fmtPace(4), "4:00");
+  assert.equal(C.fmtPace(5.9999), "6:00");
+  assert.equal(C.fmtPace(0.1333), "0:08");
+  assert.equal(C.fmtPace(NaN), "–");
+  assert.equal(C.fmtPace(Infinity), "–");
+});
+
+test("zoom windows: percent <-> values, clamped", () => {
+  assert.deepEqual(C.windowValues([25, 75], [100, 300]), [150, 250]);
+  assert.deepEqual(C.windowValues([0, 100], [100, 300]), [100, 300]);
+  assert.equal(C.pctOf(150, [100, 300]), 25);
+  assert.equal(C.pctOf(50, [100, 300]), 0);
+  assert.equal(C.pctOf(400, [100, 300]), 100);
+});
+
+test("quantile: nearest rank, ends clamped", () => {
+  const v = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+  assert.equal(C.quantile(v, 0.95), 10); // index round(8.55) = 9
+  assert.equal(C.quantile(v, 0.5), 6); // index round(4.5) = 5
+  assert.equal(C.quantile(v, 0), 1);
+  assert.equal(C.quantile(v, 2), 10);
+  assert.equal(C.quantile([7], 0.95), 7);
+});
+
+test("strip references: 95 % of the non-empty blocks, at least the sport's floor", () => {
+  // 20 weeks of 10..29 km plus empty weeks: sorted index round(0.95 * 19) = 18 -> 28 km.
+  const weeks = [0, 0, ...Array.from({ length: 20 }, (_, i) => 10 + i)];
+  assert.equal(C.stripRef(weeks, 5), 28);
+  // One huge outlier week does not become the reference.
+  assert.equal(C.stripRef([...Array(30).fill(20), 300], 5), 20);
+  assert.equal(C.stripRef([1, 2], 5), 5); // floor
+  assert.equal(C.stripRef([0, 0], 5), null);
+  assert.equal(C.stripRef([], 5), null);
+  // Years: the maximum, at least the floor.
+  assert.equal(C.yearRef([800, 1200, 0], 240), 1200);
+  assert.equal(C.yearRef([100], 240), 240);
+  assert.equal(C.yearRef([0], 240), null);
+  assert.equal(C.yearRef([], 240), null);
+});
+
+test("bounds (run): one week margin, HR over all sports, slow outliers cut off", () => {
+  const t0 = d(2026, 3, 1, 8);
+  const runs = Array.from({ length: 60 }, (_, i) => ({ t: t0 + i * DAY, hr: 140 + (i % 10), pace: 5.5 }));
+  runs.push({ t: t0 + 60 * DAY, hr: 150, pace: 20 }); // a walk
+  const all = runs.concat([{ t: t0, hr: 101.4, pace: 30 }, { t: t0, hr: 171.2, pace: 25 }]);
+  const b = C.computeBounds(runs, all, RUN);
+  assert.deepEqual(b.t, [t0 - 7 * DAY, t0 + 67 * DAY]);
+  assert.deepEqual(b.hr, [100, 173]); // floor(101.4) - 1, ceil(171.2) + 1
+  // 98 % quantile 5.5 + 0.75 = 6.25 < 20; [down(5.4), up(6.35)] on the 0:15 grid
+  closeAll(b.pace, [5.25, 6.5]);
+});
+
+test("bounds round on the step without float drift", () => {
+  // 5.1 - 0.1 is 4.999999…: it must stay 5:00, not drop a whole step to 4:45.
+  const runs = [5.1, 5.5, 6.0].map((pace, i) => ({ t: i * DAY, hr: 140, pace }));
+  closeAll(C.computeBounds(runs, runs, RUN).pace, [5, 6.25]);
+  // Swim on a 5 s grid: down(1.95) = 23/12, up(2.55) = 31/12.
+  const swims = [2, 2.5].map((pace, i) => ({ t: i * DAY, hr: 130, pace }));
+  closeAll(C.computeBounds(swims, swims, SWIM).pace, [23 / 12, 31 / 12]);
+});
+
+test("bounds (bike): faster on top, slow end from the 2 % quantile, never below 0", () => {
+  const rides = [20, 25, 30].map((pace, i) => ({ t: i * DAY, hr: 130, pace }));
+  closeAll(C.computeBounds(rides, rides, BIKE).pace, [19, 31]);
+  const slow = [{ t: 0, hr: 120, pace: 1 }];
+  assert.equal(C.computeBounds(slow, slow, BIKE).pace[0], 0);
+});
+
+test("rebased windows keep their dates, edges stay pinned", () => {
+  assert.deepEqual(C.rebaseWindow([25, 75], [0, 100], [0, 200]), [12.5, 37.5]);
+  assert.deepEqual(C.rebaseWindow([50, 100], [0, 100], [0, 200]), [75, 100]); // pinned right, same width
+  assert.deepEqual(C.rebaseWindow([0, 50], [0, 100], [0, 200]), [0, 25]); // pinned left
+  assert.deepEqual(C.rebaseWindow([0, 100], [0, 100], [50, 300]), [0, 100]);
+  assert.deepEqual(C.rebaseWindow([10, 20], [0, 100], [100, 200]), [0, 100]); // outside: everything
+});
+
+test("pace choice: GAP or real as set, each falling back to the other", () => {
+  assert.equal(C.pickPace(6, 5.5, true), 5.5);
+  assert.equal(C.pickPace(6, 5.5, false), 6);
+  assert.equal(C.pickPace(6, NaN, true), 6);
+  assert.equal(C.pickPace(6, 0, true), 6);
+  assert.equal(C.pickPace(NaN, 5.5, false), 5.5);
+  assert.equal(C.optionalNumber(null), null);
+  assert.equal(C.optionalNumber(undefined), null);
+  assert.equal(C.optionalNumber("12.5"), 12.5);
+  assert.equal(C.optionalNumber("x"), null);
+  assert.equal(C.optionalNumber(0), 0);
+});
+
+test("API activities map to the chart's values per sport", () => {
+  const sports = { run: { one: "Lauf" }, bike: { one: "Fahrt" }, swim: { one: "Einheit" } };
+  const payload = {
+    runs: [
+      { id: "1", sport: "run", start: "2026-11-10T07:00:00", avg_hr: 140, pace_min_km: 6, gap_min_km: 5.5, distance_km: 10, duration_min: 60,
+        vo2max: 52, zone_s: [60, 120, 600, 1200, 0], calories: 600, max_hr: 171, cadence: 168, stride_m: 1.12, power_w: 280 },
+      { id: "2", sport: "bike", start: "2026-11-11T07:00:00", avg_hr: 130, speed_kmh: 30, distance_km: 60, duration_min: 120, cadence: 88, zone_s: [1, 2, 3] },
+      { id: "3", sport: "swim", start: "2026-11-12T07:00:00", avg_hr: 120, pace_min_100m: 2, distance_km: 2, duration_min: 40, swolf: 42, name: "Becken" },
+      { id: "4", sport: "yoga", start: "2026-11-13T07:00:00", avg_hr: 100, pace_min_km: 7 }, // unknown sport: shown as a run
+      { id: "5", sport: "run", start: "2026-11-13T07:00:00", avg_hr: null, pace_min_km: 6 }, // no HR
+      { id: null, sport: "run", start: "2026-11-13T07:00:00", avg_hr: 140, pace_min_km: 6 }, // no id
+      { id: "7", sport: "run", start: "kaputt", avg_hr: 140, pace_min_km: 6 }, // no time
+      { id: "8", sport: "run", start: "2026-11-13T07:00:00", avg_hr: 140 }, // no pace
+    ],
+  };
+  const [run, bike, swim, yoga, ...rest] = C.parseRuns(payload, sports, true);
+  assert.equal(rest.length, 0);
+  assert.equal(run.t, d(2026, 11, 10, 7));
+  assert.equal(run.pace, 5.5); // GAP
+  assert.equal(run.realPace, 6);
+  assert.equal(run.gapPace, 5.5);
+  assert.equal(run.name, "Lauf");
+  assert.deepEqual(run.zoneS, [60, 120, 600, 1200, 0]);
+  assert.deepEqual([run.vo2max, run.calories, run.maxHr, run.cadence, run.stride, run.power, run.swolf, run.load], [52, 600, 171, 168, 1.12, 280, null, null]);
+  assert.equal(C.parseRuns(payload, sports, false)[0].pace, 6);
+  assert.equal(bike.pace, 30);
+  assert.equal(bike.zoneS, null); // not five zones
+  assert.equal(bike.name, "Fahrt");
+  assert.deepEqual([swim.pace, swim.swolf, swim.name, swim.distance, swim.duration], [2, 42, "Becken", 2, 40]);
+  assert.deepEqual([yoga.sport, yoga.pace, yoga.distance, yoga.duration], ["run", 7, 0, 0]);
+});
+
+test("strip rows: heights by scale, at least 4 px, switched-off units leave no gap", () => {
+  const strips = [{ unit: "week", h: 24 }, { unit: "month", h: 14 }, { unit: "quarter", h: 11 }, { unit: "year", h: 9 }];
+  const all = () => true;
+  assert.deepEqual(C.stripRows(strips, all, 1, 10, 3), {
+    week: { y: 10, h: 24 }, month: { y: 37, h: 14 }, quarter: { y: 54, h: 11 }, year: { y: 68, h: 9 }, below: 77,
+  });
+  assert.deepEqual(C.stripRows(strips, (u) => u !== "month", 2, 10, 3), {
+    week: { y: 10, h: 48 }, quarter: { y: 61, h: 22 }, year: { y: 86, h: 18 }, below: 104,
+  });
+  assert.deepEqual(C.stripRows(strips, (u) => u === "year", 0.1, 10, 3), { year: { y: 10, h: 4 }, below: 14 });
+  assert.deepEqual(C.stripRows(strips, () => false, 1, 10, 3), { below: 7 });
+});
+
+test("colours: strips by km over the reference, HR ramp clamped", () => {
+  const ramp = ["#000000", "#ffffff"];
+  assert.deepEqual(C.hexToRgb("#c08cff"), [192, 140, 255]);
+  assert.deepEqual(C.volumeColor(10, 20, ramp), [128, 128, 128]);
+  assert.deepEqual(C.volumeColor(40, 20, ramp), [255, 255, 255]); // above the reference: full colour
+  assert.deepEqual(C.volumeColor(0.5, 0, ramp), [128, 128, 128]); // no reference: 1 km
+  assert.equal(C.volumeColor(0, 20, ramp), null);
+  assert.equal(C.volumeColor(NaN, 20, ramp), null);
+  const three = ["#000000", "#ff0000", "#ffffff"];
+  assert.deepEqual(C.rampAt(three, 0.75), [255, 128, 128]);
+  assert.deepEqual(C.rampAt(three, -1), [0, 0, 0]);
+  assert.deepEqual(C.rampAt(three, 2), [255, 255, 255]);
+  assert.equal(C.symbolSize([0, 0, 1]), 9);
+  close(C.symbolSize([0, 0, 5]), 9 + 3.4 * 2);
+  assert.equal(C.symbolSize([0, 0, 1000]), 36);
+});
+
+test("presets: units shift by calendar, across DST and month ends", () => {
+  // Week across the start of summer time (29.03.2026): still Monday 00:00.
+  assert.equal(C.shiftUnit(d(2026, 3, 23), "week", 1), d(2026, 3, 30));
+  assert.equal(C.shiftUnit(d(2026, 12, 1), "month", -1), d(2026, 11, 1));
+  assert.equal(C.shiftUnit(d(2026, 10, 1), "quarter", 1), d(2027, 1, 1));
+  assert.equal(C.shiftUnit(d(2026, 12, 4), "year", -1), d(2025, 12, 4));
+  const b = { unit: "month", anchor: [d(2026, 11, 1), d(2026, 12, 1)], n: -2 };
+  assert.deepEqual(C.blockRange(b), [d(2026, 9, 1), d(2026, 10, 1)]);
+  assert.deepEqual(C.blockRange(b, 1), [d(2026, 12, 1), d(2027, 1, 1)]);
+});
+
+test("presets end today (or at the axis end) and step only while they touch the data", () => {
+  const now = d(2026, 12, 3, 14);
+  assert.equal(C.presetEnd(now, d(2026, 12, 20)), d(2026, 12, 4));
+  assert.equal(C.presetEnd(now, d(2026, 11, 10, 15)), d(2026, 11, 10));
+  const end = d(2026, 12, 4);
+  const month = { unit: "month", anchor: [d(2026, 11, 1), d(2026, 12, 1)], n: 0 };
+  assert.equal(C.canStep(month, 1, d(2026, 1, 1), end), true); // December has begun
+  assert.equal(C.canStep(Object.assign({}, month, { n: 1 }), 1, d(2026, 1, 1), end), false); // January not yet
+  assert.equal(C.canStep(month, -1, d(2026, 10, 1), end), true); // October ends after the axis start
+  assert.equal(C.canStep(month, -1, d(2026, 11, 1), end), false); // October lies before the data
+});
+
+test("preset labels: calendar names and rolling ranges", () => {
+  const cal = (unit, a, z) => C.blockLabel({ unit, anchor: [a, z], n: 0, calendar: true });
+  assert.equal(cal("week", d(2026, 11, 30), d(2026, 12, 7)), "KW 49 · 26");
+  assert.equal(cal("week", d(2026, 12, 28), d(2027, 1, 4)), "KW 53 · 26"); // ISO year of the Thursday
+  assert.equal(cal("month", d(2026, 12, 1), d(2027, 1, 1)), "Dez 2026");
+  assert.equal(cal("quarter", d(2026, 10, 1), d(2027, 1, 1)), "Q4 2026");
+  assert.equal(cal("year", d(2026, 1, 1), d(2027, 1, 1)), "2026");
+  const week = { unit: "week", anchor: [d(2026, 11, 27), d(2026, 12, 4)], n: 0, calendar: false };
+  assert.equal(C.blockLabel(week), "27.11.–03.12.");
+  assert.equal(C.blockLabelShort(week), null);
+  const year = { unit: "year", anchor: [d(2025, 12, 4), d(2026, 12, 4)], n: 0, calendar: false };
+  assert.equal(C.blockLabel(year), "04.12.25–03.12.26");
+  assert.equal(C.blockLabelShort(year), "Dez 25–Dez 26");
+  assert.equal(C.blockLabel(Object.assign({}, year, { n: -1 })), "04.12.24–03.12.25");
+  assert.equal(C.quarterName(d(2026, 2, 15), true), "Q1 26");
+});
+
+test("figure values: format and unit per figure", () => {
+  const run = { fmt: C.fmtPace, unit: "min/km", inverse: true };
+  assert.deepEqual(C.show({ format: "metric" }, 5.25, run), ["5:15", "min/km"]);
+  assert.deepEqual(C.show({ format: "km" }, 12.34, run), ["12,3", "km"]);
+  assert.deepEqual(C.show({ format: "km" }, 1234.5, run), ["1.235", "km"]);
+  assert.deepEqual(C.show({ format: "hours" }, 3.25, run), ["3,3", "h"]);
+  assert.deepEqual(C.show({ format: "pct" }, 42.4, run), ["42", "%"]);
+  assert.deepEqual(C.show({ format: "weeks" }, 1, run), ["1", "Woche"]);
+  assert.deepEqual(C.show({ format: "weeks" }, 3, run), ["3", "Wochen"]);
+  assert.deepEqual(C.show({ format: "days" }, 1, run), ["1", "Tag"]);
+  assert.deepEqual(C.show({ format: "min" }, 47.6, run), ["48", "min"]);
+  assert.deepEqual(C.show({ format: "num2", unit: "m" }, 1.125, run), ["1,13", "m"]);
+  assert.deepEqual(C.show({ format: "num1", unit: "spm" }, 168.44, run), ["168,4", "spm"]);
+  assert.deepEqual(C.show({ format: "num0", unit: "W" }, 279.6, run), ["280", "W"]);
+  assert.deepEqual(C.show({ format: "ef" }, 1.234, run), ["1,23", "m"]);
+  assert.deepEqual(C.show({ key: "elevation" }, 1234, run), ["1.234", "m"]);
+  assert.deepEqual(C.show({ key: "load" }, 80, run), ["80", ""]);
+  assert.deepEqual(C.show({ key: "count", unit: "kcal" }, 600, run), ["600", "kcal"]);
+});
+
+test("change texts: signs, pace words, percent and the rounding to 'unverändert'", () => {
+  const run = { fmt: C.fmtPace, unit: "min/km", inverse: true };
+  const bike = { fmt: (v) => String(v), unit: "km/h", inverse: false };
+  const ch = (value, prev, better = "up", level = false) => T.change({ value, prev, better, level });
+  assert.equal(C.changeText({ format: "metric" }, ch(5.5, 5.6333, "down", false), run), "0:08 schneller");
+  assert.equal(C.changeText({ format: "metric" }, ch(6, 5.75, "down", false), run), "0:15 langsamer");
+  assert.equal(C.changeText({ format: "metric" }, ch(31.3, 30, "up", false), bike), "+1,3 km/h");
+  assert.equal(C.changeText({ format: "km", delta: "pct" }, ch(53.1, 50), run), "+6,2 %");
+  assert.equal(C.changeText({ format: "km", delta: "pct" }, ch(40, 50), run), "−20,0 %");
+  assert.equal(C.changeText({ format: "km" }, ch(12.5, 10), run), "+2,5 km");
+  assert.equal(C.changeText({ format: "pct" }, ch(45, 40), run), "+5 Pkt.");
+  assert.equal(C.changeText({ format: "num1", unit: "spm" }, ch(170, 168.5), run), "+1,5 spm");
+  assert.equal(C.changeText({ format: "num1" }, ch(50, 51.5), run), "−1,5");
+  assert.equal(C.changeText({ format: "min" }, ch(45, 50), run), "−5 min");
+  assert.equal(C.changeText({ key: "elevation" }, ch(500, 300), run), "+200 m");
+  // Rounds to zero in its own format, or marked level: unchanged.
+  assert.equal(C.changeText({ format: "km" }, ch(10.04, 10, "up", false), run), "unverändert");
+  assert.equal(C.changeText({ format: "metric" }, ch(5.5, 5.505, "down", false), run), "unverändert");
+  assert.equal(C.changeText({ format: "km" }, ch(20, 10, "up", true), run), "unverändert");
+});
+
+test("hover: bin text and what a bin compares with", () => {
+  assert.equal(C.binText([d(2026, 12, 1), d(2026, 12, 2)]), "01.12.");
+  assert.equal(C.binText([d(2026, 11, 30), d(2026, 12, 7)]), "30.11.–06.12.");
+  const line = { prevSpark: [3, null, 5], prev: 12, sum: true };
+  assert.equal(C.hoverRef(line, 0, 3), 3);
+  assert.equal(C.hoverRef(line, 1, 3), null);
+  assert.equal(C.hoverRef({ prev: 12, sum: true }, 0, 4), 3); // a sum: its share per bin
+  assert.equal(C.hoverRef({ prev: 5.5 }, 0, 4), 5.5); // a mean: the whole comparison
+  assert.equal(C.hoverRef({ prev: null }, 0, 4), null);
+});

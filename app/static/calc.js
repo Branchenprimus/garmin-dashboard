@@ -1,0 +1,328 @@
+// Pure calculations of the chart (app.js) and the "Entwicklung" panel (insights.js): axis bounds,
+// windows, strip references and heights, time presets, the run mapping and the number formats.
+// No DOM and no state here, so the Node tests can check every number the app shows.
+(function (root) {
+  "use strict";
+
+  const dep = (name, file) => (typeof module === "object" && module.exports ? require(file) : root[name]);
+  const Cluster = dep("RunCluster", "./cluster.js");
+  const Trends = dep("Trends", "./trends.js");
+
+  const DAY = 24 * 60 * 60 * 1000;
+  const MONTHS = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
+  const n0 = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 0 });
+  const n1 = new Intl.NumberFormat("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const n2 = new Intl.NumberFormat("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const shortDate = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", year: "2-digit" });
+  const dayMonth = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit" });
+
+  // 5.75 -> "5:45"
+  function fmtPace(minPerKm) {
+    if (!Number.isFinite(minPerKm)) return "–";
+    let min = Math.floor(minPerKm);
+    let sec = Math.round((minPerKm - min) * 60);
+    if (sec === 60) { min += 1; sec = 0; }
+    return `${min}:${String(sec).padStart(2, "0")}`;
+  }
+
+  // Zoom window in percent of [lo, hi] -> values.
+  function windowValues(pct, [lo, hi]) {
+    return [lo + (pct[0] / 100) * (hi - lo), lo + (pct[1] / 100) * (hi - lo)];
+  }
+
+  function pctOf(t, [lo, hi]) {
+    return Math.max(0, Math.min(100, ((t - lo) / (hi - lo)) * 100));
+  }
+
+  // Nearest-rank quantile of an ascending array.
+  function quantile(sorted, q) {
+    return sorted[Math.min(sorted.length - 1, Math.max(0, Math.round(q * (sorted.length - 1))))];
+  }
+
+  // Volume that gets the strongest strip colour: the 95 % quantile of the non-empty blocks (one
+  // outlier week does not wash out all others), at least the sport's floor; null without volume.
+  function stripRef(kms, floor) {
+    const v = kms.filter((km) => km > 0).sort((a, b) => a - b);
+    return v.length ? Math.max(floor, quantile(v, 0.95)) : null;
+  }
+
+  // Few years: the biggest is the reference (a 95 % quantile of 3 values is just the maximum).
+  function yearRef(kms, floor) {
+    const max = Math.max(0, ...kms);
+    return max > 0 ? Math.max(floor, max) : null;
+  }
+
+  // Time extent: the sport's own activities plus one week on each side. HR extent spans all
+  // sports (all), so the shared HR filter means the same in each. The y extent ends shortly
+  // after the sport's slowest 2 % (s.slowPad), so walking breaks or GPS glitches don't squeeze
+  // every real activity into a thin band. s: the sport's step, pad, slowPad and inverse.
+  function computeBounds(runs, all, s) {
+    let tMin = Infinity, tMax = -Infinity, hMin = Infinity, hMax = -Infinity;
+    for (const r of runs) {
+      if (r.t < tMin) tMin = r.t;
+      if (r.t > tMax) tMax = r.t;
+    }
+    for (const r of all) {
+      if (r.hr < hMin) hMin = r.hr;
+      if (r.hr > hMax) hMax = r.hr;
+    }
+    const v = runs.map((r) => r.pace).sort((a, b) => a - b);
+    // Rounded to the step; the epsilon keeps 5.9999999 from rounding up a whole step.
+    const down = (x) => Math.floor(x / s.step + 1e-9) * s.step;
+    const up = (x) => Math.ceil(x / s.step - 1e-9) * s.step;
+    let pace;
+    if (s.inverse) {
+      const slowest = Math.min(v[v.length - 1], quantile(v, 0.98) + s.slowPad);
+      pace = [down(v[0] - s.pad), up(slowest + s.pad)];
+    } else {
+      const slowest = Math.max(v[0], quantile(v, 0.02) - s.slowPad);
+      pace = [down(slowest - s.pad), up(v[v.length - 1] + s.pad)];
+    }
+    return {
+      t: [tMin - 7 * DAY, tMax + 7 * DAY],
+      pace: [Math.max(0, pace[0]), pace[1]],
+      hr: [Math.floor(hMin) - 1, Math.ceil(hMax) + 1],
+    };
+  }
+
+  // Re-express a window in the new axis bounds. A window touching an edge stays pinned to it
+  // (newly synced runs appear, another sport shows its own end) and keeps its width in values.
+  function rebaseWindow(pct, oldBounds, newBounds) {
+    const [v0, v1] = windowValues(pct, oldBounds);
+    const span = newBounds[1] - newBounds[0];
+    const toPct = (v) => Math.max(0, Math.min(100, ((v - newBounds[0]) / span) * 100));
+    const pinLo = pct[0] <= 0;
+    const pinHi = pct[1] >= 100;
+    const width = ((v1 - v0) / span) * 100;
+    let start = toPct(v0);
+    let end = toPct(v1);
+    if (pinLo && pinHi) return [0, 100];
+    if (pinHi) { end = 100; start = Math.max(0, 100 - width); }
+    else if (pinLo) { start = 0; end = Math.min(100, width); }
+    return end > start ? [start, end] : [0, 100];
+  }
+
+  // Running y value: GAP or real pace as set, each falling back to the other if missing.
+  function pickPace(real, gap, useGap) {
+    const ok = (v) => Number.isFinite(v) && v > 0;
+    if (useGap) return ok(gap) ? gap : real;
+    return ok(real) ? real : gap;
+  }
+
+  function optionalNumber(v) {
+    const n = Number(v);
+    return v != null && Number.isFinite(n) ? n : null;
+  }
+
+  // API activities -> chart activities. `pace` is the sport's y metric: run (grade adjusted) pace,
+  // bike km/h, swim min/100 m. sports: {key: {one}}; activities without id, time, HR or y value
+  // are left out.
+  function parseRuns(payload, sports, useGap) {
+    return payload.runs
+      .map((r) => {
+        const sport = sports[r.sport] ? r.sport : "run";
+        const real = Number(r.pace_min_km);
+        const gap = Number(r.gap_min_km);
+        const metric = sport === "bike" ? Number(r.speed_kmh)
+          : sport === "swim" ? Number(r.pace_min_100m)
+          : pickPace(real, gap, useGap);
+        return {
+          id: r.id,
+          sport,
+          t: Date.parse(r.start),
+          hr: optionalNumber(r.avg_hr),
+          pace: metric,
+          realPace: real,
+          gapPace: Number.isFinite(gap) && gap > 0 ? gap : real,
+          name: r.name || sports[sport].one,
+          distance: Number(r.distance_km) || 0,
+          duration: Number(r.duration_min) || 0,
+          // Garmin values, missing on some devices and activities.
+          vo2max: optionalNumber(r.vo2max),
+          teAerobic: optionalNumber(r.te_aerobic),
+          // Garmin's seconds per HR zone 1-5 (its own zones), null when Garmin has none.
+          zoneS: Array.isArray(r.zone_s) && r.zone_s.length === 5 && r.zone_s.every((v) => Number.isFinite(v) && v >= 0) ? r.zone_s : null,
+          load: optionalNumber(r.training_load),
+          elevation: optionalNumber(r.elevation_m),
+          calories: optionalNumber(r.calories),
+          maxHr: optionalNumber(r.max_hr),
+          cadence: optionalNumber(r.cadence), // run: steps/min, bike: rpm
+          stride: optionalNumber(r.stride_m),
+          power: optionalNumber(r.power_w),
+          swolf: optionalNumber(r.swolf),
+        };
+      })
+      .filter((r) => r.id != null && Number.isFinite(r.t) && r.hr > 0 && Number.isFinite(r.pace) && r.pace > 0);
+  }
+
+  // Strip rows below the plot: {week: {y, h}, ...} for the switched-on units, below: their total
+  // height. strips: [{unit, h}], on(unit), scale: the grip's factor; rows are at least 4 px.
+  function stripRows(strips, on, scale, gap, rowGap) {
+    const rows = {};
+    let y = gap;
+    for (const x of strips) {
+      if (!on(x.unit)) continue;
+      const h = Math.max(4, Math.round(x.h * scale));
+      rows[x.unit] = { y, h };
+      y += h + rowGap;
+    }
+    rows.below = y - rowGap;
+    return rows;
+  }
+
+  // Bubble size by the number of activities in a cluster.
+  function symbolSize(value) {
+    const n = value[2];
+    return n <= 1 ? 9 : Math.min(36, 9 + 3.4 * Math.sqrt(n - 1));
+  }
+
+  function hexToRgb(hex) {
+    const v = parseInt(hex.slice(1), 16);
+    return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
+  }
+
+  // Position x in [0, 1] on a colour ramp -> [r, g, b].
+  function rampAt(ramp, x) {
+    const p = Math.max(0, Math.min(1, x)) * (ramp.length - 1);
+    const i = Math.min(ramp.length - 2, Math.floor(p));
+    const lo = hexToRgb(ramp[i]);
+    const hi = hexToRgb(ramp[i + 1]);
+    const f = p - i;
+    return lo.map((v, k) => Math.round(v + (hi[k] - v) * f));
+  }
+
+  // Strip colour: km relative to the reference on the ramp; null (no cell colour) without km.
+  function volumeColor(km, ref, ramp) {
+    if (!(km > 0)) return null;
+    return rampAt(ramp, km / (ref || 1));
+  }
+
+  // --- Time presets (Woche … Jahr) ---
+
+  function shiftUnit(t, unit, n) {
+    if (unit === "week") return Trends.shiftDays(t, 7 * n);
+    return Trends.shiftMonths(t, n * { month: 1, quarter: 3, year: 12 }[unit]);
+  }
+
+  // A preset block {unit, anchor: [start, end), n}: its range n units after the anchor.
+  function blockRange(b, n = b.n) {
+    return [shiftUnit(b.anchor[0], b.unit, n), shiftUnit(b.anchor[1], b.unit, n)];
+  }
+
+  // Where the presets end: the end of today, or the last day of the axis (axisEnd) if earlier.
+  function presetEnd(now, axisEnd) {
+    const d = new Date(now);
+    d.setHours(24, 0, 0, 0);
+    if (d.getTime() <= axisEnd) return d.getTime();
+    const e = new Date(axisEnd);
+    e.setHours(0, 0, 0, 0);
+    return e.getTime();
+  }
+
+  // An arrow step is possible while the range still touches the data (axis [t0, ...]) and does
+  // not start after the presets' end.
+  function canStep(b, dir, axisStart, end) {
+    const [a, z] = blockRange(b, b.n + dir);
+    return dir < 0 ? z > axisStart : a < end;
+  }
+
+  function quarterName(t, short) {
+    const d = new Date(t);
+    return `Q${Math.floor(d.getMonth() / 3) + 1} ${short ? String(d.getFullYear()).slice(2) : d.getFullYear()}`;
+  }
+
+  // "KW 49 · 26", "Dez 2026", "Q4 2026", "2026" for calendar blocks; "04.11.–03.12." otherwise.
+  function blockLabel(b) {
+    const [a, z] = blockRange(b);
+    const d = new Date(a);
+    if (b.calendar) {
+      if (b.unit === "week") {
+        const w = Cluster.isoWeek(a);
+        return `KW ${w.week} · ${String(w.year).slice(2)}`;
+      }
+      if (b.unit === "month") return `${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+      if (b.unit === "quarter") return quarterName(a);
+      return String(d.getFullYear());
+    }
+    const f = b.unit === "year" ? shortDate : dayMonth;
+    return `${f.format(a)}–${f.format(z - DAY / 2)}`;
+  }
+
+  // Phones: the rolling year as months ("Nov 25–Nov 26"), the rest as on wide screens (null).
+  function blockLabelShort(b) {
+    if (b.calendar || b.unit !== "year") return null;
+    const m = (t) => { const d = new Date(t); return `${MONTHS[d.getMonth()]} ${String(d.getFullYear()).slice(2)}`; };
+    const [a, z] = blockRange(b);
+    return `${m(a)}–${m(z - DAY / 2)}`;
+  }
+
+  // --- "Entwicklung": figure values and changes ---
+
+  const UNITS = { load: "", elevation: "m" };
+
+  // [value, unit] of a figure value. info: the sport's fmt and unit (the y metric).
+  function show(f, v, info) {
+    switch (f.format) {
+      case "metric": return [info.fmt(v), info.unit];
+      case "ef": return [n2.format(v), "m"];
+      case "km": return [v >= 100 ? n0.format(v) : n1.format(v), "km"];
+      case "hours": return [n1.format(v), "h"];
+      case "pct": return [n0.format(v), "%"];
+      case "weeks": return [n0.format(v), v === 1 ? "Woche" : "Wochen"];
+      case "days": return [n0.format(v), v === 1 ? "Tag" : "Tage"];
+      case "min": return [n0.format(v), "min"];
+      case "num2": return [n2.format(v), f.unit || ""];
+      case "num1": return [n1.format(v), f.unit || ""];
+      case "num0": return [n0.format(v), f.unit || ""];
+      default: return [n0.format(v), f.unit || UNITS[f.key] || ""];
+    }
+  }
+
+  // Text of the change c (Trends.change), e.g. "+6,2 %", "0:08 schneller", "+1,3 km/h", "+5 Pkt.".
+  // A change that rounds to zero in the figure's own format reads "unverändert".
+  function changeText(f, c, info) {
+    if (c.level || show(f, Math.abs(c.diff), info)[0].replace(/[^1-9]/g, "") === "") return "unverändert";
+    const sign = c.diff > 0 ? "+" : "−";
+    const abs = Math.abs(c.diff);
+    if (f.delta === "pct" && c.rel != null) return `${sign}${n1.format(Math.abs(c.rel) * 100)} %`;
+    switch (f.format) {
+      case "metric": {
+        // Pace: "0:08 schneller" (a minus would read wrong, less is faster). Speed: the sign is clear.
+        if (!info.inverse) return `${sign}${n1.format(abs)} km/h`;
+        return `${fmtPace(abs)} ${c.diff < 0 ? "schneller" : "langsamer"}`;
+      }
+      case "pct": return `${sign}${n0.format(abs)} Pkt.`;
+      case "num1": return `${sign}${n1.format(abs)}${f.unit ? ` ${f.unit}` : ""}`;
+      default: {
+        const [v, unit] = show(f, abs, info);
+        return `${sign}${v}${unit ? ` ${unit}` : ""}`;
+      }
+    }
+  }
+
+  // Bin [start, end) as "01.12." or "01.12.–07.12.".
+  function binText([a, b]) {
+    const last = b - DAY / 2;
+    return dayMonth.format(a) === dayMonth.format(last) ? dayMonth.format(a) : `${dayMonth.format(a)}–${dayMonth.format(last)}`;
+  }
+
+  // What the hovered bin i (of n) compares with: the comparison's same bin when the figure has a
+  // comparison line; else the whole comparison, for a sum its share per bin. null: no comparison.
+  function hoverRef(f, i, n) {
+    if (f.prevSpark) return f.prevSpark[i] == null ? null : f.prevSpark[i];
+    if (f.prev == null) return null;
+    return f.sum ? f.prev / n : f.prev;
+  }
+
+  const api = {
+    DAY, MONTHS, fmtPace, windowValues, pctOf, quantile, stripRef, yearRef, computeBounds, rebaseWindow,
+    pickPace, optionalNumber, parseRuns, stripRows, symbolSize, hexToRgb, rampAt, volumeColor,
+    shiftUnit, blockRange, presetEnd, canStep, quarterName, blockLabel, blockLabelShort,
+    show, changeText, binText, hoverRef,
+  };
+  if (typeof module === "object" && module.exports) {
+    module.exports = api;
+  } else {
+    root.Calc = api;
+  }
+})(typeof globalThis !== "undefined" ? globalThis : this);

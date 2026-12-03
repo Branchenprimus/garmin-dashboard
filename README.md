@@ -323,4 +323,22 @@ berechnet die App sie aus der eingegebenen maximalen HF nach Garmins
 ```sh
 .venv/bin/python -m pytest -q
 node --test tests/js/*.test.cjs
+node --test --experimental-test-coverage tests/js/*.test.cjs   # Abdeckung je Modul
 ```
+
+Alle Rechnungen liegen in reinen Modulen ohne DOM und sind dort getestet:
+`calc.js` (Achsen, Zeitfenster, Streifen-Referenzen und -Höhen, Zeit-Presets und ihre
+Beschriftung, Aktivitäten-Mapping, Zahlenformate und Änderungstexte, Hover-Vergleich),
+`trends.js` (Kennzahlen „Entwicklung“), `cluster.js` (Gruppen, Wochen/Monate/Quartale/Jahre),
+`view.js`, `local.js`; Server-seitig `app/garmin.py` (Einheiten-Umrechnung). `app.js` und
+`insights.js` rufen sie nur auf.
+
+- `tests/js/calc.test.cjs`: von Hand nachgerechnete Sollwerte.
+- `tests/js/consistency.test.cjs`: über eine generierte Historie je Sportart: jede Kennzahl
+  jedes Presets (rollierend und Kalenderblock, auch zurückgeschaltet) gleich einer einfachen
+  Nachzählung, Vergleichszeitraum inklusive; Wochen-, Monats-, Quartals- und Jahressummen
+  ergeben dieselbe Gesamtsumme; Streifenblock = Panel-Summe; Gesamtwert = Wochenrate ×
+  Wochen; Sparkline-Summen = Gesamtwert. Die JS-Tests laufen in jeder Zeitzone
+  (`TZ=UTC`, `TZ=America/New_York`, …).
+- `tests/test_calc.py`: Pace/Tempo aus Garmin-Geschwindigkeit, Zonenzeiten, Extras,
+  Stimmigkeit der Demodaten.

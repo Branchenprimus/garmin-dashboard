@@ -160,3 +160,27 @@ test("time units: all on by default, at least one stays on", () => {
   assert.deepEqual(L.normalizeUnits({ week: false, month: false, quarter: false, year: false }), { week: true, month: true, quarter: true, year: true });
   assert.deepEqual(L.normalizeSettings({ units: { year: false } }).units, { week: true, month: true, quarter: true, year: false });
 });
+
+test("storage keeps the 'laufanalyse.' names (key and settings survive every release)", () => {
+  const store = new Map();
+  globalThis.localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) };
+  try {
+    assert.equal(L.save("key", "abc"), true);
+    assert.equal(L.save("settings", { gap: false }), true);
+    assert.deepEqual([...store.keys()], ["laufanalyse.key", "laufanalyse.settings"]);
+    assert.equal(L.load("key"), "abc");
+    assert.deepEqual(L.load("settings"), { gap: false });
+    assert.equal(L.load("missing"), null);
+    store.set("laufanalyse.broken", "{not json");
+    assert.equal(L.load("broken"), null);
+    L.remove("key");
+    assert.equal(L.load("key"), null);
+    // Storage blocked (private mode): nothing throws.
+    globalThis.localStorage = { getItem() { throw new Error("blocked"); }, setItem() { throw new Error("blocked"); }, removeItem() { throw new Error("blocked"); } };
+    assert.equal(L.load("key"), null);
+    assert.equal(L.save("key", "abc"), false);
+    L.remove("key");
+  } finally {
+    delete globalThis.localStorage;
+  }
+});

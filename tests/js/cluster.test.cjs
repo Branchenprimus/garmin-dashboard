@@ -96,6 +96,7 @@ test("hrBands builds Garmin zone bands with open ends", () => {
   assert.equal(bandIndex(133, bands), 3); // a zone floor belongs to that zone
   assert.equal(bandIndex(132.9, bands), 2);
   assert.equal(bandIndex(200, bands), 5);
+  assert.equal(bandIndex(NaN, bands), -1); // no HR: in no band
 });
 
 test("hrBands falls back to 10 bpm bands without zones", () => {

@@ -7,8 +7,6 @@
   const $ = (id) => document.getElementById(id);
   const SVG = "http://www.w3.org/2000/svg";
   const n0 = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 0 });
-  const n1 = new Intl.NumberFormat("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-  const n2 = new Intl.NumberFormat("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const ui = {
     sport: $("insights-sport"),
     compare: $("insights-compare"),
@@ -27,53 +25,8 @@
   const MIN_LEN = WEEK;
   const JUMP_TEXT = { qoq: "die letzten 3 Monate", mom: "den letzten Monat", wow: "die letzten 7 Tage" };
   const MODES = ["auto", "base", "prev", "yoy", "qoq", "mom", "wow", "custom"];
-  const UNITS = { load: "", elevation: "m" };
-
-  function fmtPace(v) {
-    let min = Math.floor(v);
-    let sec = Math.round((v - min) * 60);
-    if (sec === 60) { min += 1; sec = 0; }
-    return `${min}:${String(sec).padStart(2, "0")}`;
-  }
-
-  // [value, unit] of a figure value.
-  function show(f, v, info) {
-    switch (f.format) {
-      case "metric": return [info.fmt(v), info.unit];
-      case "ef": return [n2.format(v), "m"];
-      case "km": return [v >= 100 ? n0.format(v) : n1.format(v), "km"];
-      case "hours": return [n1.format(v), "h"];
-      case "pct": return [n0.format(v), "%"];
-      case "weeks": return [n0.format(v), v === 1 ? "Woche" : "Wochen"];
-      case "days": return [n0.format(v), v === 1 ? "Tag" : "Tage"];
-      case "min": return [n0.format(v), "min"];
-      case "num2": return [n2.format(v), f.unit || ""];
-      case "num1": return [n1.format(v), f.unit || ""];
-      case "num0": return [n0.format(v), f.unit || ""];
-      default: return [n0.format(v), f.unit || UNITS[f.key] || ""];
-    }
-  }
-
-  // Text of the change, e.g. "+6,2 %", "0:08 schneller", "+1,3 km/h", "+5 Pkt.".
-  function changeText(f, c, info) {
-    if (c.level || show(f, Math.abs(c.diff), info)[0].replace(/[^1-9]/g, "") === "") return "unverändert";
-    const sign = c.diff > 0 ? "+" : "−";
-    const abs = Math.abs(c.diff);
-    if (f.delta === "pct" && c.rel != null) return `${sign}${n1.format(Math.abs(c.rel) * 100)} %`;
-    switch (f.format) {
-      case "metric": {
-        // Pace: "0:08 schneller" (a minus would read wrong, less is faster). Speed: the sign is clear.
-        if (!info.inverse) return `${sign}${n1.format(abs)} km/h`;
-        return `${fmtPace(abs)} ${c.diff < 0 ? "schneller" : "langsamer"}`;
-      }
-      case "pct": return `${sign}${n0.format(abs)} Pkt.`;
-      case "num1": return `${sign}${n1.format(abs)}${f.unit ? ` ${f.unit}` : ""}`;
-      default: {
-        const [v, unit] = show(f, abs, info);
-        return `${sign}${v}${unit ? ` ${unit}` : ""}`;
-      }
-    }
-  }
+  // Formats and change texts: calc.js (unit tested).
+  const { show, changeText, binText, hoverRef } = Calc;
 
   // Sparkline: higher always means better (pace-like figures are flipped). Weeks without a value
   // (no activity in that HR band, no VO2max) are bridged; sums are 0 there, not missing.
@@ -530,13 +483,6 @@
 
   let hoverIndex = null;
   let hoverCtx = null;
-  const dayMonth = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit" });
-
-  function binText([a, b]) {
-    const last = b - DAY / 2;
-    return dayMonth.format(a) === dayMonth.format(last) ? dayMonth.format(a) : `${dayMonth.format(a)}–${dayMonth.format(last)}`;
-  }
-
   function showHover(i) {
     if (!hoverCtx || !hoverCtx.bins[i]) return;
     hoverIndex = i;
@@ -587,7 +533,7 @@
       // Against the comparison's same bin (its line); without one, against the whole comparison
       // (a sum: its share per bin).
       const binRef = Boolean(f.prevSpark);
-      const ref = binRef ? pv : f.prev == null ? null : f.sum ? f.prev / n : f.prev;
+      const ref = hoverRef(f, i, n);
       let first = binRef && v != null ? `${short}: keine Daten` : "kein Vergleich";
       let cls = "is-neutral";
       if (v != null && ref != null) {

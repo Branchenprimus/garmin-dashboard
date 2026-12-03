@@ -1,6 +1,9 @@
 (function () {
   "use strict";
 
+  // Pure calculations live in calc.js (unit tested).
+  const { fmtPace, windowValues, hexToRgb, symbolSize, quarterName } = Calc;
+
   const STORAGE_KEY = "laufanalyse.view";
   const SAVE_DELAY_MS = 300;
   const WHEEL_ZOOM_RATE = 0.01; // zoom factor = exp(delta * rate)
@@ -149,19 +152,6 @@
     return String(value).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   }
 
-  // 5.75 -> "5:45"
-  function fmtPace(minPerKm) {
-    if (!Number.isFinite(minPerKm)) return "–";
-    let min = Math.floor(minPerKm);
-    let sec = Math.round((minPerKm - min) * 60);
-    if (sec === 60) { min += 1; sec = 0; }
-    return `${min}:${String(sec).padStart(2, "0")}`;
-  }
-
-  function windowValues(pct, [lo, hi]) {
-    return [lo + (pct[0] / 100) * (hi - lo), lo + (pct[1] / 100) * (hi - lo)];
-  }
-
   function hrRange() {
     return state.hrRange || state.bounds.hr;
   }
@@ -187,11 +177,6 @@
     };
   }
 
-  function symbolSize(value) {
-    const n = value[2];
-    return n <= 1 ? 9 : Math.min(36, 9 + 3.4 * Math.sqrt(n - 1));
-  }
-
   // Volume below the plot: a week strip (colour = km, number when it fits) and under it a flat month
   // bar in a second accent colour. Clicking a block zooms the time window onto it (see blockClick).
   // Heights fall from the detail (weeks) to the context (years); switched-off units leave no gap.
@@ -212,16 +197,7 @@
 
   // {week: {y, h}, ...} for the switched-on units (y below the plot), below: their total height.
   function stripRows() {
-    const rows = {};
-    let y = STRIP_GAP;
-    for (const x of STRIPS) {
-      if (!unitOn(x.unit)) continue;
-      const h = Math.max(4, Math.round(x.h * state.stripScale));
-      rows[x.unit] = { y, h };
-      y += h + ROW_GAP;
-    }
-    rows.below = y - ROW_GAP;
-    return rows;
+    return Calc.stripRows(STRIPS, unitOn, state.stripScale, STRIP_GAP, ROW_GAP);
   }
 
   function stripBelow() {
@@ -264,16 +240,6 @@
     };
   }
 
-  function volumeColor(km, ref, ramp) {
-    if (!(km > 0)) return null;
-    const x = Math.min(1, km / (ref || 1)) * (ramp.length - 1);
-    const i = Math.min(ramp.length - 2, Math.floor(x));
-    const lo = hexToRgb(ramp[i]);
-    const hi = hexToRgb(ramp[i + 1]);
-    const f = x - i;
-    return lo.map((v, k) => Math.round(v + (hi[k] - v) * f));
-  }
-
   // ECharts reuses a custom item's elements by position on every redraw and keeps any property a
   // new frame leaves out (e.g. a label's rotation). So every cell always returns the same elements
   // in the same order, each with all of its geometry set; unused ones are only hidden (`ignore`).
@@ -291,7 +257,7 @@
     const left = Math.max(cs.x, x0);
     const right = Math.min(cs.x + cs.width, x1);
     if (right <= left) return [HIDDEN_RECT, HIDDEN_TEXT];
-    const rgb = volumeColor(km, row.ref, row.ramp);
+    const rgb = Calc.volumeColor(km, row.ref, row.ramp);
     const width = Math.max(0, right - left - 1);
     const rect = {
       type: "rect",
@@ -360,11 +326,6 @@
     const km = api.value(2);
     const name = quarterName(api.value(0), true);
     return { type: "group", children: stripCell(cs, x0, x1, km, row, [`${name} · ${kmLabel(km)} km`, name]) };
-  }
-
-  function quarterName(t, short) {
-    const d = new Date(t);
-    return `Q${Math.floor(d.getMonth() / 3) + 1} ${short ? String(d.getFullYear()).slice(2) : d.getFullYear()}`;
   }
 
   // Year: [rect, label] in the thinnest bar at the bottom: "2025 · 1234 km", "2025" or nothing.
@@ -576,35 +537,21 @@
   };
   const STRIP_OF = Object.fromEntries(STRIPS.map((x) => [x.unit, x.id]));
 
-  function shiftUnit(t, unit, n) {
-    if (unit === "week") return Trends.shiftDays(t, 7 * n);
-    return Trends.shiftMonths(t, n * { month: 1, quarter: 3, year: 12 }[unit]);
-  }
-
-  function blockRange(b, n = b.n) {
-    return [shiftUnit(b.anchor[0], b.unit, n), shiftUnit(b.anchor[1], b.unit, n)];
-  }
+  const shiftUnit = Calc.shiftUnit;
+  const blockRange = Calc.blockRange;
 
   // Where the presets end: the end of today, or the last day of the axis if that is earlier.
   function presetEnd() {
-    const d = new Date();
-    d.setHours(24, 0, 0, 0);
-    const hi = state.bounds.t[1];
-    if (d.getTime() <= hi) return d.getTime();
-    const e = new Date(hi);
-    e.setHours(0, 0, 0, 0);
-    return e.getTime();
+    return Calc.presetEnd(Date.now(), state.bounds.t[1]);
   }
 
   // An arrow step is possible while the range still touches the data and does not start after today.
   function canStep(b, dir) {
-    const [a, z] = blockRange(b, b.n + dir);
-    return dir < 0 ? z > state.bounds.t[0] : a < presetEnd();
+    return Calc.canStep(b, dir, state.bounds.t[0], presetEnd());
   }
 
   function pctOf(t) {
-    const [lo, hi] = state.bounds.t;
-    return Math.max(0, Math.min(100, ((t - lo) / (hi - lo)) * 100));
+    return Calc.pctOf(t, state.bounds.t);
   }
 
   function showBlock() {
@@ -673,30 +620,7 @@
     showBlock();
   }
 
-  // "KW 49 · 26", "Dez 2026", "Q4 2026", "2026" for calendar blocks; "04.11.–03.12." otherwise.
-  function blockLabel(b) {
-    const [a, z] = blockRange(b);
-    const d = new Date(a);
-    if (b.calendar) {
-      if (b.unit === "week") {
-        const w = RunCluster.isoWeek(a);
-        return `KW ${w.week} · ${String(w.year).slice(2)}`;
-      }
-      if (b.unit === "month") return `${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
-      if (b.unit === "quarter") return quarterName(a);
-      return String(d.getFullYear());
-    }
-    const f = b.unit === "year" ? shortDate : dayMonth;
-    return `${f.format(a)}–${f.format(z - DAY / 2)}`;
-  }
-
-  // Phones: the rolling year as months ("Nov 25–Nov 26"), the rest as on wide screens.
-  function blockLabelShort(b) {
-    if (b.calendar || b.unit !== "year") return null;
-    const m = (t) => { const d = new Date(t); return `${MONTHS[d.getMonth()]} ${String(d.getFullYear()).slice(2)}`; };
-    const [a, z] = blockRange(b);
-    return `${m(a)}–${m(z - DAY / 2)}`;
-  }
+  const { blockLabel, blockLabelShort } = Calc;
 
   function renderPresets() {
     if (!el.presets) return;
@@ -769,20 +693,10 @@
     return `${band.label} (${band.lo}–${band.hi - 1})`;
   }
 
-  function hexToRgb(hex) {
-    const v = parseInt(hex.slice(1), 16);
-    return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
-  }
-
   // Colour of an HR value on the same ramp the visualMap uses.
   function rampColor(hr) {
     const [lo, hi] = state.bounds.hr;
-    const x = Math.max(0, Math.min(1, (hr - lo) / (hi - lo))) * (theme.ramp.length - 1);
-    const i = Math.min(theme.ramp.length - 2, Math.floor(x));
-    const a = hexToRgb(theme.ramp[i]);
-    const b = hexToRgb(theme.ramp[i + 1]);
-    const f = x - i;
-    return `rgb(${a.map((v, k) => Math.round(v + (b[k] - v) * f)).join(",")})`;
+    return `rgb(${Calc.rampAt(theme.ramp, (hr - lo) / (hi - lo)).join(",")})`;
   }
 
   function bandColor(band) {
@@ -1827,115 +1741,19 @@
       .catch(() => showEmpty("Demodaten konnten nicht geladen werden."));
   }
 
-  // Running y value: GAP or real pace as set, each falling back to the other if missing.
-  function pickPace(real, gap) {
-    const ok = (v) => Number.isFinite(v) && v > 0;
-    if (useGap()) return ok(gap) ? gap : real;
-    return ok(real) ? real : gap;
-  }
-
-  function optionalNumber(v) {
-    const n = Number(v);
-    return v != null && Number.isFinite(n) ? n : null;
-  }
-
-  // `pace` is the sport's y metric: run grade adjusted pace, bike km/h, swim min/100 m.
   function parseRuns(payload) {
-    return payload.runs
-      .map((r) => {
-        const sport = SPORTS[r.sport] ? r.sport : "run";
-        const real = Number(r.pace_min_km);
-        const gap = Number(r.gap_min_km);
-        const metric = sport === "bike" ? Number(r.speed_kmh)
-          : sport === "swim" ? Number(r.pace_min_100m)
-          : pickPace(real, gap);
-        return {
-          id: r.id,
-          sport,
-          t: Date.parse(r.start),
-          hr: Number(r.avg_hr),
-          pace: metric,
-          realPace: real,
-          gapPace: Number.isFinite(gap) && gap > 0 ? gap : real,
-          name: r.name || SPORTS[sport].one,
-          distance: Number(r.distance_km) || 0,
-          duration: Number(r.duration_min) || 0,
-          // Garmin values, missing on some devices and activities.
-          vo2max: optionalNumber(r.vo2max),
-          teAerobic: optionalNumber(r.te_aerobic),
-          // Garmin's seconds per HR zone 1-5 (its own zones), null when Garmin has none.
-          zoneS: Array.isArray(r.zone_s) && r.zone_s.length === 5 && r.zone_s.every((v) => Number.isFinite(v) && v >= 0) ? r.zone_s : null,
-          load: optionalNumber(r.training_load),
-          elevation: optionalNumber(r.elevation_m),
-          calories: optionalNumber(r.calories),
-          maxHr: optionalNumber(r.max_hr),
-          cadence: optionalNumber(r.cadence), // run: steps/min, bike: rpm
-          stride: optionalNumber(r.stride_m),
-          power: optionalNumber(r.power_w),
-          swolf: optionalNumber(r.swolf),
-        };
-      })
-      .filter((r) => r.id != null && Number.isFinite(r.t) && Number.isFinite(r.hr) && Number.isFinite(r.pace) && r.pace > 0);
+    return Calc.parseRuns(payload, SPORTS, useGap());
   }
 
-  function quantile(sorted, q) {
-    return sorted[Math.min(sorted.length - 1, Math.max(0, Math.round(q * (sorted.length - 1))))];
-  }
-
-  // Time extent: the sport's own activities plus one week on each side, so every sport has the
-  // same margin at its ends (the shared time window moves between sports by its dates, see
-  // rebaseWindow). HR extent spans all sports, so the shared HR filter means the same in each.
-  // The y extent ends shortly after the sport's slowest 2 %, so walking breaks or GPS glitches
-  // (e.g. 36 min/km) don't squeeze every real run into a thin band.
   function computeBounds(runs, all) {
-    let tMin = Infinity, tMax = -Infinity, hMin = Infinity, hMax = -Infinity;
-    for (const r of runs) {
-      if (r.t < tMin) tMin = r.t;
-      if (r.t > tMax) tMax = r.t;
-    }
-    for (const r of all) {
-      if (r.hr < hMin) hMin = r.hr;
-      if (r.hr > hMax) hMax = r.hr;
-    }
-    const s = sp();
-    const v = runs.map((r) => r.pace).sort((a, b) => a - b);
-    const down = (x) => Math.floor(x / s.step) * s.step;
-    const up = (x) => Math.ceil(x / s.step) * s.step;
-    let pace;
-    if (s.inverse) {
-      const slowest = Math.min(v[v.length - 1], quantile(v, 0.98) + s.slowPad);
-      pace = [down(v[0] - s.pad), up(slowest + s.pad)];
-    } else {
-      const slowest = Math.max(v[0], quantile(v, 0.02) - s.slowPad);
-      pace = [down(slowest - s.pad), up(v[v.length - 1] + s.pad)];
-    }
-    return {
-      t: [tMin - 7 * DAY, tMax + 7 * DAY],
-      pace: [Math.max(0, pace[0]), pace[1]],
-      hr: [Math.floor(hMin) - 1, Math.ceil(hMax) + 1],
-    };
+    return Calc.computeBounds(runs, all, sp());
   }
 
   function inPaceBounds(r) {
     return r.pace >= state.bounds.pace[0] && r.pace <= state.bounds.pace[1];
   }
 
-  // Re-express a window in the new axis bounds. A window touching an edge stays pinned to it
-  // (newly synced runs appear, another sport shows its own end) and keeps its width in values.
-  function rebaseWindow(pct, oldBounds, newBounds) {
-    const [v0, v1] = windowValues(pct, oldBounds);
-    const span = newBounds[1] - newBounds[0];
-    const toPct = (v) => Math.max(0, Math.min(100, ((v - newBounds[0]) / span) * 100));
-    const pinLo = pct[0] <= 0;
-    const pinHi = pct[1] >= 100;
-    const width = ((v1 - v0) / span) * 100;
-    let start = toPct(v0);
-    let end = toPct(v1);
-    if (pinLo && pinHi) return [0, 100];
-    if (pinHi) { end = 100; start = Math.max(0, 100 - width); }
-    else if (pinLo) { start = 0; end = Math.min(100, width); }
-    return end > start ? [start, end] : [0, 100];
-  }
+  const rebaseWindow = Calc.rebaseWindow;
 
   function createChart() {
     chart = echarts.init(el.chart, null, { renderer: "canvas" });
@@ -2028,18 +1846,13 @@
     const s = sp();
     // Weekly volume counts every activity of the sport (independent of the HR filter): the training load.
     state.weeks = RunCluster.weeklyVolume(runs);
-    const weekKms = state.weeks.map((w) => w.km).filter((km) => km > 0).sort((x, y) => x - y);
-    state.volumeRef = weekKms.length ? Math.max(s.weekRef, quantile(weekKms, 0.95)) : null;
+    state.volumeRef = Calc.stripRef(state.weeks.map((w) => w.km), s.weekRef);
     state.months = RunCluster.monthlyVolume(runs);
-    const monthKms = state.months.map((m) => m.km).filter((km) => km > 0).sort((x, y) => x - y);
-    state.monthRef = monthKms.length ? Math.max(s.monthRef, quantile(monthKms, 0.95)) : null;
+    state.monthRef = Calc.stripRef(state.months.map((m) => m.km), s.monthRef);
     state.quarters = RunCluster.quarterlyVolume(runs);
-    const quarterKms = state.quarters.map((q) => q.km).filter((km) => km > 0).sort((x, y) => x - y);
-    state.quarterRef = quarterKms.length ? Math.max(s.quarterRef, quantile(quarterKms, 0.95)) : null;
+    state.quarterRef = Calc.stripRef(state.quarters.map((q) => q.km), s.quarterRef);
     state.years = RunCluster.yearlyVolume(runs);
-    // Few years: the biggest is the reference (a 95 % quantile of 3 values is just the maximum).
-    const yearMax = Math.max(0, ...state.years.map((y) => y.km));
-    state.yearRef = yearMax > 0 ? Math.max(s.yearRef, yearMax) : null;
+    state.yearRef = Calc.yearRef(state.years.map((y) => y.km), s.yearRef);
     state.zones = state.zonesBySport[state.sport] || null;
     const bands = RunCluster.hrBands(state.zones, bounds.hr[0], bounds.hr[1]);
     const bandsChanged = bands.map((b) => `${b.key}:${b.lo}:${b.hi}`).join() !== state.bands.map((b) => `${b.key}:${b.lo}:${b.hi}`).join();
