@@ -250,13 +250,13 @@
         figures: [
           // Totals grow with the length of the period: a longer comparison is taken window by window.
           // sameAs: changed or not as its per-week rate (week-to-week scatter), so both agree.
-          { key: "kmTotal", label: "Distanz gesamt", format: "km", better: "up", delta: "pct", perSpan: true, sameAs: "kmWeek", minChange: { rel: 0.05 }, value: (rs) => total(rs, "distance") },
-          { key: "hoursTotal", label: "Dauer gesamt", format: "hours", better: "up", delta: "pct", perSpan: true, sameAs: "hoursWeek", minChange: { rel: 0.05 }, value: (rs) => total(rs, "duration") / 60 },
-          { key: "count", label: "Einheiten", format: "num0", better: "up", delta: "abs", perSpan: true, sameAs: "sessionsWeek", zero: true, minChange: { abs: 1 }, value: (rs) => rs.length },
+          { key: "kmTotal", sum: true, label: "Distanz gesamt", format: "km", better: "up", delta: "pct", perSpan: true, sameAs: "kmWeek", minChange: { rel: 0.05 }, value: (rs) => total(rs, "distance") },
+          { key: "hoursTotal", sum: true, label: "Dauer gesamt", format: "hours", better: "up", delta: "pct", perSpan: true, sameAs: "hoursWeek", minChange: { rel: 0.05 }, value: (rs) => total(rs, "duration") / 60 },
+          { key: "count", sum: true, label: "Einheiten", format: "num0", better: "up", delta: "abs", perSpan: true, sameAs: "sessionsWeek", zero: true, minChange: { abs: 1 }, value: (rs) => rs.length },
           ...(sport === "swim" ? [] : [
-            { key: "elevationTotal", label: "Höhenmeter gesamt", format: "num0", unit: "m", better: "up", delta: "pct", perSpan: true, sameAs: "elevation", zero: true, minChange: { rel: 0.05 }, needs: "elevation", value: (rs) => total(rs, "elevation") },
+            { key: "elevationTotal", sum: true, label: "Höhenmeter gesamt", format: "num0", unit: "m", better: "up", delta: "pct", perSpan: true, sameAs: "elevation", zero: true, minChange: { rel: 0.05 }, needs: "elevation", value: (rs) => total(rs, "elevation") },
           ]),
-          { key: "calories", label: "Kalorien gesamt", format: "num0", unit: "kcal", better: "none", delta: "pct", perSpan: true, zero: true, minChange: { rel: 0.05 }, needs: "calories", value: (rs) => total(rs, "calories") },
+          { key: "calories", sum: true, label: "Kalorien gesamt", format: "num0", unit: "kcal", better: "none", delta: "pct", perSpan: true, zero: true, minChange: { rel: 0.05 }, needs: "calories", value: (rs) => total(rs, "calories") },
           { key: "longest", label: "Längste Einheit", format: "km", better: "up", delta: "pct", spark: "max", perSpan: true, minChange: { rel: 0.05 }, value: (rs) => (rs.length ? Math.max(...rs.map((r) => r.distance || 0)) : null) },
           // Per activity: the scatter is the activity-to-activity scatter.
           { key: "kmAvg", label: "Ø Distanz je Einheit", format: "km", better: "none", delta: "pct", zero: false, value: (rs) => (rs.length ? total(rs, "distance") / rs.length : null), samples: (rs) => rs.map((r) => r.distance || 0) },
@@ -494,6 +494,7 @@
           format: f.format,
           unit: f.unit || null,
           sameAs: f.sameAs || null,
+          sum: Boolean(f.sum), // grows with the period: a sparkline point compares with prev / bins
           better: f.better,
           delta: f.delta,
           value: has(value) ? value : null,
@@ -533,6 +534,7 @@
       intensity: intensityCard,
       previous: cmp ? cmp.range : null,
       weeks: span / WEEK,
+      bins, // [a, b) of each sparkline point (and intensity column)
       count: cur.length,
       prevCount: prev.length,
       band,

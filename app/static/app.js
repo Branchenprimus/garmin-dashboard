@@ -132,6 +132,7 @@
     quarterRef: null,
     monthRef: null,
     rows: null, // y offsets of the visible strips below the plot (see stripRows)
+    stripScale: 1, // strip heights, set with the grip between plot and strips (saved: "strips")
     zones: null, // personal Garmin HR zones {floors: [z1..z5]}
     bands: [], // HR bands (zones) used to split and connect points
     group: 1,
@@ -194,7 +195,8 @@
   // Volume below the plot: a week strip (colour = km, number when it fits) and under it a flat month
   // bar in a second accent colour. Clicking a block zooms the time window onto it (see blockClick).
   // Heights fall from the detail (weeks) to the context (years); switched-off units leave no gap.
-  const STRIP_GAP = 4; // plot -> first strip
+  const STRIP_GAP = 10; // plot -> first strip: room for the grip that resizes the strips
+  const STRIP_SCALE = [0.6, 2.5]; // grip range, 1 = the heights below
   const ROW_GAP = 3;
   const STRIPS = [
     { unit: "week", id: "weeks", h: 24, ramp: "volume", ref: "volumeRef", name: "Wochen-km" },
@@ -214,8 +216,9 @@
     let y = STRIP_GAP;
     for (const x of STRIPS) {
       if (!unitOn(x.unit)) continue;
-      rows[x.unit] = { y, h: x.h };
-      y += x.h + ROW_GAP;
+      const h = Math.max(4, Math.round(x.h * state.stripScale));
+      rows[x.unit] = { y, h };
+      y += h + ROW_GAP;
     }
     rows.below = y - ROW_GAP;
     return rows;
@@ -1938,6 +1941,7 @@
     chart = echarts.init(el.chart, null, { renderer: "canvas" });
     chart.setOption(baseOption());
     chart.on("datazoom", onDataZoom);
+    chart.on("finished", positionGrip); // the plot's bottom moves with layout, strips and resizes
     chart.on("datarangeselected", onHrRange);
     chart.on("click", onPointClick);
     chart.on("legendselectchanged", onLegendChange);
@@ -2074,6 +2078,11 @@
     if (state.block && !unitOn(state.block.unit)) state.block = null;
     renderPresets();
     renderVolumeKey();
+    applyStrips();
+  }
+
+  // Strip rows changed (units or grip): plot bottom, slider, axis labels and the strips themselves.
+  function applyStrips() {
     if (!chart || !state.bounds) return;
     state.rows = stripRows();
     state.stripSeries = stripData();
@@ -2085,6 +2094,69 @@
       series: state.stripSeries,
     });
     for (const fn of viewListeners) fn(); // export preview
+  }
+
+  // ---- Grip between plot and strips: drag up = taller strips (the plot gives way) ----
+
+  const grip = document.getElementById("strip-grip");
+
+  function positionGrip() {
+    if (!chart || !state.bounds || !state.runs.length) { grip.hidden = true; return; }
+    const grid = chart.getModel().getComponent("grid");
+    const rect = grid && grid.coordinateSystem && grid.coordinateSystem.getRect();
+    if (!rect) return;
+    grip.hidden = false;
+    grip.style.left = `${rect.x}px`;
+    grip.style.width = `${rect.width}px`;
+    grip.style.top = `${rect.y + rect.height}px`;
+    grip.setAttribute("aria-valuenow", String(Math.round(state.stripScale * 100)));
+  }
+
+  function setStripScale(scale, save) {
+    const next = Math.round(Math.max(STRIP_SCALE[0], Math.min(STRIP_SCALE[1], scale)) * 100) / 100;
+    if (next !== state.stripScale) {
+      state.stripScale = next;
+      applyStrips();
+    }
+    if (save) Local.save("strips", { scale: state.stripScale });
+  }
+
+  {
+    const saved = Local.load("strips");
+    if (saved && Number.isFinite(saved.scale)) state.stripScale = Math.max(STRIP_SCALE[0], Math.min(STRIP_SCALE[1], saved.scale));
+    let drag = null;
+    let frame = 0;
+    grip.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0 || !chart) return;
+      e.preventDefault();
+      grip.setPointerCapture(e.pointerId);
+      // Height of the switched-on strips at scale 1: the drag adds or removes pixels from it.
+      const base = STRIPS.filter((x) => unitOn(x.unit)).reduce((n, x) => n + x.h, 0);
+      drag = { y: e.clientY, scale: state.stripScale, base, next: state.stripScale };
+      grip.classList.add("is-dragging");
+    });
+    grip.addEventListener("pointermove", (e) => {
+      if (!drag) return;
+      drag.next = (drag.base * drag.scale + (drag.y - e.clientY)) / drag.base;
+      if (!frame) frame = requestAnimationFrame(() => { frame = 0; if (drag) setStripScale(drag.next, false); });
+    });
+    const end = () => {
+      if (!drag) return;
+      cancelAnimationFrame(frame);
+      frame = 0;
+      setStripScale(drag.next, true);
+      drag = null;
+      grip.classList.remove("is-dragging");
+    };
+    grip.addEventListener("pointerup", end);
+    grip.addEventListener("pointercancel", end);
+    grip.addEventListener("dblclick", () => setStripScale(1, true));
+    grip.addEventListener("keydown", (e) => {
+      const step = e.key === "ArrowUp" ? 0.1 : e.key === "ArrowDown" ? -0.1 : 0;
+      if (!step && e.key !== "Home") return;
+      e.preventDefault();
+      setStripScale(e.key === "Home" ? 1 : state.stripScale + step, true);
+    });
   }
 
   // New theme: read its tokens and rebuild the chart option from the current state (windows,

@@ -61,7 +61,11 @@ verankert, sodass neu synchronisierte Läufe sichtbar werden.
   „2025“; Referenz ist das stärkste Jahr, das laufende Jahr zählt bis heute). Gezählt
   werden alle Aktivitäten, unabhängig vom HF-Filter; leere Wochen bleiben sichtbar.
   Höhen 24 / 14 / 11 / 9 px (je 3 px Abstand) von der Detail- zur Kontextebene; in den
-  Einstellungen ausgeschaltete Zeiteinheiten fallen samt Lücke weg.
+  Einstellungen ausgeschaltete Zeiteinheiten fallen samt Lücke weg. Ein kurzer Griff
+  zwischen Diagramm und Leisten (wie der der Seitenleiste) ändert ihre Höhe: nach oben
+  ziehen = höhere Leisten, das Diagramm gibt nach (0,6- bis 2,5-fach, alle im gleichen
+  Verhältnis; ↑/↓ in 10-%-Schritten, Pos1 oder Doppelklick = Standard). Gespeichert im
+  Browser (`laufanalyse.strips`), gilt auch für den Export.
 - Klick auf eine Woche, einen Monat, ein Quartal oder ein Jahr zoomt das Zeitfenster in einer kurzen
   Animation genau auf diesen Block und öffnet dazu „Entwicklung“; erneuter Klick auf
   denselben Block führt zum Ausgangspunkt zurück (auch nach mehreren Block-Klicks) und
@@ -138,8 +142,10 @@ Auto ist die gewählte Variante gestrichelt markiert. Das „i“ rechts erklär
 den Kanten in der Länge ziehen (Tastatur: ←/→ eine Woche, mit Umschalt die Länge). Ein
 gezogener Zeitraum bleibt auf festen Daten, auch wenn das Fenster wandert. Solange er aktiv
 ist, steht die Pille **Custom** markiert da; eine andere Pille setzt zurück und blendet sie aus.
-Schließt der Vergleich direkt ans Fenster an (Basis, davor), gibt es an der Naht nur einen
-Griff: Er zieht den Fensteranfang, der Vergleich folgt und wird entsprechend länger oder kürzer. Die Wahl
+Schließt der Vergleich direkt ans Fenster an (Basis, davor, auch Vorjahr bei 12 Monaten oder
+Vorquartal bei 3 Monaten), gibt es an der Naht nur einen Griff: Er zieht den Fensteranfang, das
+Ende des Vergleichs zieht mit, und der Vergleich wird zu **Custom** (sonst würde Vorjahr usw. mit
+dem Fenster springen und könnte es überlappen). Die Wahl
 gilt je Sportart und bleibt im Browser (`laufanalyse.compare`); „Auto“ setzt zurück.
 Werte, die mit der Länge wachsen (längste Einheit, Serie, Pause), werden bei anders
 langen Vergleichen fensterweise gemittelt und mit „≈“ markiert, wenn die Längen nicht
@@ -173,7 +179,12 @@ Standardfehler beider Zeiträume geprüft (Änderung ≥ 1,65 Standardfehler, al
 95 %); sonst steht „unverändert“ da. Für Werte ohne Streuung gelten Mindeständerungen
 (längste Einheit 5 %, Serie 1 Woche, Pause 2 Tage, VO2max 1).
 Der Verlauf unter jeder Kachel zeigt die Wochen des Fensters (höchstens 26 Punkte),
-oben ist immer besser. Die Kacheln rechnen beim Verschieben und Zoomen live mit
+oben ist immer besser. Fährt man über einen Verlauf (oder über die Säulen der
+Intensitätskarte), markiert eine senkrechte Linie mit Punkt denselben Zeitabschnitt in allen
+Kacheln; jede zeigt dann den Wert dieses Abschnitts, die Änderung gegen den Vergleich und die
+Daten des Abschnitts. Summen (Distanz, Dauer, Einheiten, Höhenmeter, Kalorien gesamt) stehen dabei
+gegen den Vergleich je Abschnitt („Ø“), sonst wäre jede Woche ein Minus. Die Säule der
+Intensitätskarte hebt sich hervor. Die Kacheln rechnen beim Verschieben und Zoomen live mit
 (einmal je Bildschirm-Frame).
 
 | Gruppe | Kennzahl |

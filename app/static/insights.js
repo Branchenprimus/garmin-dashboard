@@ -92,6 +92,7 @@
       const f = (v - lo) / (hi - lo);
       return 40 - (flip ? 1 - f : f) * 36;
     };
+    svg.sparkY = y; // for the hover marker (viewBox units, 0..44)
     let seg = [];
     const flush = () => {
       if (seg.length > 1) {
@@ -229,6 +230,7 @@
 
   function updateTile(f, info, cmp) {
     const t = tileFor(f.key);
+    t.fig = f;
     const label = f.format === "metric" ? `${info.metric} ${f.label}` : f.label;
     setText(t.label, label);
     if (t.label.title !== label) t.label.title = label;
@@ -504,7 +506,108 @@
       cmpLine, ...why,
     ].join("\n"));
     renderGroups(res.groups, info, cmp, res);
+    hoverCtx = { info, cmp, bins: res.bins };
+    if (hoverIndex != null) showHover(hoverIndex); // live updates keep the marker
   }
+
+  // ---------------- hover: one point in time across all sparklines ----------------
+  // Every sparkline (and the intensity columns) has the same bins, so the pointer's position on
+  // one of them picks the same bin everywhere: marker and dot on each line, the tile shows that
+  // bin's value, its change against the comparison and the bin's dates.
+
+  let hoverIndex = null;
+  let hoverCtx = null;
+  const dayMonth = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit" });
+
+  function binText([a, b]) {
+    const last = b - DAY / 2;
+    return dayMonth.format(a) === dayMonth.format(last) ? dayMonth.format(a) : `${dayMonth.format(a)}–${dayMonth.format(last)}`;
+  }
+
+  function showHover(i) {
+    if (!hoverCtx || !hoverCtx.bins[i]) return;
+    hoverIndex = i;
+    const { info, cmp, bins } = hoverCtx;
+    const n = bins.length;
+    const short = cmp ? cmp.short : "davor";
+    for (const t of tiles.values()) {
+      const f = t.fig;
+      if (!f || !t.root.isConnected) continue;
+      if (!f.spark || !t.spark) { t.root.classList.add("is-dim"); continue; }
+      t.root.classList.add("is-hover");
+      t.root.classList.remove("is-dim");
+      if (!t.cursor) {
+        t.cursor = el("span", "spark-cursor");
+        t.dot = el("span", "spark-dot");
+        t.root.append(t.cursor, t.dot);
+      }
+      // SVG elements have no offsetLeft/Top: measure against the tile (border box -> padding box).
+      const sr = t.spark.getBoundingClientRect();
+      const tr = t.root.getBoundingClientRect();
+      const x0 = sr.left - tr.left - t.root.clientLeft;
+      const y0 = sr.top - tr.top - t.root.clientTop;
+      const fx = n === 1 ? 0.5 : i / (n - 1);
+      const left = x0 + fx * sr.width;
+      t.cursor.style.left = `${left}px`;
+      t.cursor.style.top = `${y0}px`;
+      t.cursor.style.height = `${sr.height}px`;
+      const v = f.spark[i];
+      t.dot.hidden = v == null;
+      if (v != null) {
+        t.dot.style.left = `${left}px`;
+        t.dot.style.top = `${y0 + (t.spark.sparkY(v) / 44) * sr.height}px`;
+      }
+      // Value of the bin; a sum compares with the comparison's share per bin.
+      t.value.dataset.sig = "";
+      if (v == null) t.value.replaceChildren(el("span", "tile__none", "keine Daten"));
+      else {
+        const [sv1, unit] = show(f, v, info);
+        t.value.replaceChildren(sv1, ...(unit ? [" ", el("span", "tile__unit", unit)] : []));
+      }
+      const ref = f.prev == null ? null : f.sum ? f.prev / n : f.prev;
+      let first = "kein Vergleich";
+      let cls = "is-neutral";
+      if (v != null && ref != null) {
+        const c = Trends.change({ value: v, prev: ref, better: f.better, level: false });
+        const text = changeText(f, c, info);
+        const up = f.format === "metric" && info.inverse ? c.diff < 0 : c.diff > 0;
+        first = `${text === "unverändert" ? "=" : up ? "▲" : "▼"} ${text}`;
+        if (text !== "unverändert") cls = c.good === true ? "is-good" : c.good === false ? "is-bad" : "is-neutral";
+      }
+      const refText = ref == null ? "" : ` · ${short}${f.sum ? " Ø" : ""} ${show(f, ref, info)[0]}`;
+      t.delta.dataset.sig = "";
+      t.delta.className = `tile__delta ${cls}`;
+      t.delta.replaceChildren(el(ref != null && v != null ? "b" : "span", "line", first), el("span", "line", `${binText(bins[i])}${refText}`));
+    }
+    // Intensity: the same column stands out.
+    const cols = card.weeks.children;
+    for (let k = 0; k < cols.length; k++) cols[k].classList.toggle("is-faded", k !== i);
+  }
+
+  function clearHover() {
+    if (hoverIndex == null) return;
+    hoverIndex = null;
+    for (const t of tiles.values()) {
+      t.root.classList.remove("is-hover", "is-dim");
+      if (t.cursor) { t.cursor.remove(); t.dot.remove(); t.cursor = null; t.dot = null; }
+    }
+    for (const c of card.weeks.children) c.classList.remove("is-faded");
+    scheduleRender(); // the tiles show the whole window again
+  }
+
+  function hoverAt(e) {
+    const target = e.target.closest && e.target.closest(".tile__spark, .intensity__weeks");
+    if (!target || !hoverCtx) { clearHover(); return; }
+    const n = hoverCtx.bins.length;
+    const r = target.getBoundingClientRect();
+    const fx = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+    // Sparkline points sit on the ends, intensity columns in the middle of their bin.
+    const i = target.classList.contains("intensity__weeks") ? Math.min(n - 1, Math.floor(fx * n)) : Math.round(fx * (n - 1));
+    if (i !== hoverIndex) showHover(i);
+  }
+  ui.groups.addEventListener("pointermove", hoverAt);
+  ui.groups.addEventListener("pointerdown", hoverAt);
+  ui.groups.addEventListener("pointerleave", clearHover);
 
   // ---------------- comparison: choice per sport, chips and timeline ----------------
 
@@ -680,8 +783,9 @@
   }
 
   // Both bands drag the same way: body moves, edges change the length; ←/→ a week, Shift: length.
-  // apply([a, b], final, resize) sets the new range; resize: an edge or the length changed.
-  function draggable(node, current, apply) {
+  // apply([a, b], final, resize, edge) sets the new range; resize: an edge or the length changed.
+  // onStart(edge): called when a drag starts.
+  function draggable(node, current, apply, onStart) {
     node.addEventListener("pointerdown", (e) => {
       const range = current();
       if (e.button !== 0 || !range) return;
@@ -692,6 +796,7 @@
       const width = ui.line.getBoundingClientRect().width;
       const start = { x: e.clientX, range: range.slice(), perPx: (extent[1] - extent[0]) / width };
       dragging = edge || "move";
+      if (onStart) onStart(dragging);
       ui.line.classList.add("is-dragging");
       let pending = null;
       const move = (ev) => {
@@ -701,7 +806,7 @@
         else if (dragging === "b") b = Math.max(b + dt, a + MIN_LEN);
         else { a += dt; b += dt; }
         pending = [a, b];
-        apply(pending, false, dragging !== "move");
+        apply(pending, false, dragging !== "move", dragging);
       };
       const up = () => {
         node.removeEventListener("pointermove", move);
@@ -709,7 +814,7 @@
         node.removeEventListener("pointercancel", up);
         dragging = null;
         ui.line.classList.remove("is-dragging");
-        if (pending) apply(pending, true, edge === "a" || edge === "b");
+        if (pending) apply(pending, true, edge === "a" || edge === "b", edge || "move");
         scheduleRender(); // re-fit the scale
       };
       node.addEventListener("pointermove", move);
@@ -740,8 +845,20 @@
   // Window band: moves the chart's time window, like its slider.
   let pendingWindow = null;
   // Kept until the next render, so drags and fast keys build on the latest value.
-  draggable(ui.win, () => pendingWindow || (last ? last.window : null), ([a, b], final, resize) => {
+  // Comparison right before the window (is-joined): the window's left handle covers the band's
+  // end and is the shared edge. Dragging it moves both: the comparison then ends where the window
+  // starts and becomes Custom (otherwise Vorjahr etc. would jump along and could overlap).
+  let joinedFrom = null; // comparison start while dragging the shared edge
+  draggable(ui.win, () => pendingWindow || (last ? last.window : null), ([a, b], final, resize, edge) => {
     pendingWindow = app.setTimeWindow([a, b], resize) || null;
+    if (edge === "a" && joinedFrom != null && pendingWindow) {
+      // The end is the window start itself (not rounded to the day), so the two never overlap.
+      const start = Math.round(joinedFrom / DAY) * DAY;
+      if (pendingWindow[0] - start >= MIN_LEN) setChoice(last.sport, { mode: "custom", range: [start, pendingWindow[0]] }, final);
+    }
+    if (final) joinedFrom = null;
+  }, (edge) => {
+    joinedFrom = edge === "a" && last && last.range && ui.band.classList.contains("is-joined") ? last.range[0] : null;
   });
 
   // Live: at most once per frame, so the tiles follow the time window while it is dragged.
