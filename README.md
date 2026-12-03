@@ -128,7 +128,11 @@ Chips **Auto / Basis / davor** und die Gruppe **Vorjahr / Vorquartal / Vormonat 
 kalendergenau, der 31. wird zum Monatsletzten). Ist das Fenster länger als eine Woche, ein Monat
 bzw. ein Quartal, springt ein Klick auf Vorwoche/Vormonat/Vorquartal mit dem Zeitfenster auf die
 letzten 7 Tage, den letzten Monat bzw. die letzten 3 Monate bis heute (höchstens bis zum Ende der
-Achse, also der neuesten Aktivität) und vergleicht dann; wird eine gewählte Variante durch
+Achse, also der neuesten Aktivität) und vergleicht dann. Der Sprung aktiviert den passenden
+Zoom-Knopf oben; solange ein solches rollierendes Fenster aktiv ist, passt ein anderer
+Vor-Chip das Fenster an seine Länge an (Vorwoche → 7 Tage, Vormonat → 1 Monat, Vorquartal → 3
+Monate, Vorjahr → 12 Monate, mit gleichem Enddatum). Ein selbst gewähltes Fenster (z. B. ein
+Monatsblock mit Vorjahr) bleibt dagegen stehen; wird eine gewählte Variante durch
 Aufziehen des Fensters unpassend, übernimmt Auto. Alle wandern mit dem Fenster mit; bei
 Auto ist die gewählte Variante gestrichelt markiert. Das „i“ rechts erklärt alle Varianten oder den Vergleichsbalken verschieben und an
 den Kanten in der Länge ziehen (Tastatur: ←/→ eine Woche, mit Umschalt die Länge). Ein

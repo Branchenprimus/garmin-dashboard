@@ -652,6 +652,16 @@
     zoomBlock({ key: null, unit, anchor: [shiftUnit(end, unit, -1), end], calendar: false, n: 0 });
   }
 
+  // From "Entwicklung" (Vorwoche … Vorjahr): the window becomes the last unit up to the end of
+  // the active rolling preset (after arrow steps) or up to today; the preset button shows it.
+  function zoomUnit(unit) {
+    if (!chart || !state.bounds || !unitOn(unit)) return;
+    const b = state.block;
+    if (b && b.unit === unit && !b.calendar) return;
+    const end = b && !b.calendar ? blockRange(b)[1] : presetEnd();
+    zoomBlock({ key: null, unit, anchor: [shiftUnit(end, unit, -1), end], calendar: false, n: 0 });
+  }
+
   function presetStep(dir) {
     const b = state.block;
     if (!b || !canStep(b, dir)) return;
@@ -2224,6 +2234,9 @@
     // Sets the time window by dates (from the trends timeline), clamped to the axis like the slider.
     // Moves the chart's time window. resize: each end stops at the data's edge; otherwise the
     // window keeps its length and slides. Returns the window actually set.
+    zoomUnit,
+    // The active rolling preset's unit (set by a header preset or a Vor- jump), else null.
+    get rollingUnit() { return state.block && !state.block.calendar ? state.block.unit : null; },
     setTimeWindow: ([a, b], resize = false) => {
       if (!chart || !state.bounds) return null;
       const [lo, hi] = state.bounds.t;

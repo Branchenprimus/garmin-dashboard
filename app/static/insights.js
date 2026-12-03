@@ -662,13 +662,11 @@
     const chip = e.target.closest("[data-mode]");
     if (!chip || !last || chip.dataset.mode === "custom") return; // custom is set by dragging the band
     // Vorwoche/-monat/-quartal on a longer window: jump to the last 7 days / month / 3 months up
-    // to today (end of today), then compare with the same length right before.
-    const earlier = Trends.EARLIER[chip.dataset.mode];
-    if (earlier && chip.classList.contains("is-jump")) {
-      const end = new Date();
-      end.setHours(24, 0, 0, 0);
-      app.setTimeWindow([earlier.shift(end.getTime()), end.getTime()]);
-    }
+    // to today, then compare with the same length right before.
+    // A rolling preset (from the header or an earlier jump) follows the chosen unit, so switching
+    // Vorwoche -> Vormonat -> Vorjahr widens the window instead of keeping the shortest one.
+    const unit = Trends.KIND_UNIT[chip.dataset.mode];
+    if (unit && (chip.classList.contains("is-jump") || (app.rollingUnit && app.rollingUnit !== unit))) app.zoomUnit(unit);
     setChoice(last.sport, { mode: chip.dataset.mode }, true);
   });
 
