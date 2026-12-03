@@ -276,6 +276,24 @@ def _pace(speed_m_s: object, metres: float = 1000) -> float | None:
     return round(metres / speed / 60, 3) if speed else None
 
 
+ZONE_TIME_FIELDS = tuple(f"hrTimeInZone_{i}" for i in range(1, 6))
+
+
+def zone_seconds(item: dict) -> list[float] | None:
+    """Seconds in HR zones 1-5 as Garmin measured them (its own zones); None without the fields."""
+    values = []
+    for field in ZONE_TIME_FIELDS:
+        value = item.get(field)
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0:
+            values.append(None)
+        else:
+            values.append(float(value))
+    if all(v is None for v in values):
+        return None
+    secs = [round(v or 0.0, 1) for v in values]
+    return secs if sum(secs) > 0 else None
+
+
 def activity_from_item(item: dict, sport: str = "run") -> dict | None:
     """Map one activity-search item to the shape the browser stores.
 
@@ -307,6 +325,9 @@ def activity_from_item(item: dict, sport: str = "run") -> dict | None:
         value = _number(item.get(field))
         if value is not None:
             out[key] = round(value, 2)
+    zones = zone_seconds(item)
+    if zones:
+        out["zone_s"] = zones
     if sport == "bike":
         out["speed_kmh"] = round(speed * 3.6, 2) if speed else None
     elif sport == "swim":

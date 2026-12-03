@@ -16,7 +16,8 @@
   const SPORTS = ["run", "bike", "swim"];
   // v1: runs only. v2: runs, rides and swims ({sport}), zones per sport ({run, bike, swim}).
   // v3: plus Garmin's VO2max, training effect, training load and elevation per activity.
-  const DATA_VERSION = 3;
+  // v4: plus Garmin's seconds per HR zone (zone_s) for the intensity distribution.
+  const DATA_VERSION = 4;
 
   function validMaxHr(value) {
     const n = Math.round(Number(value));

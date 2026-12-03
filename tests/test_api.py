@@ -275,3 +275,25 @@ def test_key_never_reaches_logs(caplog):
     with caplog.at_level(logging.DEBUG), fake.app() as client:
         client.post("/api/garmin/sync", json={"key": API_KEY})
     assert API_KEY not in caplog.text
+
+
+def test_zone_times_only_when_garmin_has_them():
+    from app.garmin import zone_seconds
+
+    item = activity(7, "2026-11-11") | {"hrTimeInZone_1": 60, "hrTimeInZone_2": 1200.4, "hrTimeInZone_3": 0, "hrTimeInZone_4": 30}
+    assert run_from_activity(item)["zone_s"] == [60.0, 1200.4, 0.0, 30.0, 0.0]
+    assert "zone_s" not in run_from_activity(activity(8, "2026-11-12"))
+    assert zone_seconds({f"hrTimeInZone_{i}": 0 for i in range(1, 6)}) is None  # nothing measured
+    assert zone_seconds({"hrTimeInZone_1": True, "hrTimeInZone_2": -5}) is None  # no valid values
+
+
+def test_sync_logs_missing_zone_times_without_values(caplog):
+    fake = FakeGarmin([activity(1, "2026-11-01")])
+    with caplog.at_level(logging.WARNING), fake.app() as client:
+        assert client.post("/api/garmin/sync", json={"key": API_KEY, "since": None}).status_code == 200
+    assert "no HR zone times" in caplog.text and API_KEY not in caplog.text
+
+
+def test_demo_activities_carry_zone_times():
+    for item in generate_activities()[:50]:
+        assert len(item["zone_s"]) == 5 and abs(sum(item["zone_s"]) - item["duration_min"] * 60) < item["duration_min"] * 60 * 0.2

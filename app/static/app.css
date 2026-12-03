@@ -772,16 +772,42 @@ body {
 .tile__label { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; height: 2.6em; line-height: 1.3; overflow-wrap: anywhere; }
 .tile__value { height: 1.2em; }
 .tile__delta .line { height: 1.35em; line-height: 1.35; }
-.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px; }
+/* Panel sections a bit tighter than the settings: more room for the charts. */
+.panel .dialog__section { padding: 18px 20px; gap: 12px; }
+
+/* Intensity card: full width, fixed height (legend, weekly 100 % columns, window/comparison bars, note). */
+.intensity { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); min-width: 0; }
+.intensity__legend { display: flex; gap: 14px; height: 1.4em; line-height: 1.4; overflow: hidden; white-space: nowrap; font-size: 0.85rem; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.intensity__item { display: inline-flex; align-items: center; gap: 5px; }
+.intensity__item i { width: 10px; height: 10px; border-radius: 2px; }
+.intensity__item b { color: var(--text-primary); font-weight: 650; }
+.intensity__weeks { width: 100%; height: 72px; display: block; }
+.intensity__gap { fill: var(--border); }
+.intensity__rows { display: grid; gap: 5px; }
+.intensity__row { display: grid; grid-template-columns: 5.5em minmax(0, 1fr); align-items: center; gap: 8px; }
+.intensity__label { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 0.8rem; color: var(--text-muted); }
+.intensity__bar { position: relative; display: flex; height: 12px; overflow: hidden; border-radius: 3px; background: var(--surface-1); }
+.intensity__bar span { height: 100%; }
+.intensity__empty { display: none; position: absolute; inset: 0; color: var(--text-muted); font-size: 0.7rem; line-height: 12px; padding-left: 6px; }
+.intensity__bar.is-empty .intensity__empty { display: block; }
+.intensity__note { margin: 0; height: 1.4em; line-height: 1.4; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 0.78rem; color: var(--text-muted); }
+.lv-easy { fill: var(--hr-2); background: var(--hr-2); }
+.lv-mid { fill: var(--hr-3); background: var(--hr-3); }
+.lv-hard { fill: var(--hr-4); background: var(--hr-4); }
+.intensity__item.lv-easy, .intensity__item.lv-mid, .intensity__item.lv-hard { background: none; }
+.intensity__item.lv-easy i { background: var(--hr-2); }
+.intensity__item.lv-mid i { background: var(--hr-3); }
+.intensity__item.lv-hard i { background: var(--hr-4); }
 .tile {
   display: grid;
   align-content: start;
   gap: 4px;
-  padding: 12px 14px 10px;
+  padding: 10px 12px 8px;
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--surface-2);
-  grid-template-rows: auto auto auto 32px; /* the sparkline row stays, with or without a line */
+  grid-template-rows: auto auto auto 46px; /* the sparkline row stays, with or without a line */
   min-width: 0;
 }
 .tile__label { color: var(--text-secondary); font-size: 0.85rem; line-height: 1.3; }
@@ -793,7 +819,7 @@ body {
 .tile__delta.is-good b { color: var(--ok); }
 .tile__delta.is-bad b { color: var(--error); }
 .tile__delta.is-neutral b { color: var(--text-secondary); }
-.tile__spark { width: 100%; height: 28px; margin-top: 4px; color: var(--accent); }
+.tile__spark { width: 100%; height: 44px; margin-top: 2px; color: var(--accent); }
 .tile__spark polyline { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 .tile__spark circle { fill: currentColor; }
 

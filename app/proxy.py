@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 from datetime import date, timedelta
 
-from app.garmin import SPORTS, GarminClient, GarminError, activity_from_item
+from app.garmin import SPORTS, ZONE_TIME_FIELDS, GarminClient, GarminError, activity_from_item
 
 _LOGGER = logging.getLogger(__name__)
 MAX_PAGES = 500
@@ -48,5 +48,8 @@ def fetch_runs(client: GarminClient, *, page_size: int, since: date | None, toda
     except GarminError as exc:  # the name is only for the status pill
         _LOGGER.warning("Garmin device name not read: %s", exc)
         device = None
+    if runs and not any("zone_s" in r for r in runs):
+        # Diagnosis without values: does the activity search carry zone times at all?
+        _LOGGER.warning("Garmin activity search: no HR zone times (%s missing in %d activities)", ZONE_TIME_FIELDS[0], len(runs))
     runs.sort(key=lambda r: r["start"])
     return {"runs": runs, "hr_zones": zones, "device": device, "fetched": fetched, "full": since is None}

@@ -42,6 +42,24 @@
   }
   const has = (v) => typeof v === "number" && Number.isFinite(v);
 
+  // ---- intensity: Garmin's seconds per HR zone (its own zones), in three levels ----
+  // easy = Z1+Z2, moderate = Z3, hard = Z4+Z5; shares of the time with a zone (time below
+  // Z1 counts nowhere, as at Garmin). null without any zone time.
+  const LEVELS = ["easy", "mid", "hard"];
+  function intensity(rs) {
+    const secs = [0, 0, 0];
+    for (const r of rs) {
+      const z = r.zoneS;
+      if (!z) continue;
+      secs[0] += z[0] + z[1];
+      secs[1] += z[2];
+      secs[2] += z[3] + z[4];
+    }
+    const total = secs[0] + secs[1] + secs[2];
+    if (!(total > 0)) return null;
+    return { easy: (100 * secs[0]) / total, mid: (100 * secs[1]) / total, hard: (100 * secs[2]) / total, seconds: total };
+  }
+
   // Monday 00:00 local time of the week containing t.
   function weekStart(t) {
     const d = new Date(t);
@@ -117,7 +135,7 @@
 
   // Figure definitions. value(runs, a, b) -> number|null for the activities in [a, b).
   // better: "up" | "down" | "none"; delta: "pct" (relative) or "abs" (difference).
-  function definitions(sport, inverse, band) {
+  function definitions(sport, inverse, band, withIntensity) {
     const weeks = (a, b) => (b - a) / WEEK;
     const perBeat = (rs) => rs.map((r) => {
       const v = metresPerMinute(r, sport);
@@ -147,6 +165,27 @@
       value: (rs) => mean(perBeat(rs)),
       samples: (rs) => perBeat(rs),
     });
+    // Share per level; its scatter: the shares of the weeks that have zone times.
+    const share = (level) => ({
+      value: (rs) => { const i = intensity(rs); return i ? i[level] : null; },
+      samples: (rs, a, b) => {
+        const out = [];
+        for (let w = a; w + WEEK / 2 <= b; w += WEEK) {
+          const i = intensity(rs.filter((r) => r.t >= w && r.t < Math.min(b, w + WEEK)));
+          if (i) out.push(i[level]);
+        }
+        return out;
+      },
+    });
+    const intensityGroup = withIntensity ? [{
+      key: "intensity",
+      title: "Intensität",
+      figures: [
+        Object.assign({ key: "easyShare", label: "Anteil locker (Z1–2)", hint: "Anteil der Trainingszeit in Garmins HF-Zonen 1–2", format: "pct", better: "none", delta: "abs" }, share("easy")),
+        Object.assign({ key: "midShare", label: "Anteil mittel (Z3)", hint: "Anteil der Trainingszeit in Garmins HF-Zone 3", format: "pct", better: "none", delta: "abs" }, share("mid")),
+        Object.assign({ key: "hardShare", label: "Anteil hart (Z4–5)", hint: "Anteil der Trainingszeit in Garmins HF-Zonen 4–5", format: "pct", better: "none", delta: "abs" }, share("hard")),
+      ],
+    }] : [];
     const groups = [
       { key: "efficiency", title: "Effizienz", figures: efficiency },
       {
@@ -193,7 +232,7 @@
         ],
       },
     ];
-    return groups;
+    return intensityGroup.concat(groups);
   }
 
   const NEEDS = { load: "load", elevation: "elevation" };
@@ -283,7 +322,9 @@
   // runs: the sport's activities {t, hr, pace, distance, duration, vo2max?, teAerobic?, load?, elevation?}.
   // now: the current time; a window reaching into the future only counts up to now (per-week
   // figures would otherwise be diluted by days that haven't happened).
-  function compute({ runs, window, zones, sport, inverse, now, compare }) {
+  // garminZones: false when the user set own zones - Garmin's zone times would contradict them,
+  // so there is no intensity then (intensity.hidden says why).
+  function compute({ runs, window, zones, sport, inverse, now, compare, garminZones = true }) {
     // Weeks before the first recorded activity are no training gap: periods start there at the earliest.
     const firstT = runs.reduce((m, r) => Math.min(m, r.t), Infinity);
     const dataStart = Number.isFinite(firstT) ? new Date(firstT).setHours(0, 0, 0, 0) : -Infinity;
@@ -306,7 +347,9 @@
     const bins = Array.from({ length: nb }, (_, i) => [t0 + i * binW, t0 + (i + 1) * binW]);
     const binRuns = bins.map(([a, b]) => cur.filter((r) => r.t >= a && r.t < b));
 
-    const groups = definitions(sport, inverse, band).map((g) => {
+    const zoneData = runs.some((r) => r.zoneS);
+    const withIntensity = garminZones && zoneData;
+    const groups = definitions(sport, inverse, band, withIntensity).map((g) => {
       const figures = [];
       for (const f of g.figures) {
         // Garmin sums would read 0 without any Garmin value: skip the figure instead.
@@ -354,9 +397,23 @@
       return { key: g.key, title: g.title, figures };
     }).filter((g) => g.figures.length);
 
+    // The card: split per bin (same bins as the sparklines), window, comparison, and how many
+    // activities in the window have zone times (older devices or swims may lack them).
+    let intensityCard = { hidden: !garminZones ? "own-zones" : "no-data" };
+    if (withIntensity) {
+      intensityCard = {
+        hidden: null,
+        bins: binRuns.map((rs) => intensity(rs)),
+        current: intensity(cur),
+        previous: prev.length ? intensity(prev) : null,
+        withZones: cur.filter((r) => r.zoneS).length,
+      };
+    }
+
     return {
       current: [t0, t1],
       comparison: cmp,
+      intensity: intensityCard,
       previous: cmp ? cmp.range : null,
       weeks: span / WEEK,
       count: cur.length,
@@ -380,7 +437,7 @@
     return { diff, rel, level, good };
   }
 
-  const api = { compute, change, chooseComparison, pieces, significant, efficiencyBand, streak, longestBreak, weekStart };
+  const api = { compute, change, chooseComparison, pieces, significant, efficiencyBand, streak, longestBreak, weekStart, intensity, LEVELS };
   if (typeof module === "object" && module.exports) {
     module.exports = api;
   } else {

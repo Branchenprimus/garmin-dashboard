@@ -82,8 +82,9 @@ verankert, sodass neu synchronisierte Läufe sichtbar werden.
      25-km-Lauf zählt also mehr als 3 km Auslaufen. Fehlt einer Aktivität die
      Strecke, gilt für den Punkt das einfache Mittel.
 - Zugeordnet wird nach der Ø HF der Aktivität; ein Intervalltraining mit Ø HF in Z3
-  landet also in Z3, auch wenn es Z2- und Z5-Abschnitte hatte (Garmin liefert in der
-  Suche zwar Zeit je HF-Zone pro Aktivität, ausgewertet wird sie derzeit nicht).
+  landet also in Z3, auch wenn es Z2- und Z5-Abschnitte hatte. Die Zeit je HF-Zone
+  pro Aktivität (Garmin `hrTimeInZone_1..5`) nutzt nur die Intensitätskarte der
+  Entwicklung.
 - Verschieben und Zoomen ändern nur die Ansicht; Daten werden nur bei HF-Filter
   oder Clusterstufe neu berechnet. Deshalb laufen Punkte im selben Frame mit.
 - Die Pace-Achse endet kurz nach den langsamsten 2 % (Gehpausen, GPS-Fehler);
@@ -146,6 +147,7 @@ oben ist immer besser. Die Kacheln rechnen beim Verschieben und Zoomen live mit
 
 | Gruppe | Kennzahl |
 | --- | --- |
+| Intensität | Anteil locker (Z1–2), mittel (Z3) und hart (Z4–5) an Garmins Zeit je HF-Zone, summiert über das Fenster. Breite Karte mit den Wochen als 100-%-Säulen und den Balken Fenster/Vergleich, darunter drei Kacheln (Änderung in Prozentpunkten, signifikant über die Wochenanteile). Ausgeblendet mit eigener max. HF (Garmins Zonenzeit passt dann nicht zu den Zonen) und wenn Garmin keine Zonenzeiten liefert |
 | Effizienz | Pace (Rad: Tempo) bei Z2 bzw. bei mittlerer HF, falls keine Zonen; Meter je Herzschlag (Ø Geschwindigkeit / Ø HF) |
 | Volumen | km, Einheiten und Stunden je Woche; längste Einheit |
 | Konstanz | Anteil Wochen mit Training; Wochen in Folge (eine laufende leere Woche bricht die Serie nicht); längste Pause |
@@ -189,7 +191,7 @@ erlaubt. Folgen:
 - Browserdaten löschen = abmelden; nach erneutem Einrichten lädt der erste Sync
   die gesamte Historie wieder von Garmin.
 - Updates und Redeploys behalten Schlüssel und Einstellungen: Sie liegen im Browser,
-  nicht im Container. Ändert sich das Datenformat (zuletzt beim Umstieg auf Laufen + Rad + Schwimmen), wird nur die Daten-Kopie
+  nicht im Container. Ändert sich das Datenformat (zuletzt für die Zeit je HF-Zone, Datenversion 4), wird nur die Daten-Kopie
   verworfen und beim nächsten Sync neu geladen; `.key` und `.settings`
   werden nie umbenannt oder gelöscht. Voraussetzung: gleiche Adresse
   (`garmin.darwin-labs.org`), denn Browser-Speicher gilt je Domain.

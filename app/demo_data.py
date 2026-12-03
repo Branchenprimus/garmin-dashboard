@@ -6,6 +6,15 @@ import math
 import random
 from datetime import date, datetime, time, timedelta
 
+# HR zone floors of the demo person per sport (Garmin's %HRmax zones); main.py serves them.
+DEMO_HR_ZONES = {
+    "run": {"method": "HR_MAX", "floors": [95, 114, 133, 152, 171], "max": 190},
+    "bike": {"method": "HR_MAX", "floors": [92, 110, 128, 147, 165], "max": 183},
+    "swim": {"method": "HR_MAX", "floors": [90, 108, 126, 144, 162], "max": 180},
+}
+# Spread of the heart rate within one activity: intervals and tempo swing far more than easy runs.
+_HR_SPREAD = {"Intervalle": 13.0, "Tempolauf": 9.0, "Tempofahrt": 9.0}
+
 RUN_TYPES = (
     # name, share, hr offset, distance range km, pace range min/km
     ("Lockerer Dauerlauf", 0.45, -8, (6.0, 12.0), (5.6, 6.4)),
@@ -64,8 +73,20 @@ def _add_garmin_extras(items: list[dict], start: date, end: date, vo2: tuple[flo
         intensity = max(0.0, (item["avg_hr"] - 120) / 50)
         item["te_aerobic"] = round(min(5.0, 1.8 + 2.4 * intensity + rng.gauss(0, 0.3)), 1)
         item["training_load"] = round(item["duration_min"] * (0.6 + 1.6 * intensity) + rng.gauss(0, 5), 0)
+        item["zone_s"] = _zone_seconds(item)
         if item["sport"] != "swim":
             item["elevation_m"] = round(item["distance_km"] * rng.uniform(3, 14 if item["sport"] == "bike" else 9))
+
+
+def _zone_seconds(item: dict) -> list[float]:
+    """Seconds per HR zone like Garmin's hrTimeInZone_1..5: heart rate ~ normal around the average.
+    Time below zone 1 counts nowhere (as at Garmin). Deterministic, no RNG (keeps the other values)."""
+    floors = DEMO_HR_ZONES[item["sport"]]["floors"] + [10_000]
+    mean = item["avg_hr"]
+    sd = _HR_SPREAD.get(item["name"], 6.0)
+    cdf = lambda x: 0.5 * (1 + math.erf((x - mean) / (sd * math.sqrt(2))))  # noqa: E731
+    total = item["duration_min"] * 60
+    return [round(total * (cdf(floors[i + 1]) - cdf(floors[i])), 1) for i in range(5)]
 
 
 RIDE_TYPES = (

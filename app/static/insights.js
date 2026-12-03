@@ -74,7 +74,7 @@
   // (no activity in that HR band, no VO2max) are bridged; sums are 0 there, not missing.
   function sparkline(values, flip) {
     const svg = document.createElementNS(SVG, "svg");
-    svg.setAttribute("viewBox", "0 0 100 28");
+    svg.setAttribute("viewBox", "0 0 100 44");
     svg.setAttribute("preserveAspectRatio", "none");
     svg.setAttribute("class", "tile__spark");
     svg.setAttribute("aria-hidden", "true");
@@ -85,7 +85,7 @@
     const x = (i) => (values.length === 1 ? 50 : (i / (values.length - 1)) * 100);
     const y = (v) => {
       const f = (v - lo) / (hi - lo);
-      return 25 - (flip ? 1 - f : f) * 22;
+      return 40 - (flip ? 1 - f : f) * 36;
     };
     let seg = [];
     const flush = () => {
@@ -250,29 +250,146 @@
     return t.root;
   }
 
+  // ---------------- intensity card: Garmin's zone time in three levels ----------------
+
+  const LEVEL_NAMES = { easy: "locker", mid: "mittel", hard: "hart" };
+  const card = (() => {
+    const root = el("div", "intensity");
+    const legend = el("div", "intensity__legend");
+    const items = {};
+    for (const lv of Trends.LEVELS) {
+      const item = el("span", `intensity__item lv-${lv}`);
+      const name = el("span", "intensity__name", LEVEL_NAMES[lv]);
+      const value = el("b", null, "–");
+      item.append(el("i"), name, " ", value);
+      legend.append(item);
+      items[lv] = value;
+    }
+    const weeks = document.createElementNS(SVG, "svg");
+    weeks.setAttribute("class", "intensity__weeks");
+    weeks.setAttribute("preserveAspectRatio", "none");
+    weeks.setAttribute("role", "img");
+    const rows = el("div", "intensity__rows");
+    const row = (label) => {
+      const r = el("div", "intensity__row");
+      const name = el("span", "intensity__label", label);
+      const bar = el("div", "intensity__bar");
+      const segs = Trends.LEVELS.map((lv) => { const sgm = el("span", `lv-${lv}`); bar.append(sgm); return sgm; });
+      const empty = el("span", "intensity__empty", "kein Vergleich");
+      bar.append(empty);
+      r.append(name, bar);
+      rows.append(r);
+      return { root: r, name, bar, segs, empty };
+    };
+    const win = row("Fenster");
+    const cmp = row("Vergleich");
+    const note = el("p", "intensity__note line");
+    root.append(legend, weeks, rows, note);
+    return { root, items, weeks, win, cmp, note, weeksSig: "" };
+  })();
+
+  const pctText = (v) => `${n0.format(v)} %`;
+
+  function setBar(row, shares, label) {
+    setText(row.name, label);
+    row.bar.classList.toggle("is-empty", !shares);
+    Trends.LEVELS.forEach((lv, i) => {
+      const w = shares ? `${shares[lv]}%` : "0%";
+      if (row.segs[i].style.width !== w) row.segs[i].style.width = w;
+    });
+    const title = shares ? Trends.LEVELS.map((lv) => `${LEVEL_NAMES[lv]} ${pctText(shares[lv])}`).join(" · ") : "";
+    if (row.bar.title !== title) row.bar.title = title;
+  }
+
+  function updateCard(data, cmp, info, res) {
+    const cur = data.current;
+    for (const lv of Trends.LEVELS) setText(card.items[lv], cur ? pctText(cur[lv]) : "–");
+    // Weeks: one 100 % column per bin, easy at the bottom (like the HR scale: hard on top).
+    const sig = data.bins.map((b) => (b ? `${b.easy.toFixed(1)}/${b.mid.toFixed(1)}` : "-")).join(",");
+    if (sig !== card.weeksSig) {
+      card.weeksSig = sig;
+      const n = data.bins.length;
+      card.weeks.setAttribute("viewBox", `0 0 ${n * 10} 100`);
+      const kids = [];
+      data.bins.forEach((b, i) => {
+        if (!b) {
+          const r = document.createElementNS(SVG, "rect");
+          r.setAttribute("class", "intensity__gap");
+          r.setAttribute("x", String(i * 10 + 1));
+          r.setAttribute("y", "96");
+          r.setAttribute("width", "8");
+          r.setAttribute("height", "4");
+          kids.push(r);
+          return;
+        }
+        const g = document.createElementNS(SVG, "g");
+        const t = document.createElementNS(SVG, "title");
+        t.textContent = Trends.LEVELS.map((lv) => `${LEVEL_NAMES[lv]} ${pctText(b[lv])}`).join(" · ");
+        g.append(t);
+        let y = 100;
+        for (const lv of Trends.LEVELS) {
+          const h = b[lv];
+          y -= h;
+          const r = document.createElementNS(SVG, "rect");
+          r.setAttribute("class", `lv-${lv}`);
+          r.setAttribute("x", String(i * 10 + 1));
+          r.setAttribute("y", String(y));
+          r.setAttribute("width", "8");
+          r.setAttribute("height", String(h));
+          g.append(r);
+        }
+        kids.push(g);
+      });
+      card.weeks.replaceChildren(...kids);
+      card.weeks.setAttribute("aria-label", `Intensität je ${data.bins.length > 1 && res.weeks / data.bins.length > 1.5 ? "Zeitabschnitt" : "Woche"} im Fenster`);
+    }
+    setBar(card.win, cur, "Fenster");
+    setBar(card.cmp, data.previous, cmp ? cmp.short : "Vergleich");
+    // Note line (always there, so the height never changes).
+    const missing = res.count - data.withZones;
+    let note = "Zeit je Garmin-HF-Zone, Wochen im Fenster";
+    if (!res.count) note = "Keine Aktivitäten im Fenster";
+    else if (!data.withZones) note = `Keine Zonenzeiten im Fenster (${res.count} ${res.count === 1 ? info.one : info.many} ohne)`;
+    else if (missing > 0) note = `Zonen in ${data.withZones} von ${res.count} ${info.many}`;
+    setText(card.note, note);
+    if (card.note.title !== note) card.note.title = note;
+  }
+
+  const HIDDEN_TEXT = {
+    "own-zones": "Ausgeblendet: Du nutzt eigene Zonen (max. HF). Garmins Zeit je Zone beruht auf Garmins Zonen und würde dazu nicht passen. Mit „Zonen von Garmin“ in den Einstellungen erscheint sie.",
+    "no-data": "Garmin liefert für diese Sportart keine Zeit je HF-Zone (bei älteren Uhren, ohne Pulsmessung oder vor dem Neu-Sync).",
+  };
+
   // Sections (favourites first, figures moved there, not shown twice); rebuilt only when
   // the set of sections or figures changes, otherwise the tiles update in place.
   let layoutKey = "";
 
-  function sections(groups) {
+  function sections(groups, intensity) {
     const all = new Map(groups.flatMap((g) => g.figures.map((f) => [f.key, f])));
     const favs = favorites.map((k) => all.get(k)).filter(Boolean);
     const out = favs.length ? [{ key: "favorites", title: "Favoriten", figures: favs }] : [];
+    // Intensity: card (or why there is none) even when its tiles are all favourites.
+    if (intensity && !groups.some((g) => g.key === "intensity")) out.push({ key: "intensity", title: "Intensität", figures: [], hidden: intensity.hidden });
     for (const g of groups) {
       const figures = g.figures.filter((f) => !favorites.includes(f.key));
-      if (figures.length) out.push({ key: g.key, title: g.title, figures });
+      if (figures.length || g.key === "intensity") out.push({ key: g.key, title: g.title, figures });
     }
     return out;
   }
 
-  function renderGroups(groups, info, cmp) {
-    const secs = sections(groups);
-    const key = secs.map((g) => `${g.key}:${g.figures.map((f) => f.key).join(",")}`).join("|");
+  function renderGroups(groups, info, cmp, res) {
+    const secs = sections(groups, res.intensity);
+    const key = secs.map((g) => `${g.key}:${g.hidden || ""}:${g.figures.map((f) => f.key).join(",")}`).join("|");
     if (key !== layoutKey) {
       layoutKey = key;
       ui.groups.replaceChildren(...secs.map((g) => {
         const sec = el("section", `dialog__section${g.key === "favorites" ? " tiles-favorites" : ""}`);
         sec.append(el("h3", null, g.title));
+        if (g.key === "intensity") {
+          if (g.hidden) { sec.append(el("p", "setting__hint", HIDDEN_TEXT[g.hidden])); return sec; }
+          sec.append(card.root);
+          if (!g.figures.length) return sec;
+        }
         const box = el("div", "tiles");
         box.append(...g.figures.map((f) => tileFor(f.key).root));
         sec.append(box);
@@ -283,6 +400,7 @@
       }));
     }
     for (const g of secs) for (const f of g.figures) updateTile(f, info, cmp);
+    if (res.intensity && !res.intensity.hidden) updateCard(res.intensity, cmp, info, res);
   }
 
   function render() {
@@ -297,7 +415,7 @@
       return;
     }
     const { info } = input;
-    const res = Trends.compute({ runs: input.runs, window: input.window, zones: input.zones, sport: input.sport, inverse: info.inverse, compare: choiceFor(input.sport) });
+    const res = Trends.compute({ runs: input.runs, window: input.window, zones: input.zones, sport: input.sport, inverse: info.inverse, compare: choiceFor(input.sport), garminZones: input.garminZones !== false });
     const cmp = res.comparison;
     renderTimeline(input, res);
     const weeks = Math.round(res.weeks);
@@ -307,7 +425,7 @@
       `${weeks} ${weeks === 1 ? "Woche" : "Wochen"} · ${res.count} ${res.count === 1 ? info.one : info.many}`,
     ]);
     setLines(ui.compare, compareLines(res, info));
-    renderGroups(res.groups, info, cmp);
+    renderGroups(res.groups, info, cmp, res);
   }
 
   // ---------------- comparison: choice per sport, chips and timeline ----------------

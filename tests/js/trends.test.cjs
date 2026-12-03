@@ -150,3 +150,35 @@ test("weeks before the first activity don't dilute per-week figures", () => {
   assert.equal(res.comparison.clipped, true);
   assert.equal(fig(res, "kmWeek").prev, fig(res, "kmWeek").value); // 35 km a week in both, not diluted
 });
+
+test("intensity: shares of Garmin's zone time in three levels, hidden with own zones", () => {
+  const T = require("../../app/static/trends.js");
+  assert.equal(T.intensity([{ zoneS: null }, {}]), null);
+  const i = T.intensity([{ zoneS: [60, 540, 300, 60, 40] }, { zoneS: [0, 0, 0, 0, 0] }, { zoneS: null }]);
+  assert.equal(Math.round(i.easy), 60);
+  assert.equal(Math.round(i.mid), 30);
+  assert.equal(Math.round(i.hard), 10);
+  assert.equal(i.seconds, 1000);
+
+  const DAY = 864e5;
+  const now = Date.UTC(2026, 10, 30);
+  const runs = [];
+  for (let d = 0; d < 120; d += 2) {
+    const easy = d < 60 ? 900 : 1500; // more easy time in the recent half
+    runs.push({ t: now - (120 - d) * DAY, hr: 140, pace: 5.5, distance: 10, duration: 55, zoneS: [100, easy, 1500 - easy, 200, 0] });
+  }
+  const res = T.compute({ runs, window: [now - 56 * DAY, now], zones: null, sport: "run", inverse: true, now, compare: { mode: "prev" } });
+  const g = res.groups.find((x) => x.key === "intensity");
+  assert.deepEqual(g.figures.map((f) => f.key), ["easyShare", "midShare", "hardShare"]);
+  const easy = g.figures[0];
+  assert.ok(easy.value > easy.prev && easy.level === false); // a clear, significant shift
+  assert.equal(res.intensity.hidden, null);
+  assert.equal(res.intensity.withZones, res.count);
+  assert.ok(res.intensity.bins.length >= 1);
+
+  const own = T.compute({ runs, window: [now - 56 * DAY, now], zones: null, sport: "run", inverse: true, now, garminZones: false });
+  assert.equal(own.intensity.hidden, "own-zones");
+  assert.ok(!own.groups.some((x) => x.key === "intensity"));
+  const none = T.compute({ runs: runs.map((r) => Object.assign({}, r, { zoneS: null })), window: [now - 56 * DAY, now], zones: null, sport: "run", inverse: true, now });
+  assert.equal(none.intensity.hidden, "no-data");
+});

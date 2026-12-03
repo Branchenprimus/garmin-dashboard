@@ -1616,6 +1616,8 @@
           // Garmin values, missing on some devices and activities.
           vo2max: optionalNumber(r.vo2max),
           teAerobic: optionalNumber(r.te_aerobic),
+          // Garmin's seconds per HR zone 1-5 (its own zones), null when Garmin has none.
+          zoneS: Array.isArray(r.zone_s) && r.zone_s.length === 5 && r.zone_s.every((v) => Number.isFinite(v) && v >= 0) ? r.zone_s : null,
           load: optionalNumber(r.training_load),
           elevation: optionalNumber(r.elevation_m),
         };
@@ -1992,6 +1994,7 @@
       runs: state.runs,
       window: windowValues(state.xPct, state.bounds.t),
       zones: state.zones,
+      garminZones: store.settings.garminZones,
     } : null),
     formatDate: (t) => shortDate.format(t),
     get sport() { return state.sport; },
