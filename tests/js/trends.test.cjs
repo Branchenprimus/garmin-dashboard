@@ -301,3 +301,44 @@ test("sparklines of long windows: bins of two weeks, sums still per week", () =>
   // the year before holds 52 Mondays in 363 days: about 10 km per week
   assert.ok(Math.abs(fig(res, "kmTotal").sparkRef - 10) < 0.05);
 });
+
+test("triathlon: sport mix, hours and km per sport, pace at each sport's own Z2, weeks with all sports", () => {
+  const runs = [];
+  // Weeks 0-5: swim Mon (30 min), bike Wed (90 min), run Fri (60 min); week 6-7: only runs.
+  for (let w = 0; w < 8; w++) {
+    if (w < 6) {
+      runs.push(run(w * 7, { sport: "swim", pace: 2, hr: 125, distance: 1.5, duration: 30 }));
+      runs.push(run(w * 7 + 2, { sport: "bike", pace: 28, hr: 120, distance: 42, duration: 90 }));
+    }
+    runs.push(run(w * 7 + 4, { sport: "run", pace: 5.5, hr: 140, distance: 10, duration: 60 }));
+  }
+  const laneZones = { swim: { floors: [90, 110, 130, 145, 160] }, bike: { floors: [95, 115, 130, 148, 165] }, run: ZONES };
+  const res = T.compute({ runs, window: [MON, MON + 6 * 7 * DAY], sport: "tri", compare: { mode: "prev" }, laneZones, now: MON + 100 * DAY });
+  // Mix: 30 + 90 + 60 minutes a week.
+  assert.equal(Math.round(res.mix.current.swim), 17);
+  assert.equal(Math.round(res.mix.current.bike), 50);
+  assert.equal(Math.round(res.mix.current.run), 33);
+  assert.equal(res.mix.current.hours, 18);
+  assert.equal(res.mix.bins.length, 6);
+  assert.equal(fig(res, "tri-hoursWeek").value, 3);
+  assert.equal(fig(res, "tri-km-bike").value, 6 * 42);
+  assert.equal(fig(res, "tri-kmWeek-swim").value, 1.5);
+  assert.equal(fig(res, "tri-sessions-run").value, 1);
+  // Each sport with its own Z2: swim 110-129, bike 115-129, run 130-149.
+  const swim = fig(res, "tri-zonePace-swim");
+  assert.equal(swim.sport, "swim");
+  assert.equal(swim.value, 2);
+  assert.equal(swim.label, "bei Z2 (110–129 bpm)");
+  assert.equal(fig(res, "tri-zonePace-bike").value, 28);
+  assert.equal(fig(res, "tri-zonePace-run").value, 5.5);
+  assert.equal(fig(res, "tri-allWeeks").value, 100);
+  // No single-sport figures in triathlon.
+  assert.equal(fig(res, "kmWeek"), undefined);
+  assert.equal(res.groups.find((g) => g.key === "garmin"), undefined);
+  // Later window: runs only -> no week with all sports, the swim break grows.
+  const late = T.compute({ runs, window: [MON + 6 * 7 * DAY, MON + 8 * 7 * DAY], sport: "tri", compare: { mode: "prev" }, laneZones, now: MON + 8 * 7 * DAY });
+  assert.equal(fig(late, "tri-allWeeks").value, 0);
+  assert.equal(late.mix.current.run, 100);
+  assert.ok(fig(late, "tri-break-swim").value >= 14);
+  assert.equal(T.mix([]), null);
+});

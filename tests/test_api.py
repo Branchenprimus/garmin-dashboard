@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from app.config import Settings
 from app.demo_data import generate_activities, generate_runs
 from app.garmin import (
-    DEVICES_PATH, HR_ZONES_PATH, LAST_USED_PATH, PRIMARY_DEVICE_PATH, TOKEN_PATH, activity_from_item, device_fields,
+    ACTIVITY_PATH, DEVICES_PATH, HR_ZONES_PATH, LAST_USED_PATH, PRIMARY_DEVICE_PATH, TOKEN_PATH, activity_from_item, device_fields,
     device_name, nested_device_name, parse_hr_zones, run_from_activity,
 )
 from app.main import app, create_app
@@ -41,6 +41,7 @@ class FakeGarmin:
 
     def __init__(self, activities: list[dict]):
         self.activities = sorted(activities, key=lambda a: a["startTimeLocal"], reverse=True)
+        self.details: dict[str, dict] = {}
         self.token_requests = 0
         self.search_params: list[dict] = []
         self.token_status = 200
@@ -76,6 +77,9 @@ class FakeGarmin:
             return httpx.Response(self.primary_status, json=self.primary if self.primary_status == 200 else {})
         if request.url.path == HR_ZONES_PATH:
             return httpx.Response(self.zones_status, json=self.zones if self.zones_status == 200 else {})
+        if request.url.path.startswith(ACTIVITY_PATH + "/"):
+            detail = self.details.get(request.url.path.rsplit("/", 1)[1])
+            return httpx.Response(200 if detail else 404, json=detail or {})
         params = dict(request.url.params)
         self.search_params.append(params)
         items = [a for a in self.activities if a["activityType"]["typeKey"] == params["activityType"]]
@@ -219,7 +223,7 @@ def test_full_sync_pages_through_history_and_returns_all_sports_with_zones():
     # sorted by start, HR only
     assert [r["id"] for r in body["runs"]] == ["1001", "1002", "1020", "1003", "1030", "1004", "1005"]
     assert [r["sport"] for r in body["runs"] if r["id"] in ("1020", "1030")] == ["bike", "swim"]
-    assert {p["activityType"] for p in fake.search_params} == {"running", "cycling", "swimming"}
+    assert {p["activityType"] for p in fake.search_params} == {"running", "cycling", "swimming", "multi_sport"}
     assert body["hr_zones"]["run"]["floors"][0] == 95
     assert all("startDate" not in p for p in fake.search_params)
 
@@ -337,3 +341,65 @@ def test_nested_device_name_and_fields():
     assert nested_device_name({"x": 1}) is None
     assert device_fields({"deviceId": 1, "productName": "x", "distance": 2}) == ["deviceId", "productName"]
     assert device_fields(None) == []
+
+
+def race_part(i: int, kind: str, **summary) -> dict:
+    return {
+        "activityId": 5000 + i,
+        "activityTypeDTO": {"typeKey": kind},
+        "summaryDTO": {"startTimeLocal": "2026-06-14T08:0%d:00.0" % i, "averageHR": 150.0, "maxHR": 170.0, **summary},
+    }
+
+
+def test_multisport_race_parts_join_their_sports_without_transitions():
+    race = {"activityId": 4000, "activityName": "Triathlon Hamburg", "startTimeLocal": "2026-06-14 08:00:00",
+            "activityType": {"typeKey": "multi_sport"}, "childIds": [5001, 5002, 5003, 5004, 5005]}
+    fake = FakeGarmin([activity(1, "2026-06-10"), race])
+    fake.details = {
+        "5001": race_part(1, "open_water_swimming", distance=1500.0, duration=1800.0, averageSpeed=100 / 120),
+        "5002": race_part(2, "transition_v2", duration=120.0),
+        "5003": race_part(3, "road_biking", distance=40000.0, duration=4800.0, averageSpeed=40000 / 4800,
+                          averageBikeCadence=88.0, averagePower=210.0),
+        "5004": race_part(4, "transition_v2", duration=60.0),
+        "5005": race_part(5, "running", distance=10000.0, duration=2700.0, averageSpeed=10000 / 2700,
+                          averageRunCadence=172.0, strideLength=129.0, trainingEffect=4.1),
+    }
+    with fake.app() as client:
+        body = client.post("/api/garmin/sync", json={"key": API_KEY}).json()
+    parts = {r["id"]: r for r in body["runs"] if r["id"].startswith("50")}
+    assert sorted(parts) == ["5001", "5003", "5005"]  # no transitions
+    swim, bike, run = parts["5001"], parts["5003"], parts["5005"]
+    assert (swim["sport"], swim["pace_min_100m"], swim["distance_km"]) == ("swim", 2.0, 1.5)
+    assert (bike["sport"], bike["speed_kmh"], bike["cadence"], bike["power_w"]) == ("bike", 30.0, 88.0, 210.0)
+    assert (run["sport"], run["pace_min_km"], run["cadence"], run["stride_m"], run["te_aerobic"]) == ("run", 4.5, 172.0, 1.29, 4.1)
+    assert run["start"] == "2026-06-14T08:05:00" and run["name"] == "Triathlon Hamburg"
+    assert "4000" not in {r["id"] for r in body["runs"]}  # the race itself is no activity
+
+
+def test_multisport_parts_already_listed_are_not_added_twice():
+    listed = activity(5, "2026-06-14")  # id 1005, already in the run search
+    race = {"activityId": 4000, "startTimeLocal": "2026-06-14 08:00:00", "activityType": {"typeKey": "multi_sport"},
+            "metadataDTO": {"childIds": [1005]}}
+    fake = FakeGarmin([listed, race])
+    with fake.app() as client:
+        body = client.post("/api/garmin/sync", json={"key": API_KEY}).json()
+    assert [r["id"] for r in body["runs"]] == ["1005"]
+
+
+def test_multisport_problems_only_log_field_names(caplog):
+    race = {"activityId": 4000, "activityName": "Geheimes Rennen", "startTimeLocal": "2026-06-14 08:00:00",
+            "activityType": {"typeKey": "multi_sport"}}
+    fake = FakeGarmin([activity(1, "2026-06-10"), race])
+    with caplog.at_level(logging.WARNING), fake.app() as client:
+        body = client.post("/api/garmin/sync", json={"key": API_KEY}).json()
+    assert [r["id"] for r in body["runs"]] == ["1001"]
+    assert "without childIds" in caplog.text and "activityName" in caplog.text
+    assert "Geheimes Rennen" not in caplog.text and API_KEY not in caplog.text
+
+
+def test_sport_of_garmin_type_keys():
+    from app.garmin import sport_of_type
+
+    assert [sport_of_type(k) for k in ("running", "trail_running", "treadmill_running", "road_biking", "indoor_cycling",
+                                         "lap_swimming", "open_water_swimming", "transition_v2", "strength_training", None)] == [
+        "run", "run", "run", "bike", "bike", "swim", "swim", None, None, None]

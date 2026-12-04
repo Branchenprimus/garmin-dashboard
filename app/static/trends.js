@@ -14,7 +14,7 @@
   const MIN_COUNT = 3; // a comparison period needs at least this many activities ...
   const MIN_COVERAGE = 0.5; // ... and must lie at least half within the recorded history
   const Z = 1.65; // change / standard error from which a change counts (about 95 %, one-sided)
-  const SEASONAL = new Set(["bike", "swim"]);
+  const SEASONAL = new Set(["bike", "swim", "tri"]);
   const YEAR = 366 * DAY;
 
   const sum = (xs) => xs.reduce((a, b) => a + b, 0);
@@ -109,6 +109,16 @@
     return { easy: (100 * secs[0]) / total, mid: (100 * secs[1]) / total, hard: (100 * secs[2]) / total, seconds: total };
   }
 
+  // ---- triathlon: share of training time per sport ----
+  const MIX = ["swim", "bike", "run"];
+  function mix(rs) {
+    const h = { swim: 0, bike: 0, run: 0 };
+    for (const r of rs) if (r.sport in h) h[r.sport] += (r.duration || 0) / 60;
+    const total = h.swim + h.bike + h.run;
+    if (!(total > 0)) return null;
+    return { swim: (100 * h.swim) / total, bike: (100 * h.bike) / total, run: (100 * h.run) / total, hours: total };
+  }
+
   // Monday 00:00 local time of the week containing t.
   function weekStart(t) {
     const d = new Date(t);
@@ -184,7 +194,7 @@
 
   // Figure definitions. value(runs, a, b) -> number|null for the activities in [a, b).
   // better: "up" | "down" | "none"; delta: "pct" (relative) or "abs" (difference).
-  function definitions(sport, inverse, band, withIntensity) {
+  function definitions(sport, inverse, band, withIntensity, tri) {
     const weeks = (a, b) => (b - a) / WEEK;
     const total = (rs, k) => sum(rs.map((r) => r[k] || 0));
     // Mean of k weighted by w (pace by distance, speed and HR by time); plain mean without weights.
@@ -242,6 +252,7 @@
         Object.assign({ key: "hardShare", label: "Anteil hart (Z4–5)", hint: "Anteil der Trainingszeit in Garmins HF-Zonen 4–5", format: "pct", better: "none", delta: "abs" }, share("hard")),
       ],
     }] : [];
+    if (sport === "tri") return triDefinitions(tri, weeks, total, perWeek, intensityGroup);
     const groups = [
       { key: "efficiency", title: "Effizienz", figures: efficiency },
       {
@@ -316,6 +327,91 @@
       },
     ];
     return intensityGroup.concat(groups);
+  }
+
+  // Triathlon: overall volume, km and sessions per sport, pace at Z2 per sport (each with its own
+  // zones), weeks with every sport and the longest break per sport. Figures of one sport carry
+  // `sport` (formatting, labels). tri: {sports: the sports present, bands: {sport: band|null}}.
+  const TRI_NAMES = { swim: "Schwimmen", bike: "Rad", run: "Laufen" };
+  function triDefinitions(tri, weeks, total, perWeek, intensityGroup) {
+    const of = (k) => (rs) => rs.filter((r) => r.sport === k);
+    const sports = tri.sports;
+    const efficiency = sports.filter((k) => tri.bands[k]).map((k) => {
+      const band = tri.bands[k];
+      const inBand = (rs) => of(k)(rs).filter((r) => r.hr >= band.lo && r.hr < band.hi).map((r) => r.pace);
+      return {
+        key: `tri-zonePace-${k}`,
+        sport: k,
+        label: band.zone ? `bei ${band.zone} (${band.lo}–${band.hi - 1} bpm)` : `bei ${band.lo}–${band.hi - 1} bpm`,
+        hint: `${TRI_NAMES[k]}: Ø Tempo der Einheiten in diesem HF-Bereich (Zonen dieser Sportart)`,
+        format: "metric",
+        better: k === "bike" ? "up" : "down",
+        delta: "abs",
+        value: (rs) => mean(inBand(rs)),
+        samples: (rs) => inBand(rs),
+      };
+    });
+    const kmPer = sports.map((k) => ({
+      key: `tri-km-${k}`, sum: true, label: `${TRI_NAMES[k]} km gesamt`, format: "km", better: "up", delta: "pct", perSpan: true,
+      sameAs: `tri-kmWeek-${k}`, zero: true, minChange: { rel: 0.05 }, value: (rs) => total(of(k)(rs), "distance"),
+    }));
+    const kmWeekPer = sports.map((k) => ({
+      key: `tri-kmWeek-${k}`, label: `${TRI_NAMES[k]} km je Woche`, format: "km", better: "up", delta: "pct",
+      value: (rs, a, b) => total(of(k)(rs), "distance") / weeks(a, b), samples: perWeek((w) => total(of(k)(w), "distance")),
+    }));
+    const sessionsPer = sports.map((k) => ({
+      key: `tri-sessions-${k}`, label: `${TRI_NAMES[k]}: Einheiten je Woche`, format: "num1", better: "up", delta: "pct",
+      value: (rs, a, b) => of(k)(rs).length / weeks(a, b), samples: perWeek((w) => of(k)(w).length),
+    }));
+    const breakPer = sports.map((k) => ({
+      key: `tri-break-${k}`, label: `${TRI_NAMES[k]}: längste Pause`, format: "days", better: "down", delta: "abs", spark: false, perSpan: true,
+      // No session of the sport at all: the whole period (up to now) is the break.
+      minChange: { abs: 2 }, value: (rs, a, b) => (of(k)(rs).length ? longestBreak(of(k)(rs), a, b) : Math.max(0, Math.round((Math.min(b, Date.now()) - a) / DAY))),
+    }));
+    // Weeks in which every sport present in the data was trained.
+    const allSports = (rs, a, b) => {
+      const { all } = weekStats(rs, a, b);
+      if (!all.length) return null;
+      const per = sports.map((k) => new Set(of(k)(rs).map((r) => weekStart(r.t))));
+      return (100 * all.filter((w) => per.every((set) => set.has(w))).length) / all.length;
+    };
+    const basis = {
+        key: "basis",
+        title: "Basisdaten",
+        figures: [
+          { key: "tri-hoursTotal", sum: true, label: "Dauer gesamt", format: "hours", better: "up", delta: "pct", perSpan: true, sameAs: "tri-hoursWeek", minChange: { rel: 0.05 }, value: (rs) => total(rs, "duration") / 60 },
+          { key: "tri-count", sum: true, label: "Einheiten", format: "num0", better: "up", delta: "abs", perSpan: true, sameAs: "tri-sessionsWeek", zero: true, minChange: { abs: 1 }, value: (rs) => rs.length },
+          { key: "tri-hoursWeek", label: "Stunden je Woche", format: "hours", better: "up", delta: "pct", value: (rs, a, b) => total(rs, "duration") / 60 / weeks(a, b), samples: perWeek((w) => total(w, "duration") / 60) },
+          { key: "tri-sessionsWeek", label: "Einheiten je Woche", format: "num1", better: "up", delta: "pct", value: (rs, a, b) => rs.length / weeks(a, b), samples: perWeek((w) => w.length) },
+          { key: "tri-load", label: "Trainingsbelastung je Woche", format: "int", better: "none", delta: "pct", needs: "load", value: (rs, a, b) => sum(rs.map((r) => r.load || 0)) / weeks(a, b), samples: perWeek((w) => sum(w.map((r) => r.load || 0))) },
+          ...kmPer,
+          ...kmWeekPer,
+        ],
+      };
+    // Order: Basisdaten, Effizienz with Intensität (all sports' zone time), Konstanz.
+    return [
+      basis,
+      ...(efficiency.length ? [{ key: "efficiency", title: "Effizienz", figures: efficiency }] : []),
+      ...intensityGroup,
+      {
+        key: "consistency",
+        title: "Konstanz",
+        figures: [
+          {
+            key: "tri-allWeeks",
+            label: sports.length === 3 ? "Wochen mit allen drei Sportarten" : "Wochen mit allen Sportarten",
+            hint: `Anteil der Wochen mit mindestens einer Einheit in jeder Sportart (${sports.map((k) => TRI_NAMES[k]).join(", ")})`,
+            format: "pct",
+            better: "up",
+            delta: "abs",
+            value: allSports,
+            samples: perWeek((w) => (sports.every((k) => w.some((r) => r.sport === k)) ? 100 : 0)),
+          },
+          ...sessionsPer,
+          ...breakPer,
+        ],
+      },
+    ];
   }
 
   // needs: the field a Garmin figure depends on; without any value the figure is left out.
@@ -429,7 +525,9 @@
   // figures would otherwise be diluted by days that haven't happened).
   // garminZones: false when the user set own zones - Garmin's zone times would contradict them,
   // so there is no intensity then (intensity.hidden says why).
-  function compute({ runs, window, zones, sport, inverse, now, compare, garminZones = true, units = null }) {
+  // Triathlon (sport "tri"): runs of all three sports, laneZones {sport: zones} for the per-sport
+  // efficiency bands; the result has a `mix` card (time share per sport) next to intensity.
+  function compute({ runs, window, zones, sport, inverse, now, compare, garminZones = true, units = null, laneZones = null }) {
     // Weeks before the first recorded activity are no training gap: periods start there at the earliest.
     const firstT = runs.reduce((m, r) => Math.min(m, r.t), Infinity);
     const dataStart = Number.isFinite(firstT) ? new Date(firstT).setHours(0, 0, 0, 0) : -Infinity;
@@ -446,7 +544,14 @@
     // A comparison of another length, cut into window-long pieces (for figures that grow with the length).
     const cut = cmp ? pieces([p0, p1], span) : { list: [], approx: false };
     const chunks = cut.list;
-    const band = efficiencyBand(zones, runs);
+    const band = sport === "tri" ? null : efficiencyBand(zones, runs);
+    let tri = null;
+    if (sport === "tri") {
+      const sports = MIX.filter((k) => runs.some((r) => r.sport === k));
+      const bands = {};
+      for (const k of sports) bands[k] = efficiencyBand(laneZones && laneZones[k], runs.filter((r) => r.sport === k));
+      tri = { sports, bands };
+    }
     const nb = Math.max(1, Math.min(MAX_BINS, Math.round(span / WEEK)));
     const binW = span / nb;
     const bins = Array.from({ length: nb }, (_, i) => [t0 + i * binW, t0 + (i + 1) * binW]);
@@ -454,7 +559,7 @@
 
     const zoneData = runs.some((r) => r.zoneS);
     const withIntensity = garminZones && zoneData;
-    const groups = definitions(sport, inverse, band, withIntensity).map((g) => {
+    const groups = definitions(sport, inverse, band, withIntensity, tri).map((g) => {
       const figures = [];
       for (const f of g.figures) {
         // Garmin sums would read 0 without any Garmin value: skip the figure instead.
@@ -506,6 +611,7 @@
         }
         figures.push({
           key: f.key,
+          sport: f.sport || null,
           label: f.label,
           hint: f.hint || null,
           format: f.format,
@@ -547,10 +653,17 @@
       };
     }
 
+    const mixCard = sport === "tri" ? {
+      bins: binRuns.map((rs) => mix(rs)),
+      current: mix(cur),
+      previous: prev.length ? mix(prev) : null,
+    } : null;
+
     return {
       current: [t0, t1],
       comparison: cmp,
       intensity: intensityCard,
+      mix: mixCard,
       previous: cmp ? cmp.range : null,
       weeks: span / WEEK,
       bins, // [a, b) of each sparkline point (and intensity column)
@@ -575,7 +688,7 @@
     return { diff, rel, level, good };
   }
 
-  const api = { compute, change, chooseComparison, earlierAvailable, calendarBlock, EARLIER, KIND_UNIT, shiftMonths, shiftDays, pieces, significant, efficiencyBand, streak, longestBreak, weekStart, intensity, LEVELS };
+  const api = { compute, change, chooseComparison, earlierAvailable, calendarBlock, EARLIER, KIND_UNIT, shiftMonths, shiftDays, pieces, significant, efficiencyBand, streak, longestBreak, weekStart, intensity, LEVELS, mix, MIX };
   if (typeof module === "object" && module.exports) {
     module.exports = api;
   } else {

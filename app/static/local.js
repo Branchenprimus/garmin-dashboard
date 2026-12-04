@@ -27,7 +27,7 @@
   // v1: runs only. v2: runs, rides and swims ({sport}), zones per sport ({run, bike, swim}).
   // v3: plus Garmin's VO2max, training effect, training load and elevation per activity.
   // v4: plus Garmin's seconds per HR zone (zone_s) for the intensity distribution.
-  const DATA_VERSION = 5; // 5: calories, max HR, cadence, stride, power, SWOLF (one full re-sync)
+  const DATA_VERSION = 6; // 5: calories, max HR, cadence, stride, power, SWOLF; 6: multisport race parts (one full re-sync)
 
   function validMaxHr(value) {
     const n = Math.round(Number(value));

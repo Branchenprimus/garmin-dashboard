@@ -27,6 +27,7 @@
   const MODES = ["auto", "base", "prev", "yoy", "qoq", "mom", "wow", "custom"];
   // Formats and change texts: calc.js (unit tested).
   const { show, changeText, hoverText } = Calc;
+  let sportInfo = null; // SPORTS of the app (per-sport figures in triathlon), set per render
 
   // Sparkline: higher always means better (pace-like figures are flipped). Weeks without a value
   // (no activity in that HR band, no VO2max) are bridged; sums are 0 there, not missing.
@@ -197,10 +198,16 @@
     if (node.textContent !== text) node.textContent = text;
   }
 
-  function updateTile(f, info, cmp) {
+  // A figure of one sport (triathlon) is formatted and named with that sport's info.
+  function infoOf(f, info) {
+    return f.sport && sportInfo ? sportInfo[f.sport] : info;
+  }
+
+  function updateTile(f, all, cmp) {
     const t = tileFor(f.key);
     t.fig = f;
-    const label = f.format === "metric" ? `${info.metric} ${f.label}` : f.label;
+    const info = infoOf(f, all);
+    const label = f.format === "metric" ? `${f.sport ? `${info.label}: ` : ""}${info.metric} ${f.label}` : f.label;
     setText(t.label, label);
     if (t.label.title !== label) t.label.title = label;
     const fav = favorites.includes(f.key);
@@ -213,7 +220,7 @@
     if (f.hint) tip.push(f.hint);
     if (cmp) {
       const [a, b] = cmp.range;
-      tip.push(`Vergleich: ${app.formatDate(a)} – ${app.formatDate(b)} (${cmp.label}, ${cmp.count} ${cmp.count === 1 ? info.one : info.many})`);
+      tip.push(`Vergleich: ${app.formatDate(a)} – ${app.formatDate(b)} (${cmp.label}, ${cmp.count} ${cmp.count === 1 ? all.one : all.many})`);
       tip.push("Ein Pfeil erscheint nur, wenn die Änderung größer ist als die übliche Schwankung.");
     }
     if (f.approx) tip.push("≈ ungefähr: Der Vergleich ist anders lang als das Fenster, dieser Wert hängt von der Länge ab.");
@@ -277,13 +284,16 @@
   // ---------------- intensity card: Garmin's zone time in three levels ----------------
 
   const LEVEL_NAMES = { easy: "locker", mid: "mittel", hard: "hart" };
-  const card = (() => {
+  const MIX_NAMES = { swim: "Schwimmen", bike: "Rad", run: "Laufen" };
+  // A card of stacked shares: legend with the window's shares, one 100 % column per bin, window and
+  // comparison bars. levels bottom-up; cls: their class prefix (colours in app.css).
+  function makeCard(levels, names, cls, hideKey) {
     const root = el("div", "intensity");
     const legend = el("div", "intensity__legend");
     const items = {};
-    for (const lv of Trends.LEVELS) {
-      const item = el("span", `intensity__item lv-${lv}`);
-      const name = el("span", "intensity__name", LEVEL_NAMES[lv]);
+    for (const lv of levels) {
+      const item = el("span", `intensity__item ${cls}-${lv}`);
+      const name = el("span", "intensity__name", names[lv]);
       const value = el("b", null, "–");
       item.append(el("i"), name, " ", value);
       legend.append(item);
@@ -298,7 +308,7 @@
       const r = el("div", "intensity__row");
       const name = el("span", "intensity__label", label);
       const bar = el("div", "intensity__bar");
-      const segs = Trends.LEVELS.map((lv) => { const sgm = el("span", `lv-${lv}`); bar.append(sgm); return sgm; });
+      const segs = levels.map((lv) => { const sgm = el("span", `${cls}-${lv}`); bar.append(sgm); return sgm; });
       const empty = el("span", "intensity__empty", "kein Vergleich");
       bar.append(empty);
       r.append(name, bar);
@@ -308,31 +318,39 @@
     const win = row("Fenster");
     const cmp = row("Vergleich");
     const note = el("p", "intensity__note line");
-    const hide = hideButton(() => toggleHidden(CARD_KEY));
+    const hide = hideKey ? hideButton(() => toggleHidden(hideKey)) : null;
     const head = el("div", "intensity__head");
-    head.append(legend, hide);
+    head.append(legend, ...(hide ? [hide] : []));
     root.append(head, weeks, rows, note);
-    return { root, items, weeks, win, cmp, note, hide, weeksSig: "" };
-  })();
+    return { root, items, weeks, win, cmp, note, hide, weeksSig: "", levels, names, cls };
+  }
+  const card = makeCard(Trends.LEVELS, LEVEL_NAMES, "lv", CARD_KEY);
+  const mixCard = makeCard(Trends.MIX, MIX_NAMES, "mx", null);
+  mixCard.root.classList.add("intensity--mix");
 
   const pctText = (v) => `${n0.format(v)} %`;
 
-  function setBar(row, shares, label) {
+  function setBar(card, row, shares, label) {
     setText(row.name, label);
     row.bar.classList.toggle("is-empty", !shares);
-    Trends.LEVELS.forEach((lv, i) => {
+    card.levels.forEach((lv, i) => {
       const w = shares ? `${shares[lv]}%` : "0%";
       if (row.segs[i].style.width !== w) row.segs[i].style.width = w;
     });
-    const title = shares ? Trends.LEVELS.map((lv) => `${LEVEL_NAMES[lv]} ${pctText(shares[lv])}`).join(" · ") : "";
+    const title = shares ? sharesText(card, shares) : "";
     if (row.bar.title !== title) row.bar.title = title;
   }
 
-  function updateCard(data, cmp, info, res) {
+  function sharesText(card, shares) {
+    return card.levels.map((lv) => `${card.names[lv]} ${pctText(shares[lv])}`).join(" · ");
+  }
+
+  // Columns per bin, legend, window and comparison bars of a card.
+  function fillCard(card, data, cmp, res, what) {
     const cur = data.current;
-    for (const lv of Trends.LEVELS) setText(card.items[lv], cur ? pctText(cur[lv]) : "–");
-    // Weeks: one 100 % column per bin, easy at the bottom (like the HR scale: hard on top).
-    const sig = data.bins.map((b) => (b ? `${b.easy.toFixed(1)}/${b.mid.toFixed(1)}` : "-")).join(",");
+    for (const lv of card.levels) setText(card.items[lv], cur ? pctText(cur[lv]) : "–");
+    // Weeks: one 100 % column per bin, the first level at the bottom (intensity: hard on top).
+    const sig = data.bins.map((b) => (b ? card.levels.map((lv) => b[lv].toFixed(1)).join("/") : "-")).join(",");
     if (sig !== card.weeksSig) {
       card.weeksSig = sig;
       const n = data.bins.length;
@@ -351,14 +369,14 @@
         }
         const g = document.createElementNS(SVG, "g");
         const t = document.createElementNS(SVG, "title");
-        t.textContent = Trends.LEVELS.map((lv) => `${LEVEL_NAMES[lv]} ${pctText(b[lv])}`).join(" · ");
+        t.textContent = sharesText(card, b);
         g.append(t);
         let y = 100;
-        for (const lv of Trends.LEVELS) {
+        for (const lv of card.levels) {
           const h = b[lv];
           y -= h;
           const r = document.createElementNS(SVG, "rect");
-          r.setAttribute("class", `lv-${lv}`);
+          r.setAttribute("class", `${card.cls}-${lv}`);
           r.setAttribute("x", String(i * 10 + 1));
           r.setAttribute("y", String(y));
           r.setAttribute("width", "8");
@@ -368,10 +386,14 @@
         kids.push(g);
       });
       card.weeks.replaceChildren(...kids);
-      card.weeks.setAttribute("aria-label", `Intensität je ${data.bins.length > 1 && res.weeks / data.bins.length > 1.5 ? "Zeitabschnitt" : "Woche"} im Fenster`);
+      card.weeks.setAttribute("aria-label", `${what} je ${data.bins.length > 1 && res.weeks / data.bins.length > 1.5 ? "Zeitabschnitt" : "Woche"} im Fenster`);
     }
-    setBar(card.win, cur, "Fenster");
-    setBar(card.cmp, data.previous, cmp ? cmp.short : "Vergleich");
+    setBar(card, card.win, cur, "Fenster");
+    setBar(card, card.cmp, data.previous, cmp ? cmp.short : "Vergleich");
+  }
+
+  function updateCard(data, cmp, info, res) {
+    fillCard(card, data, cmp, res, "Intensität");
     // Note line (always there, so the height never changes).
     const missing = res.count - data.withZones;
     let note = "Zeit je Garmin-HF-Zone, Wochen im Fenster";
@@ -380,6 +402,14 @@
     else if (missing > 0) note = `Zonen in ${data.withZones} von ${res.count} ${info.many}`;
     setText(card.note, note);
     if (card.note.title !== note) card.note.title = note;
+  }
+
+  function updateMixCard(data, cmp, res) {
+    fillCard(mixCard, data, cmp, res, "Sport-Mix");
+    const h = data.current ? data.current.hours : 0;
+    const note = res.count ? `Anteil an der Trainingszeit (${h >= 10 ? n0.format(h) : h.toFixed(1).replace(".", ",")} h im Fenster)` : "Keine Aktivitäten im Fenster";
+    setText(mixCard.note, note);
+    if (mixCard.note.title !== note) mixCard.note.title = note;
   }
 
   const HIDDEN_TEXT = {
@@ -391,10 +421,11 @@
   // the set of sections or figures changes, otherwise the tiles update in place.
   let layoutKey = "";
 
-  function sections(groups, intensity) {
+  function sections(groups, intensity, mix) {
     const all = new Map(groups.flatMap((g) => g.figures.map((f) => [f.key, f])));
     const favs = favorites.map((k) => all.get(k)).filter(Boolean);
     const out = favs.length ? [{ key: "favorites", title: "Favoriten", figures: favs }] : [];
+    if (mix) out.push({ key: "mix", title: "Sport-Mix", figures: [], mix: true });
     const cardShown = !!intensity && !intensity.hidden;
     const cardHidden = cardShown && hiddenKeys.includes(CARD_KEY);
     const placed = (f) => favorites.includes(f.key) || hiddenKeys.includes(f.key);
@@ -420,8 +451,8 @@
   }
 
   function renderGroups(groups, info, cmp, res) {
-    const secs = sections(groups, res.intensity);
-    const key = secs.map((g) => `${g.key}:${g.note || ""}:${g.card ? 1 : 0}:${g.figures.map((f) => f.key).join(",")}`).join("|");
+    const secs = sections(groups, res.intensity, res.mix);
+    const key = secs.map((g) => `${g.key}:${g.note || ""}:${g.card ? 1 : 0}${g.mix ? "m" : ""}:${g.figures.map((f) => f.key).join(",")}`).join("|");
     if (key !== layoutKey) {
       layoutKey = key;
       ui.groups.replaceChildren(...secs.map((g) => {
@@ -434,6 +465,7 @@
           if (!g.figures.length) return sec;
         }
         if (g.card) sec.append(card.root);
+        if (g.mix) sec.append(mixCard.root);
         if (!g.figures.length) return sec;
         const box = el("div", "tiles");
         box.append(...g.figures.map((f) => tileFor(f.key).root));
@@ -449,6 +481,7 @@
       updateCard(res.intensity, cmp, info, res);
       setHidden(card.hide, hiddenKeys.includes(CARD_KEY), "Intensitätskarte");
     }
+    if (res.mix) updateMixCard(res.mix, cmp, res);
   }
 
   function render() {
@@ -463,7 +496,8 @@
       return;
     }
     const { info } = input;
-    const res = Trends.compute({ runs: input.runs, window: input.window, zones: input.zones, sport: input.sport, inverse: info.inverse, compare: choiceFor(input.sport), garminZones: input.garminZones !== false, units: input.units });
+    sportInfo = input.sportInfo || null;
+    const res = Trends.compute({ runs: input.runs, window: input.window, zones: input.zones, sport: input.sport, inverse: info.inverse, compare: choiceFor(input.sport), garminZones: input.garminZones !== false, units: input.units, laneZones: input.laneZones });
     const cmp = res.comparison;
     renderTimeline(input, res);
     setText(ui.sport, info.label);
@@ -524,18 +558,20 @@
       t.value.dataset.sig = "";
       if (v == null) t.value.replaceChildren(el("span", "tile__none", "keine Daten"));
       else {
-        const [sv1, unit] = show(f, v, info);
+        const [sv1, unit] = show(f, v, infoOf(f, info));
         t.value.replaceChildren(sv1, ...(unit ? [" ", el("span", "tile__unit", unit)] : []));
       }
-      const h = hoverText(f, v, f.sparkRef, info, short, bins[i]);
+      const h = hoverText(f, v, f.sparkRef, infoOf(f, info), short, bins[i]);
       t.delta.dataset.sig = "";
       t.delta.className = `tile__delta ${h.cls}`;
       t.delta.replaceChildren(el(v != null && f.sparkRef != null ? "b" : "span", "line", h.first), el("span", "line", h.second));
       t.delta.title = "";
     }
     // Intensity: the same column stands out.
-    const cols = card.weeks.children;
-    for (let k = 0; k < cols.length; k++) cols[k].classList.toggle("is-faded", k !== i);
+    for (const c of [card, mixCard]) {
+      const cols = c.weeks.children;
+      for (let k = 0; k < cols.length; k++) cols[k].classList.toggle("is-faded", k !== i);
+    }
   }
 
   function clearHover() {
@@ -545,7 +581,7 @@
       t.root.classList.remove("is-hover", "is-dim");
       if (t.cursor) { t.cursor.remove(); t.dot.remove(); t.cursor = null; t.dot = null; }
     }
-    for (const c of card.weeks.children) c.classList.remove("is-faded");
+    for (const c of [...card.weeks.children, ...mixCard.weeks.children]) c.classList.remove("is-faded");
     scheduleRender(); // the tiles show the whole window again
   }
 

@@ -196,6 +196,10 @@
   --hr-5: #82071e;
 }
 
+/* Sport colours (triathlon lanes and hour strips): away from the HR ramp's blue-amber-red. */
+:root, [data-theme] { --sport-swim: #2ec4b6; --sport-bike: #a78bfa; --sport-run: #7bd389; }
+[data-theme="solarized-light"], [data-theme="github-light"] { --sport-swim: #0f8f84; --sport-bike: #6d4fd8; --sport-run: #2f9e48; }
+
 :root { color-scheme: dark; }
 :root[data-theme="solarized-light"], :root[data-theme="github-light"] { color-scheme: light; }
 
@@ -295,6 +299,7 @@ body {
   stroke-linejoin: round;
 }
 .sport svg .fill { fill: currentColor; stroke: none; }
+.sport svg .faint { opacity: 0.45; }
 .sport:hover:not(:disabled) { color: var(--text-primary); background: var(--surface-2); }
 .sport[aria-pressed="true"] { color: var(--on-accent); background: var(--accent); }
 .sport[aria-pressed="true"]:hover { color: var(--on-accent); background: var(--accent); filter: brightness(1.08); }
@@ -542,6 +547,8 @@ body {
 .volume-key__ramp { width: 96px; height: 10px; border-radius: 3px; }
 .volume-key__item { display: inline-flex; align-items: center; gap: 6px; }
 .volume-key__item[hidden] { display: none; }
+.volume-key__sport { display: inline-flex; align-items: center; gap: 5px; }
+.volume-key__sport i { width: 12px; height: 10px; border-radius: 2px; }
 .volume-key__item + .volume-key__item { margin-left: 10px; }
 /* Only shown in full: when it does not fit in one line, app.js hides it (fitVolumeKey). */
 .volume-key { min-width: 0; overflow: hidden; }
@@ -905,6 +912,13 @@ body {
 .intensity__item.lv-easy i { background: var(--hr-2); }
 .intensity__item.lv-mid i { background: var(--hr-3); }
 .intensity__item.lv-hard i { background: var(--hr-4); }
+.mx-swim { fill: var(--sport-swim); background: var(--sport-swim); }
+.mx-bike { fill: var(--sport-bike); background: var(--sport-bike); }
+.mx-run { fill: var(--sport-run); background: var(--sport-run); }
+.intensity__item.mx-swim, .intensity__item.mx-bike, .intensity__item.mx-run { background: none; }
+.intensity__item.mx-swim i { background: var(--sport-swim); }
+.intensity__item.mx-bike i { background: var(--sport-bike); }
+.intensity__item.mx-run i { background: var(--sport-run); }
 .tile {
   display: grid;
   align-content: start;

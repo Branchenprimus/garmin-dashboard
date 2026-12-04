@@ -22,6 +22,7 @@ Läufe, Radfahrten oder Schwimmeinheiten (Datum × Pace bzw. Tempo, Farbe = Ø H
 | Bedienelement | Wirkung |
 | --- | --- |
 | Lauf / Rad / Schwimmen (oben, neben dem Status) | schaltet die Sportart um. Alle Sportarten sind schon geladen, das Umschalten zeichnet nur neu. Zeitfenster, HF-Filter, Cluster-Stufe und ausgeblendete Zonen gelten für alle; den Achsenbereich (Pace/Tempo) merkt sich jede Sportart selbst |
+| Triathlon (vierter Knopf, ab zwei Sportarten mit Aktivitäten) | Gesamtbild: Schwimmen, Rad und Laufen als drei Bahnen untereinander, jede mit eigener y-Achse, gemeinsame Zeitachse, Zoom und Voreinstellungen. Farbe = HF-Zone, jede Sportart nach ihren eigenen Garmin-Zonen (ohne Garmin-Zonen aus der max. HF); die Zonen oben rechts sind zugleich Filter (Klick blendet eine Zone in allen Bahnen aus). Die Leisten unter dem Diagramm zeigen **Stunden** statt km, jeder Block nach Sportart geteilt (Farben in der Legende oben). Ohne y-Zoom; Wettkämpfe, die als eine Multisport-Aktivität aufgezeichnet sind, erscheinen als ihre Schwimm-, Rad- und Laufteile (Wechsel fallen weg) |
 | Ziehen im Diagramm | verschiebt Datum und Pace 1:1 mit der Maus (wie Trading-Charts) |
 | Touchpad zwei Finger / Mausrad | hoch/runter verschiebt die Pace-Achse, links/rechts (bzw. Shift+Mausrad) die Zeitachse |
 | Touchpad-Pinch / Strg+Mausrad / Cmd+Mausrad | ändert die Größe des Zeitfensters um den Cursor; mit Shift die Pace-Achse (Touchscreen-Pinch zoomt wie bisher beide Achsen). Safari-Gesten werden ebenfalls ausgewertet; `#debug-wheel` an der URL zeigt die rohen Wheel-Events zur Fehlersuche |
@@ -109,6 +110,14 @@ Alle Kennzahlen gelten für die gewählte Sportart und das aktuelle Zeitfenster 
 Aktivitäten darin, unabhängig vom HF-Filter; reicht das Fenster in die Zukunft, zählt es
 nur bis heute). Womit verglichen wird, entscheidet die App selbst und schreibt es samt
 Grund über die Kacheln (Details im Tooltip jeder Kachel):
+
+Im Triathlon-Modus zählen alle drei Sportarten zusammen: zuerst die Karte **Sport-Mix**
+(Anteil an der Trainingszeit je Sportart, je Woche, Fenster gegen Vergleich), dann
+**Basisdaten** (Dauer, Einheiten, Stunden und Einheiten je Woche, Trainingsbelastung, km
+je Sportart gesamt und je Woche), **Effizienz** (Pace/Tempo bei Z2 je Sportart, jeweils
+mit deren Zonen), **Intensität** (Garmins Zonenzeit über alle Sportarten) und **Konstanz**
+(Wochen mit allen Sportarten, Einheiten je Woche und längste Pause je Sportart; ohne
+Einheit einer Sportart ist das ganze Fenster die Pause). Vergleich wie bei Saisonsportarten.
 
 | Zeitfenster | Vergleich |
 | --- | --- |
@@ -240,7 +249,7 @@ erlaubt. Folgen:
 - Browserdaten löschen = abmelden; nach erneutem Einrichten lädt der erste Sync
   die gesamte Historie wieder von Garmin.
 - Updates und Redeploys behalten Schlüssel und Einstellungen: Sie liegen im Browser,
-  nicht im Container. Ändert sich das Datenformat (zuletzt für Kalorien, max. HF, Kadenz, Schrittlänge, Leistung und SWOLF, Datenversion 5), wird nur die Daten-Kopie
+  nicht im Container. Ändert sich das Datenformat (zuletzt für die Teilstücke von Multisport-Wettkämpfen, Datenversion 6), wird nur die Daten-Kopie
   verworfen und beim nächsten Sync neu geladen; `.key` und `.settings`
   werden nie umbenannt oder gelöscht. Voraussetzung: gleiche Adresse
   (`garmin.darwin-labs.org`), denn Browser-Speicher gilt je Domain.

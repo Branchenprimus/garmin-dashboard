@@ -104,3 +104,13 @@ test("y window is kept per sport; old views open as the run view", () => {
   assert.equal(old.sport, "run");
   assert.deepEqual(old.yWindows.run, { lo: 5, hi: 6, pinLo: false, pinHi: false });
 });
+
+test("triathlon view: kept as a sport, with the zones filtered out", () => {
+  const bounds = { t: [0, 1000], pace: [4, 8], hr: [100, 190] };
+  const view = { sport: "tri", xPct: [10, 90], yPct: [0, 100], hrRange: null, group: 1, hiddenBands: [], yWindows: {}, zonesOff: new Set([0, 5]) };
+  const back = decodeView(JSON.stringify(encodeView(view, bounds)), bounds);
+  assert.equal(back.sport, "tri");
+  assert.deepEqual(back.zonesOff, [0, 5]);
+  assert.deepEqual(back.xPct, [10, 90]);
+  assert.deepEqual(decodeView(JSON.stringify(Object.assign(encodeView(view, bounds), { zonesOff: [9, "x", 2] })), bounds).zonesOff, [2]);
+});

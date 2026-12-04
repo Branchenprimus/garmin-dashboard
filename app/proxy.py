@@ -10,7 +10,10 @@ from __future__ import annotations
 import logging
 from datetime import date, timedelta
 
-from app.garmin import SPORTS, ZONE_TIME_FIELDS, GarminClient, GarminError, activity_from_item, device_fields
+from app.garmin import (
+    MULTISPORT_TYPE, SPORTS, ZONE_TIME_FIELDS, GarminClient, GarminError, GarminRateLimited, activity_from_item,
+    child_ids, device_fields, item_from_detail,
+)
 
 _LOGGER = logging.getLogger(__name__)
 MAX_PAGES = 500
@@ -41,6 +44,7 @@ def fetch_runs(client: GarminClient, *, page_size: int, since: date | None, toda
                 break
         else:
             raise GarminError("Abbruch: zu viele Seiten in der Aktivitätssuche")
+    fetched += _multisport_parts(client, runs, page_size=page_size, since=since, end=end)
     try:
         zones = client.get_hr_zones()
     except GarminError as exc:  # zones are optional; the browser keeps the last ones
@@ -59,3 +63,51 @@ def fetch_runs(client: GarminClient, *, page_size: int, since: date | None, toda
         _LOGGER.warning("Garmin activity search: no HR zone times (%s missing in %d activities)", ZONE_TIME_FIELDS[0], len(runs))
     runs.sort(key=lambda r: r["start"])
     return {"runs": runs, "hr_zones": zones, "device": device, "fetched": fetched, "full": since is None}
+
+
+def _multisport_parts(client: GarminClient, runs: list[dict], *, page_size: int, since: date | None, end: date | None) -> int:
+    """Races recorded as one multisport activity: their swim, bike and run parts join `runs` as
+    activities of their own (transitions are left out). A part already in `runs` (Garmin may list
+    parts in the sport searches too) is not added twice. Optional: a failure only logs (status and
+    field names, never values) and the sync goes on without the races."""
+    seen = {r["id"] for r in runs}
+    fetched = 0
+    try:
+        parents: list[dict] = []
+        for page in range(MAX_PAGES):
+            batch = client.search_activities(
+                start=page * page_size, limit=page_size, start_date=since, end_date=end, activity_type=MULTISPORT_TYPE
+            )
+            parents.extend(batch)
+            if len(batch) < page_size:
+                break
+        fetched += len(parents)
+        for parent in parents:
+            ids = child_ids(parent)
+            if not ids:
+                _LOGGER.warning("Garmin multisport activity without childIds, fields: %s", sorted(parent))
+                continue
+            for child in ids:
+                if str(child) in seen:
+                    continue
+                detail = client.get_activity(child)
+                fetched += 1
+                if not detail:
+                    continue
+                item, sport = item_from_detail(detail, parent)
+                if sport is None:
+                    continue  # transition
+                part = activity_from_item(item, sport)
+                if part is None:
+                    _LOGGER.warning(
+                        "Garmin multisport part not mapped, fields: %s / summaryDTO: %s",
+                        sorted(detail), sorted(detail.get("summaryDTO") or {}) if isinstance(detail.get("summaryDTO"), dict) else "-",
+                    )
+                    continue
+                seen.add(part["id"])
+                runs.append(part)
+    except GarminRateLimited:
+        raise
+    except GarminError as exc:
+        _LOGGER.warning("Garmin multisport activities not read: %s", exc)
+    return fetched

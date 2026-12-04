@@ -67,6 +67,8 @@
   }
 
   const SPORTS = ["run", "bike", "swim"];
+  const VIEWS = SPORTS.concat("tri"); // tri: the three sports in lanes, no y window of its own
+  const zoneList = (z) => (Array.isArray(z) ? z.filter((i) => Number.isInteger(i) && i >= 0 && i <= 5) : []);
 
   function validWindow(w) {
     return w && typeof w === "object" && finite(w.lo, w.hi) ? { lo: w.lo, hi: w.hi, pinLo: Boolean(w.pinLo), pinHi: Boolean(w.pinHi) } : null;
@@ -77,7 +79,7 @@
   // sports; the y window is kept per sport in `ys` (view.yWindows holds the other sports' windows).
   function encodeView(view, bounds) {
     const hr = normalizeHr(view.hrRange, bounds.hr);
-    const sport = SPORTS.includes(view.sport) ? view.sport : "run";
+    const sport = VIEWS.includes(view.sport) ? view.sport : "run";
     const y = encodeWindow(view.yPct, bounds.pace);
     const ys = {};
     for (const k of SPORTS) {
@@ -98,6 +100,7 @@
       },
       group: nearestLevel(view.group),
       hidden: Array.from(view.hiddenBands || []).filter((k) => typeof k === "string"),
+      zonesOff: zoneList(Array.from(view.zonesOff || [])), // triathlon: zones filtered out (0 = below Z1)
     };
   }
 
@@ -115,7 +118,7 @@
       ], bounds.hr);
     }
     // Views saved before sports existed: the run view.
-    const sport = SPORTS.includes(data.sport) ? data.sport : "run";
+    const sport = VIEWS.includes(data.sport) ? data.sport : "run";
     const yWindows = {};
     for (const k of SPORTS) {
       const w = validWindow(data.ys && data.ys[k]) || (k === sport ? validWindow(data.y) : null);
@@ -129,6 +132,7 @@
       hrRange,
       group: nearestLevel(data.group),
       hiddenBands: Array.isArray(data.hidden) ? data.hidden.filter((k) => typeof k === "string") : [],
+      zonesOff: zoneList(data.zonesOff),
     };
   }
 

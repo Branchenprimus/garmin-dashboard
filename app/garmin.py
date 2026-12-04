@@ -132,6 +132,11 @@ class GarminClient:
             raise GarminError("Unerwartetes Antwortformat der Aktivitätssuche")
         return [item for item in data if isinstance(item, dict)]
 
+    def get_activity(self, activity_id: object) -> dict | None:
+        """One activity's details (used for the parts of a multisport race)."""
+        data = self._get_json(f"{ACTIVITY_PATH}/{activity_id}", {})
+        return data if isinstance(data, dict) else None
+
     def verify(self) -> None:
         """Exchange the key for a token; raises GarminAuthError for a bad key."""
         self._ensure_token(force=True)
@@ -168,6 +173,7 @@ class GarminClient:
 
 
 HR_ZONES_PATH = "/biometric-service/heartRateZones/v2"
+ACTIVITY_PATH = "/activity-service/activity"
 DEVICES_PATH = "/device-service/deviceregistration/devices"
 LAST_USED_PATH = "/device-service/deviceservice/mylastused"
 PRIMARY_DEVICE_PATH = "/web-gateway/device-info/primary-training-device"
@@ -262,6 +268,78 @@ SPORTS = {
     "bike": ("cycling", "CYCLING"),
     "swim": ("swimming", "SWIMMING"),
 }
+
+
+# Multisport (triathlon races): the parent activity's type; its parts are activities of their own.
+MULTISPORT_TYPE = "multi_sport"
+
+
+def sport_of_type(type_key: object) -> str | None:
+    """Our sport for a Garmin activity type key (trail_running -> run, road_biking -> bike,
+    open_water_swimming -> swim); None for transitions and everything else."""
+    if not isinstance(type_key, str):
+        return None
+    key = type_key.lower()
+    if "transition" in key:
+        return None
+    if "run" in key:
+        return "run"
+    if "cycl" in key or "bik" in key:
+        return "bike"
+    if "swim" in key:
+        return "swim"
+    return None
+
+
+def child_ids(item: dict) -> list:
+    """Ids of a multisport activity's parts (Garmin: childIds, in the list or under metadataDTO)."""
+    for source in (item, item.get("metadataDTO") if isinstance(item.get("metadataDTO"), dict) else {}):
+        ids = source.get("childIds")
+        if isinstance(ids, list):
+            return [i for i in ids if isinstance(i, (int, str)) and not isinstance(i, bool)]
+    return []
+
+
+# Detail (activity-service) field -> activity-search field, so a race part maps like any activity.
+_DETAIL_FIELDS = {
+    "distance": "distance",
+    "duration": "duration",
+    "movingDuration": "movingDuration",
+    "averageSpeed": "averageSpeed",
+    "averageHR": "averageHR",
+    "maxHR": "maxHR",
+    "calories": "calories",
+    "elevationGain": "elevationGain",
+    "avgGradeAdjustedSpeed": "avgGradeAdjustedSpeed",
+    "averageRunCadence": "averageRunningCadenceInStepsPerMinute",
+    "strideLength": "avgStrideLength",
+    "averageBikeCadence": "averageBikingCadenceInRevPerMinute",
+    "averagePower": "avgPower",
+    "averageSwolf": "averageSwolf",
+    "trainingEffect": "aerobicTrainingEffect",
+    "activityTrainingLoad": "activityTrainingLoad",
+}
+
+
+def item_from_detail(detail: dict, parent: dict | None = None) -> tuple[dict, str | None]:
+    """A race part's details -> (activity-search shaped item, sport). Field names follow
+    activity-service (summaryDTO, activityTypeDTO); the race's name is kept for the part."""
+    summary = detail.get("summaryDTO") if isinstance(detail.get("summaryDTO"), dict) else {}
+    type_dto = detail.get("activityTypeDTO") if isinstance(detail.get("activityTypeDTO"), dict) else {}
+    act_type = detail.get("activityType") if isinstance(detail.get("activityType"), dict) else {}
+    sport = sport_of_type(type_dto.get("typeKey") or act_type.get("typeKey"))
+    item = {k: summary[src] for src, k in _DETAIL_FIELDS.items() if src in summary}
+    for k in ("averageHR", "maxHR", "distance", "duration", "averageSpeed", "calories", "elevationGain"):
+        if k not in item and k in detail:
+            item[k] = detail[k]  # some parts come in the flat list shape
+    start = summary.get("startTimeLocal") or detail.get("startTimeLocal")
+    if isinstance(start, str):
+        item["startTimeLocal"] = start.replace("T", " ").split(".")[0]
+    item["activityId"] = detail.get("activityId")
+    name = detail.get("activityName") or (parent or {}).get("activityName")
+    if isinstance(name, str):
+        item["activityName"] = name
+    return item, sport
 
 
 # Our field -> Garmin activity-search field.

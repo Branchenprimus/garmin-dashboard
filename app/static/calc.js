@@ -197,6 +197,35 @@
     return rampAt(ramp, km / (ref || 1));
   }
 
+  // --- Triathlon: three lanes, hours per sport ---
+
+  // Lanes stacked in the plot area [top, height - bottom] with gap px between them: [{top, height}].
+  function lanes(top, bottom, height, n, gap) {
+    const h = Math.max(24, (height - top - bottom - (n - 1) * gap) / n);
+    return Array.from({ length: n }, (_, i) => ({ top: top + i * (h + gap), height: h }));
+  }
+
+  // Hours per sport in each block [{start, end}] (blocks sorted, gapless): [{run, bike, swim}].
+  function sportHours(blocks, runs, sports) {
+    const out = blocks.map(() => Object.fromEntries(sports.map((k) => [k, 0])));
+    for (const r of runs) {
+      if (!(r.duration > 0) || !sports.includes(r.sport)) continue;
+      let lo = 0, hi = blocks.length - 1;
+      while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        if (r.t < blocks[mid].start) hi = mid - 1;
+        else if (r.t >= blocks[mid].end) lo = mid + 1;
+        else { out[mid][r.sport] += r.duration / 60; break; }
+      }
+    }
+    return out;
+  }
+
+  // Hours with one decimal below 10 ("6,5"), whole above ("12").
+  function hoursText(h) {
+    return h > 0 && h < 10 ? n1.format(h) : n0.format(h);
+  }
+
   // --- Time presets (Woche … Jahr) ---
 
   function shiftUnit(t, unit, n) {
@@ -332,7 +361,7 @@
     DAY, MONTHS, fmtPace, windowValues, pctOf, quantile, stripRef, yearRef, computeBounds, rebaseWindow,
     pickPace, optionalNumber, parseRuns, stripRows, symbolSize, hexToRgb, rampAt, volumeColor,
     shiftUnit, blockRange, presetEnd, canStep, quarterName, blockLabel, blockLabelShort,
-    show, changeText, binText, hoverText,
+    show, changeText, binText, hoverText, lanes, sportHours, hoursText,
   };
   if (typeof module === "object" && module.exports) {
     module.exports = api;

@@ -41,8 +41,20 @@
       fmt: fmtPace, axisFmt: fmtPace, step: 1 / 12, pad: 0.05, slowPad: 0.3, minSpan: 0.1,
       weekRef: 1, monthRef: 4, quarterRef: 12, yearRef: 50, kmDigits: 1,
     },
+    // Multisport: the three sports in lanes (LANES), volume in hours (refs in h).
+    tri: {
+      label: "Triathlon", one: "Einheit", many: "Einheiten", each: "jede Einheit", slug: "triathlon",
+      axis: "", metric: "Tempo", unit: "", inverse: true,
+      fmt: (v) => number1.format(v), axisFmt: (v) => String(v), step: 1, pad: 0, slowPad: 0, minSpan: 1,
+      weekRef: 6, monthRef: 25, quarterRef: 75, yearRef: 300, kmDigits: 1,
+    },
   };
-  const SPORT_KEYS = Object.keys(SPORTS);
+  const SPORT_KEYS = ["run", "bike", "swim"];
+  const TRI = "tri";
+  const LANES = ["swim", "bike", "run"]; // top to bottom, in race order
+  const LANE_GAP = 18;
+  const ZONE_NAMES = ["<Z1", "Z1", "Z2", "Z3", "Z4", "Z5"];
+  const isTri = () => state.sport === TRI;
   // Running pace: grade adjusted (setting "gap", default on) or real.
   function useGap() {
     return store.settings.gap !== false; // only called once store exists
@@ -90,6 +102,7 @@
       accent4: token("--accent-4"),
       weekLine: token("--week-line"),
       ramp: ["--hr-1", "--hr-2", "--hr-3", "--hr-4", "--hr-5"].map(token),
+      sport: { swim: token("--sport-swim"), bike: token("--sport-bike"), run: token("--sport-run") },
     });
     const accent = hexToRgb(theme.accent);
     theme.filler = `rgba(${accent.join(", ")}, 0.18)`;
@@ -144,6 +157,11 @@
     statsFrame: 0,
     filtered: [],
     source: null,
+    // Triathlon: per-lane HR bands (the sport's zones), zones filtered out (0 = below Z1), hours per
+    // sport per strip block.
+    laneBands: {},
+    zonesOff: new Set(),
+    split: { weeks: [], months: [], quarters: [], years: [] },
   };
 
   let chart = null;
@@ -175,6 +193,33 @@
       // On phones the slider sits where the axis title would be.
       yName: narrow ? "" : sp().axis,
     };
+  }
+
+  // Triathlon: the plot area split into three lanes (swim, bike, run) with the grid's left/right.
+  function laneGrids(l, height = el.chart.clientHeight) {
+    return Calc.lanes(l.grid.top, l.grid.bottom, height, LANES.length, LANE_GAP)
+      .map((g) => ({ left: l.grid.left, right: l.grid.right, top: g.top, height: g.height }));
+  }
+
+  // Lane titles in each lane's top left corner, in the sport's colour (also on phones, where the
+  // y axes have no name).
+  function laneTitles(grids) {
+    return grids.map((g, i) => ({
+      id: `lane-${LANES[i]}`,
+      type: "text",
+      left: g.left + 8,
+      top: g.top + 4,
+      silent: true,
+      z: 10,
+      style: { text: SPORTS[LANES[i]].label, fill: theme.sport[LANES[i]], font: `600 12px ${FONT}` },
+    }));
+  }
+
+  // Grid part of the option: one grid, or three lanes plus their titles.
+  function gridOption(l = layout()) {
+    if (!isTri()) return { grid: l.grid };
+    const grids = laneGrids(l);
+    return { grid: grids, graphic: laneTitles(grids) };
   }
 
   // Volume below the plot: a week strip (colour = km, number when it fits) and under it a flat month
@@ -247,29 +292,74 @@
   const HIDDEN_TEXT = { type: "text", ignore: true, silent: true, x: 0, y: 0, rotation: 0, style: { text: "" } };
   const HIDDEN_LINE = { type: "line", ignore: true, silent: true, shape: { x1: 0, y1: 0, x2: 0, y2: 0 }, style: {} };
 
+  // Strip numbers: km of the sport, or hours (triathlon).
   function kmLabel(km) {
+    if (isTri()) return Calc.hoursText(km);
     return sp().kmDigits && km > 0 && km < 10 ? number1.format(km) : String(Math.round(km));
   }
 
-  // One cell from x0 to x1 in a row {y, h, ramp, ref}: [rect, label]. labels: candidate texts,
+  function volUnit() {
+    return isTri() ? "h" : "km";
+  }
+
+  // Triathlon: hours per sport of strip block i (null otherwise).
+  function splitOf(id, i) {
+    return isTri() ? state.split[id][i] || null : null;
+  }
+
+  // One cell from x0 to x1 in a row {y, h, ramp, ref, split}: [rect, label]. labels: candidate texts,
   // longest first; the first that fits horizontally is shown, else (tall rows) rotated, else none.
+  // Triathlon (split = hours per sport): [rect, swim, bike, run, label], the cell divided from top
+  // to bottom by the sports' shares, stronger the more hours.
   function stripCell(cs, x0, x1, km, row, labels) {
+    const tri = isTri();
     const left = Math.max(cs.x, x0);
     const right = Math.min(cs.x + cs.width, x1);
-    if (right <= left) return [HIDDEN_RECT, HIDDEN_TEXT];
-    const rgb = Calc.volumeColor(km, row.ref, row.ramp);
+    if (right <= left) return tri ? [HIDDEN_RECT, HIDDEN_RECT, HIDDEN_RECT, HIDDEN_RECT, HIDDEN_TEXT] : [HIDDEN_RECT, HIDDEN_TEXT];
     const width = Math.max(0, right - left - 1);
-    const rect = {
-      type: "rect",
-      ignore: false,
-      cursor: "pointer",
-      shape: { x: left + 0.5, y: row.y, width, height: row.h, r: 2 },
-      style: rgb
-        ? { fill: `rgb(${rgb.join(",")})`, stroke: null, lineWidth: 0 }
-        : { fill: theme.surface2, stroke: theme.border, lineWidth: 1 },
-    };
-    const light = rgb && rgb[0] * 0.299 + rgb[1] * 0.587 + rgb[2] * 0.114 > 140;
-    const fill = !rgb ? theme.muted : light ? "#14181a" : "#f4f3ef";
+    let shapes;
+    let fill;
+    let outline = null;
+    if (tri) {
+      const total = km > 0 ? km : 0;
+      const rect = {
+        type: "rect",
+        ignore: false,
+        cursor: "pointer",
+        shape: { x: left + 0.5, y: row.y, width, height: row.h, r: 2 },
+        style: total ? { fill: theme.surface2, stroke: null, lineWidth: 0 } : { fill: theme.surface2, stroke: theme.border, lineWidth: 1 },
+      };
+      const opacity = 0.45 + 0.55 * Math.min(1, total / (row.ref || 1));
+      let y = row.y;
+      const segs = LANES.map((k) => {
+        const h = total && row.split ? (row.split[k] / total) * row.h : 0;
+        const seg = {
+          type: "rect",
+          ignore: !(h > 0),
+          silent: true,
+          shape: { x: left + 0.5, y, width, height: Math.max(0, h), r: 0 },
+          style: { fill: theme.sport[k], opacity, stroke: null, lineWidth: 0 },
+        };
+        y += h;
+        return seg;
+      });
+      shapes = [rect].concat(segs);
+      fill = total ? theme.text : theme.muted;
+      outline = theme.bg;
+    } else {
+      const rgb = Calc.volumeColor(km, row.ref, row.ramp);
+      shapes = [{
+        type: "rect",
+        ignore: false,
+        cursor: "pointer",
+        shape: { x: left + 0.5, y: row.y, width, height: row.h, r: 2 },
+        style: rgb
+          ? { fill: `rgb(${rgb.join(",")})`, stroke: null, lineWidth: 0 }
+          : { fill: theme.surface2, stroke: theme.border, lineWidth: 1 },
+      }];
+      const light = rgb && rgb[0] * 0.299 + rgb[1] * 0.587 + rgb[2] * 0.114 > 140;
+      fill = !rgb ? theme.muted : light ? "#14181a" : "#f4f3ef";
+    }
     const px = row.h >= 24 ? 12 : row.h >= 14 ? 11 : row.h >= 11 ? 10 : 8;
     const text = (label, rotation, size) => ({
       type: "text",
@@ -278,14 +368,17 @@
       x: left + width / 2,
       y: row.y + row.h / 2,
       rotation, // always set: 0 = horizontal, PI/2 = reads bottom to top
-      style: { text: label, align: "center", verticalAlign: "middle", fill, font: `600 ${size}px ${FONT}` },
+      style: Object.assign(
+        { text: label, align: "center", verticalAlign: "middle", fill, font: `600 ${size}px ${FONT}` },
+        outline ? { stroke: outline, lineWidth: 3 } : { stroke: null, lineWidth: 0 },
+      ),
     });
     for (const label of labels) {
-      if (width >= label.length * (px * 0.58) + 6) return [rect, text(label, 0, px)];
+      if (width >= label.length * (px * 0.58) + 6) return shapes.concat(text(label, 0, px));
     }
     const short = labels[labels.length - 1];
-    if (row.h >= 24 && width >= 11 && row.h >= short.length * 6.5 + 6) return [rect, text(short, Math.PI / 2, 11)];
-    return [rect, HIDDEN_TEXT];
+    if (row.h >= 24 && width >= 11 && row.h >= short.length * 6.5 + 6) return shapes.concat(text(short, Math.PI / 2, 11));
+    return shapes.concat(HIDDEN_TEXT);
   }
 
   // Week: [week line, rect, label], always all three. Narrow weeks keep their colour, without number.
@@ -298,7 +391,7 @@
       ? { type: "line", ignore: false, silent: true, shape: { x1: x0, y1: cs.y, x2: x0, y2: cs.y + cs.height }, style: { stroke: theme.weekLine, lineWidth: 1 } }
       : HIDDEN_LINE;
     const r = state.rows.week;
-    const row = { y: cs.y + cs.height + r.y, h: r.h, ramp: theme.volume, ref: state.volumeRef };
+    const row = { y: cs.y + cs.height + r.y, h: r.h, ramp: theme.volume, ref: state.volumeRef, split: splitOf("weeks", api.value(4)) };
     const km = api.value(2);
     return { type: "group", children: [line].concat(stripCell(cs, x0, x1, km, row, [kmLabel(km)])) };
   }
@@ -309,11 +402,11 @@
     const x0 = api.coord([api.value(0), state.bounds.pace[0]])[0];
     const x1 = api.coord([api.value(1), state.bounds.pace[0]])[0];
     const r = state.rows.month;
-    const row = { y: cs.y + cs.height + r.y, h: r.h, ramp: theme.volume2, ref: state.monthRef };
+    const row = { y: cs.y + cs.height + r.y, h: r.h, ramp: theme.volume2, ref: state.monthRef, split: splitOf("months", api.value(4)) };
     const km = api.value(2);
     const d = new Date(api.value(0));
     const name = `${MONTHS[d.getMonth()]} ${String(d.getFullYear()).slice(2)}`;
-    return { type: "group", children: stripCell(cs, x0, x1, km, row, [`${name} · ${kmLabel(km)} km`, `${name} · ${kmLabel(km)}`, kmLabel(km)]) };
+    return { type: "group", children: stripCell(cs, x0, x1, km, row, [`${name} · ${kmLabel(km)} ${volUnit()}`, `${name} · ${kmLabel(km)}`, kmLabel(km)]) };
   }
 
   // Quarter: [rect, label]: "Q4 25 · 412 km", "Q4 25" or nothing.
@@ -322,10 +415,10 @@
     const x0 = api.coord([api.value(0), state.bounds.pace[0]])[0];
     const x1 = api.coord([api.value(1), state.bounds.pace[0]])[0];
     const r = state.rows.quarter;
-    const row = { y: cs.y + cs.height + r.y, h: r.h, ramp: theme.volume4, ref: state.quarterRef };
+    const row = { y: cs.y + cs.height + r.y, h: r.h, ramp: theme.volume4, ref: state.quarterRef, split: splitOf("quarters", api.value(4)) };
     const km = api.value(2);
     const name = quarterName(api.value(0), true);
-    return { type: "group", children: stripCell(cs, x0, x1, km, row, [`${name} · ${kmLabel(km)} km`, name]) };
+    return { type: "group", children: stripCell(cs, x0, x1, km, row, [`${name} · ${kmLabel(km)} ${volUnit()}`, name]) };
   }
 
   // Year: [rect, label] in the thinnest bar at the bottom: "2025 · 1234 km", "2025" or nothing.
@@ -334,20 +427,25 @@
     const x0 = api.coord([api.value(0), state.bounds.pace[0]])[0];
     const x1 = api.coord([api.value(1), state.bounds.pace[0]])[0];
     const r = state.rows.year;
-    const row = { y: cs.y + cs.height + r.y, h: r.h, ramp: theme.volume3, ref: state.yearRef };
+    const row = { y: cs.y + cs.height + r.y, h: r.h, ramp: theme.volume3, ref: state.yearRef, split: splitOf("years", api.value(4)) };
     const km = api.value(2);
     const year = String(new Date(api.value(0)).getFullYear());
-    return { type: "group", children: stripCell(cs, x0, x1, km, row, [`${year} · ${kmLabel(km)} km`, year]) };
+    return { type: "group", children: stripCell(cs, x0, x1, km, row, [`${year} · ${kmLabel(km)} ${volUnit()}`, year]) };
   }
 
   function renderVolumeKey() {
     const key = document.getElementById("volume-key");
     if (!state.volumeRef) { key.hidden = true; return; }
+    const tri = isTri();
     for (const x of STRIPS) {
       key.querySelector(`[data-ramp="${x.unit}"]`).style.background = `linear-gradient(90deg, ${theme[x.ramp].join(", ")})`;
       key.querySelector(`[data-max="${x.unit}"]`).textContent = `${Math.round(state[x.ref] || 0)}+`;
-      key.querySelector(`[data-unit="${x.unit}"]`).hidden = !unitOn(x.unit);
+      key.querySelector(`[data-unit="${x.unit}"]`).hidden = tri || !unitOn(x.unit);
     }
+    // Triathlon: the strips show hours in the sport colours.
+    const sports = key.querySelector('[data-unit="sports"]');
+    sports.hidden = !tri;
+    for (const chip of sports.querySelectorAll("[data-sport] i")) chip.style.background = theme.sport[chip.parentNode.dataset.sport];
     key.hidden = false;
     fitVolumeKey();
   }
@@ -363,6 +461,14 @@
   if (window.ResizeObserver) new ResizeObserver(fitVolumeKey).observe(document.querySelector(".bar"));
   else window.addEventListener("resize", fitVolumeKey);
 
+  // "6,5 h · 5 Einheiten" plus the hours per sport (triathlon), else "42,0 km · 5 Läufe".
+  function volLine(b, split) {
+    if (!isTri()) return `<span><b>${number1.format(b.km)}</b> km · ${b.runs} ${b.runs === 1 ? sp().one : sp().many}</span>`;
+    const parts = LANES.filter((k) => split && split[k] > 0).map((k) => `${SPORTS[k].label} ${Calc.hoursText(split[k])} h`);
+    return `<span><b>${Calc.hoursText(b.km)}</b> h · ${b.runs} ${b.runs === 1 ? "Einheit" : "Einheiten"}</span>`
+      + (parts.length ? `<span>${parts.join(" · ")}</span>` : "");
+  }
+
   function weekTooltip(params) {
     const w = state.weeks[params.value[4]];
     if (!w) return "";
@@ -370,7 +476,7 @@
     const last = new Date(w.end - DAY / 2);
     return `<div class="tt"><strong>KW ${week}/${year}</strong>`
       + `<span>${shortDate.format(w.start)} – ${shortDate.format(last)}</span>`
-      + `<span><b>${number1.format(w.km)}</b> km · ${w.runs} ${w.runs === 1 ? sp().one : sp().many}</span>`
+      + volLine(w, splitOf("weeks", params.value[4]))
       + `<span class="tt__hint">${blockHint("weeks", w.start, "diese Woche")}</span></div>`;
   }
 
@@ -380,8 +486,8 @@
     const d = new Date(m.start);
     const weeks = (m.end - m.start) / (7 * DAY);
     return `<div class="tt"><strong>${MONTHS[d.getMonth()]} ${d.getFullYear()}</strong>`
-      + `<span><b>${number1.format(m.km)}</b> km · ${m.runs} ${m.runs === 1 ? sp().one : sp().many}</span>`
-      + `<span>Ø ${number1.format(m.km / weeks)} km je Woche</span>`
+      + volLine(m, splitOf("months", params.value[4]))
+      + `<span>Ø ${number1.format(m.km / weeks)} ${volUnit()} je Woche</span>`
       + `<span class="tt__hint">${blockHint("months", m.start, "diesen Monat")}</span></div>`;
   }
 
@@ -393,8 +499,8 @@
     const partial = end < q.end ? " (bisher)" : "";
     return `<div class="tt"><strong>${quarterName(q.start)}${partial}</strong>`
       + `<span>${shortDate.format(q.start)} – ${shortDate.format(q.end - DAY / 2)}</span>`
-      + `<span><b>${number1.format(q.km)}</b> km · ${q.runs} ${q.runs === 1 ? sp().one : sp().many}</span>`
-      + `<span>Ø ${number1.format(q.km / weeks)} km je Woche</span>`
+      + volLine(q, splitOf("quarters", params.value[4]))
+      + `<span>Ø ${number1.format(q.km / weeks)} ${volUnit()} je Woche</span>`
       + `<span class="tt__hint">${blockHint("quarters", q.start, "dieses Quartal")}</span></div>`;
   }
 
@@ -407,8 +513,8 @@
     const weeks = Math.max(1, (end - y.start) / (7 * DAY));
     const partial = end < y.end ? " (bisher)" : "";
     return `<div class="tt"><strong>${year}${partial}</strong>`
-      + `<span><b>${number1.format(y.km)}</b> km · ${y.runs} ${y.runs === 1 ? sp().one : sp().many}</span>`
-      + `<span>Ø ${number1.format(y.km / weeks)} km je Woche</span>`
+      + volLine(y, splitOf("years", params.value[4]))
+      + `<span>Ø ${number1.format(y.km / weeks)} ${volUnit()} je Woche</span>`
       + `<span class="tt__hint">${blockHint("years", y.start, "dieses Jahr")}</span></div>`;
   }
 
@@ -420,13 +526,14 @@
     if (!String(params.seriesId).startsWith("pts-")) return "";
     const c = state.clusters[params.value[4]];
     if (!c) return "";
-    const zone = state.bands[c.band] ? `<span>${escapeHtml(bandName(state.bands[c.band]))}</span>` : "";
-    const s = sp();
+    const bands = c.sport ? state.laneBands[c.sport] : state.bands;
+    const zone = bands[c.band] ? `<span>${escapeHtml(bandName(bands[c.band]))}</span>` : "";
+    const s = SPORTS[c.sport || state.sport];
     if (c.n === 1) {
       const r = c.members[0];
       // The other running pace, when it differs noticeably (hilly runs).
       const other = useGap() ? r.realPace : r.gapPace;
-      const real = state.sport === "run" && Number.isFinite(other) && Math.abs(other - r.pace) * 60 >= 2
+      const real = r.sport === "run" && Number.isFinite(other) && Math.abs(other - r.pace) * 60 >= 2
         ? ` <span>(${useGap() ? "real" : "höhenbereinigt"} ${fmtPace(other)})</span>` : "";
       return `<div class="tt"><strong>${escapeHtml(dayFormat.format(r.t))}</strong>`
         + `<span>${escapeHtml(r.name)}</span>`
@@ -470,7 +577,8 @@
   function showPopover(runs, point, hint) {
     chart.dispatchAction({ type: "hideTip" });
     const linked = runs.filter(activityUrl);
-    el.popoverTitle.textContent = `${linked.length} ${sp().many}`;
+    const ps = SPORTS[(linked[0] && linked[0].sport) || state.sport];
+    el.popoverTitle.textContent = `${linked.length} ${ps.many}`;
     el.popoverHint.textContent = hint || "";
     el.popoverHint.hidden = !hint;
     el.popoverList.replaceChildren(...linked.map((run) => {
@@ -481,7 +589,7 @@
       a.rel = "noopener noreferrer";
       a.append(dayFormat.format(run.t));
       const meta = document.createElement("span");
-      meta.textContent = `${sp().fmt(run.pace)} ${sp().unit} · ${Math.round(run.hr)} bpm`;
+      meta.textContent = `${SPORTS[run.sport].fmt(run.pace)} ${SPORTS[run.sport].unit} · ${Math.round(run.hr)} bpm`;
       a.append(meta);
       li.append(a);
       return li;
@@ -759,43 +867,200 @@
         emphasis: { disabled: true },
       });
     });
-    defs.push({
-      id: "weeks",
+    return defs.concat(stripDefs(0));
+  }
+
+  // The four strip series, drawn below the grid of axis index `axis` (triathlon: the lowest lane).
+  function stripDefs(axis) {
+    const renderers = { weeks: renderWeek, months: renderMonth, quarters: renderQuarter, years: renderYear };
+    return STRIPS.map((x) => ({
+      id: x.id,
       type: "custom",
-      renderItem: renderWeek,
+      renderItem: renderers[x.id],
       data: [],
+      xAxisIndex: axis,
+      yAxisIndex: axis,
       encode: { x: [0, 1] },
-      clip: false, // the volume strip sits below the plot; renderWeek clips horizontally itself
+      clip: false, // the strips sit below the plot; the renderers clip horizontally themselves
       z: 0,
+    }));
+  }
+
+  // ---- Triathlon: one lane per sport, points coloured and filtered by HR zone ----
+
+  function zoneColor(i) {
+    return `rgb(${Calc.rampAt(theme.ramp, i / 5).join(",")})`;
+  }
+
+  // The zone filter's state as the piecewise visualMap wants it (keys: piece index).
+  function zoneSelected() {
+    return Object.fromEntries(ZONE_NAMES.map((_, i) => [String(i), !state.zonesOff.has(i)]));
+  }
+
+  // The sport's zones; without Garmin zones for it, those from the max HR (the filter needs zones).
+  function laneZones(k) {
+    return state.zonesBySport[k] || Local.zonesFromMax(store.settings.maxHr);
+  }
+
+  // Per lane: context dots, then per zone points and line (13 series), then the strips.
+  const LANE_SERIES = 1 + ZONE_NAMES.length * 2;
+
+  function triSeriesDefs() {
+    const defs = [];
+    LANES.forEach((k, li) => {
+      const axes = { xAxisIndex: li, yAxisIndex: li };
+      defs.push(Object.assign({ id: `context-${k}`, type: "scatter", data: [], symbolSize: 5, silent: true, z: 1, itemStyle: { color: theme.muted, opacity: 0.35 } }, axes));
+      ZONE_NAMES.forEach((zone, z) => {
+        const color = zoneColor(z);
+        const name = `${SPORTS[k].label} ${zone}`;
+        defs.push(Object.assign({
+          id: `pts-${k}-z${z}`, name, type: "scatter", data: [], symbolSize, z: 3, color,
+          itemStyle: { opacity: 0.95, borderColor: theme.surface, borderWidth: 1 },
+          emphasis: { scale: 1.35, itemStyle: { borderColor: theme.text, borderWidth: 2 } },
+        }, axes));
+        defs.push(Object.assign({
+          id: `line-${k}-z${z}`, name, type: "line", data: [], z: 2, silent: true, symbol: "none", color,
+          lineStyle: { color, width: 2, opacity: 0.9 }, emphasis: { disabled: true },
+        }, axes));
+      });
     });
-    defs.push({
-      id: "months",
-      type: "custom",
-      renderItem: renderMonth,
-      data: [],
-      encode: { x: [0, 1] },
-      clip: false,
-      z: 0,
+    return defs.concat(stripDefs(LANES.length - 1));
+  }
+
+  function triScatterIndices() {
+    return LANES.flatMap((_, li) => ZONE_NAMES.map((__, z) => li * LANE_SERIES + 1 + 2 * z));
+  }
+
+  function tooltipOption() {
+    return {
+      trigger: "item",
+      confine: true,
+      backgroundColor: theme.surface2,
+      borderColor: theme.border,
+      textStyle: { color: theme.text, fontSize: 14 },
+      formatter: tooltip,
+    };
+  }
+
+  function triOption() {
+    const b = state.bounds;
+    const l = layout();
+    const narrow = isNarrow();
+    const grids = laneGrids(l);
+    const all = LANES.map((_, i) => i);
+    return {
+      animation: false,
+      backgroundColor: "transparent",
+      textStyle: { fontFamily: FONT, color: theme.text2 },
+      grid: grids,
+      graphic: laneTitles(grids),
+      xAxis: LANES.map((k, i) => ({
+        type: "time",
+        gridIndex: i,
+        min: b.t[0],
+        max: b.t[1],
+        axisLine: { lineStyle: { color: theme.border } },
+        axisTick: { show: false },
+        splitLine: { show: false },
+        // Dates only under the lowest lane (above the strips).
+        axisLabel: i === LANES.length - 1
+          ? { margin: stripBelow() + 8, color: theme.text2, fontSize: 13, hideOverlap: true, formatter: timeLabel(xAxisNow) }
+          : { show: false },
+      })),
+      yAxis: LANES.map((k, i) => {
+        const s = SPORTS[k];
+        return {
+          type: "value",
+          gridIndex: i,
+          min: b.lanes[k][0],
+          max: b.lanes[k][1],
+          inverse: s.inverse, // faster on top in every lane
+          splitNumber: 3,
+          name: narrow ? "" : s.unit,
+          nameLocation: "middle",
+          nameGap: 44,
+          nameTextStyle: { color: theme.text2, fontSize: 12 },
+          axisLine: { show: false },
+          splitLine: { lineStyle: { color: theme.grid } },
+          axisLabel: { color: theme.text2, fontSize: 12, showMinLabel: false, showMaxLabel: false, formatter: s.axisFmt },
+        };
+      }),
+      dataZoom: [
+        Object.assign({}, zoomStyleOf(), l.xZoom, {
+          id: "dzX",
+          type: "slider",
+          xAxisIndex: all,
+          start: state.xPct[0],
+          end: state.xPct[1],
+          minValueSpan: 7 * DAY,
+          labelFormatter: (v) => shortDate.format(v),
+        }),
+        { id: "inX", type: "inside", xAxisIndex: all, filterMode: "none", throttle: 0, minValueSpan: 7 * DAY, zoomOnMouseWheel: false, moveOnMouseMove: true, moveOnMouseWheel: false },
+      ],
+      // Zone filter and colour key in one: each sport with its own zones; a click hides a zone.
+      visualMap: {
+        type: "piecewise",
+        orient: "horizontal",
+        right: narrow ? 8 : 20,
+        top: narrow ? 12 : 18,
+        dimension: 5,
+        seriesIndex: triScatterIndices(),
+        pieces: ZONE_NAMES.map((label, i) => ({ value: i, label, color: zoneColor(i) })),
+        selected: zoneSelected(),
+        selectedMode: "multiple",
+        itemWidth: 14,
+        itemHeight: 10,
+        itemGap: narrow ? 6 : 10,
+        itemSymbol: "roundRect",
+        text: ["", "HF-Zone"],
+        textGap: 8,
+        textStyle: { color: theme.text2, fontSize: 13 },
+        inactiveColor: theme.border,
+        hoverLink: false,
+        outOfRange: { color: theme.muted, opacity: 0.25 },
+      },
+      legend: { show: false, data: [] },
+      tooltip: tooltipOption(),
+      series: triSeriesDefs(),
+    };
+  }
+
+  // Bounds of the lanes: time over the three sports, HR over all, a y extent per sport.
+  function triBounds(runs, all) {
+    const base = Calc.computeBounds(runs, all, SPORTS.run);
+    const lanes = {};
+    for (const k of LANES) {
+      const rs = runs.filter((r) => r.sport === k);
+      lanes[k] = rs.length ? Calc.computeBounds(rs, all, SPORTS[k]).pace : [0, 1];
+    }
+    return { t: base.t, hr: base.hr, pace: lanes.run, lanes };
+  }
+
+  // Lanes: per sport its activities in the zones not filtered out, grouped in time per zone.
+  function recomputeTri() {
+    state.clusters = [];
+    state.filtered = [];
+    const series = [];
+    LANES.forEach((k) => {
+      const bands = state.laneBands[k];
+      const runs = state.runs.filter((r) => r.sport === k && inPaceBounds(r) && !state.zonesOff.has(RunCluster.bandIndex(r.hr, bands)));
+      state.filtered.push(...runs);
+      series.push({ id: `context-${k}`, data: state.group > 1 ? runs.map((r) => [r.t, r.pace]) : [] });
+      const perBand = RunCluster.clusterByBand(runs, bands, state.group, { inverse: SPORTS[k].inverse });
+      perBand.forEach((clusters, z) => {
+        const points = clusters.map((c) => {
+          c.band = z;
+          c.sport = k;
+          state.clusters.push(c);
+          return [c.t, c.pace, c.n, c.hr, state.clusters.length - 1, z];
+        });
+        series.push({ id: `pts-${k}-z${z}`, data: points });
+        series.push({ id: `line-${k}-z${z}`, data: points.length > 1 ? points.map((v) => [v[0], v[1]]) : [] });
+      });
     });
-    defs.push({
-      id: "quarters",
-      type: "custom",
-      renderItem: renderQuarter,
-      data: [],
-      encode: { x: [0, 1] },
-      clip: false,
-      z: 0,
-    });
-    defs.push({
-      id: "years",
-      type: "custom",
-      renderItem: renderYear,
-      data: [],
-      encode: { x: [0, 1] },
-      clip: false,
-      z: 0,
-    });
-    return defs;
+    state.series = series;
+    state.legend = [];
+    chart.setOption({ series }, { silent: true });
   }
 
   function scatterIndices() {
@@ -814,10 +1079,8 @@
   // Slider handle: a rounded bar 16 wide x 40 high (scaled to handleSize, rotated on the y slider).
   const HANDLE_ICON = "path://M4,0h8a4,4,0,0,1,4,4v32a4,4,0,0,1-4,4h-8a4,4,0,0,1-4-4v-32a4,4,0,0,1,4-4z";
 
-  function baseOption() {
-    const b = state.bounds;
-    const l = layout();
-    const zoomStyle = {
+  function zoomStyleOf() {
+    return {
       filterMode: "none",
       realtime: true,
       // Default 100 ms throttling lets the window fall behind the pointer and lose movement.
@@ -836,6 +1099,13 @@
       textStyle: { color: theme.text2, fontSize: 12 },
       showDataShadow: false,
     };
+  }
+
+  function baseOption() {
+    if (isTri()) return triOption();
+    const b = state.bounds;
+    const l = layout();
+    const zoomStyle = zoomStyleOf();
     return {
       animation: false,
       backgroundColor: "transparent",
@@ -957,14 +1227,7 @@
         pageIconColor: theme.text2,
         pageIconInactiveColor: theme.border,
       }, l.legend),
-      tooltip: {
-        trigger: "item",
-        confine: true,
-        backgroundColor: theme.surface2,
-        borderColor: theme.border,
-        textStyle: { color: theme.text, fontSize: 14 },
-        formatter: tooltip,
-      },
+      tooltip: tooltipOption(),
       series: seriesDefs(),
     };
   }
@@ -995,6 +1258,13 @@
   }
 
   function onHrRange(params) {
+    if (isTri() && params.selected && !Array.isArray(params.selected)) {
+      // Zone filter (piecewise): keys are the piece indices.
+      state.zonesOff = new Set(ZONE_NAMES.map((_, i) => i).filter((i) => params.selected[String(i)] === false));
+      scheduleRecompute();
+      scheduleSave();
+      return;
+    }
     if (Array.isArray(params.selected)) {
       // Handles at the ends of the bar mean "no filter", so newer runs outside the old range stay visible.
       state.hrRange = RunView.normalizeHr([params.selected[0], params.selected[1]], state.bounds.hr);
@@ -1007,10 +1277,14 @@
   // zooming are pure view changes that ECharts redraws itself within the same frame.
   function recompute() {
     state.dataFrame = 0;
+    syncLevels();
+    if (isTri()) {
+      recomputeTri();
+      updateStats();
+      return;
+    }
     const hr = hrRange();
     state.filtered = state.runs.filter((r) => r.hr >= hr[0] && r.hr <= hr[1] && inPaceBounds(r));
-
-    syncLevels();
 
     const perBand = RunCluster.clusterByBand(state.filtered, state.bands, state.group, { inverse: sp().inverse });
     state.clusters = [];
@@ -1042,7 +1316,9 @@
     const t = windowValues(state.xPct, state.bounds.t);
     const p = windowValues(state.yPct, state.bounds.pace);
     const hr = hrRange();
-    const visible = RunCluster.filterRuns(state.filtered, { t, pace: p, hr });
+    const visible = isTri()
+      ? state.filtered.filter((r) => r.t >= t[0] && r.t <= t[1])
+      : RunCluster.filterRuns(state.filtered, { t, pace: p, hr });
     const s = sp();
     // Settings, "Aktuelle Ansicht": what is visible and when (the rest is on the chart itself).
     const outliers = state.outliers ? `, ${state.outliers} außerhalb der Achse` : "";
@@ -1085,6 +1361,15 @@
     state.group = 1;
     state.yWindows = {};
     state.hiddenBands.clear(); // legendAllSelect emits legendselectall, not legendselectchanged
+    state.zonesOff.clear();
+    if (isTri()) {
+      state.hrRange = null;
+      chart.setOption({ visualMap: { selected: zoneSelected() } });
+      chart.dispatchAction({ type: "dataZoom", dataZoomId: "dzX", start: 0, end: 100 });
+      scheduleRecompute();
+      saveView();
+      return;
+    }
     chart.dispatchAction({ type: "dataZoom", dataZoomId: "dzX", start: 0, end: 100 });
     chart.dispatchAction({ type: "dataZoom", dataZoomId: "dzY", start: 0, end: 100 });
     chart.dispatchAction({ type: "selectDataRange", visualMapIndex: 0, selected: state.bounds.hr.slice() });
@@ -1123,6 +1408,7 @@
     state.hrRange = view.hrRange;
     state.group = view.group;
     state.hiddenBands = new Set(view.hiddenBands);
+    state.zonesOff = new Set(view.zonesOff);
   }
 
   // ---- Legend (HR zones on/off), kept by band key because names contain bpm ----
@@ -1237,7 +1523,8 @@
     const box = el.chart.getBoundingClientRect();
     const x = e.clientX - box.left;
     const y = e.clientY - box.top;
-    return chart.containPixel("grid", [x, y]) ? [x, y] : null;
+    const grids = isTri() ? LANES.map((_, i) => i) : [0];
+    return grids.some((i) => chart.containPixel({ gridIndex: i }, [x, y])) ? [x, y] : null;
   }
 
   function queueZoom(delta, at, pace) {
@@ -1285,6 +1572,7 @@
     let y = state.yPct;
     // Content follows like a scrolled page: positive dx -> later dates, positive dy -> slower pace (y is inverted).
     if (wheel.dx) x = RunView.panWindow(x, (wheel.dx / g.width) * (x[1] - x[0]));
+    if (isTri()) { wheel.dy = 0; if (wheel.zoomPace) wheel.zoom = 0; } // lanes: no y window
     // A non-inverted axis (bike speed) has its larger values on top: scrolling down lowers them.
     const ySign = sp().inverse ? 1 : -1;
     if (wheel.dy) y = RunView.panWindow(y, ySign * (wheel.dy / g.height) * (y[1] - y[0]));
@@ -1724,7 +2012,7 @@
   }
 
   function currentZones() {
-    return zonesFor(state.sport);
+    return zonesFor(isTri() ? "run" : state.sport);
   }
 
   // Shows the local runs, or demo data while no key is set.
@@ -1762,13 +2050,25 @@
   }
 
   function inPaceBounds(r) {
-    return r.pace >= state.bounds.pace[0] && r.pace <= state.bounds.pace[1];
+    const b = state.bounds.lanes ? state.bounds.lanes[r.sport] : state.bounds.pace;
+    return r.pace >= b[0] && r.pace <= b[1];
   }
 
   const rebaseWindow = Calc.rebaseWindow;
 
   function createChart() {
     chart = echarts.init(el.chart, null, { renderer: "canvas" });
+    // Lanes: any option update re-merges the piecewise visualMap, which then forgets which zones
+    // are off (all chips active again while the points stay filtered). Every update carries the
+    // selection along.
+    const setOption = chart.setOption.bind(chart);
+    chart.setOption = (opt, ...rest) => {
+      const vm = opt && opt.visualMap;
+      if (isTri() && opt && state.bounds && state.bounds.lanes && !Array.isArray(vm) && !(vm && vm.selected)) {
+        opt = Object.assign({}, opt, { visualMap: Object.assign({}, vm, { selected: zoneSelected() }) });
+      }
+      return setOption(opt, ...rest);
+    };
     chart.setOption(baseOption());
     chart.on("datazoom", onDataZoom);
     chart.on("finished", positionGrip); // the plot's bottom moves with layout, strips and resizes
@@ -1794,6 +2094,18 @@
     let narrow = isNarrow();
     new ResizeObserver(() => {
       chart.resize();
+      if (isTri() && state.bounds) {
+        // Lanes follow the height; another width class rebuilds the whole option.
+        if (isNarrow() !== narrow) {
+          narrow = !narrow;
+          chart.setOption(baseOption(), { notMerge: true });
+          chart.setOption({ series: state.stripSeries });
+          recompute();
+        } else {
+          chart.setOption(gridOption());
+        }
+        return;
+      }
       if (isNarrow() !== narrow) {
         narrow = !narrow;
         const l = layout();
@@ -1838,12 +2150,15 @@
   // Builds the chart for state.sport from the preloaded activities. sportChanged: the y window
   // comes from that sport's own saved window instead of the current one.
   function showSport(sportChanged) {
-    const runs = state.all.filter((r) => r.sport === state.sport);
-    const bounds = computeBounds(runs, state.all);
+    const tri = isTri();
+    const runs = tri ? state.all.filter((r) => LANES.includes(r.sport)) : state.all.filter((r) => r.sport === state.sport);
+    const bounds = tri ? triBounds(runs, state.all) : computeBounds(runs, state.all);
+    // Lanes or one plot: another chart layout, rebuilt from state.
+    const rebuild = Boolean(chart && state.bounds) && (tri || Boolean(state.bounds.lanes));
     el.empty.hidden = true;
     if (chart && state.bounds) {
       state.xPct = rebaseWindow(state.xPct, state.bounds.t, bounds.t);
-      state.yPct = sportChanged
+      state.yPct = sportChanged || state.bounds.lanes
         ? RunView.decodeWindow(state.yWindows[state.sport], bounds.pace)
         : rebaseWindow(state.yPct, state.bounds.pace, bounds.pace);
       if (state.hrRange) {
@@ -1856,17 +2171,22 @@
     state.bounds = bounds;
     state.outliers = runs.filter((r) => !inPaceBounds(r)).length;
     const s = sp();
-    // Weekly volume counts every activity of the sport (independent of the HR filter): the training load.
-    state.weeks = RunCluster.weeklyVolume(runs);
+    // Weekly volume counts every activity of the sport (independent of the HR filter): the training
+    // load. Triathlon: hours (km of different sports don't add up), split by sport per block.
+    const vol = tri ? runs.map((r) => ({ t: r.t, distance: (r.duration || 0) / 60 })) : runs;
+    state.weeks = RunCluster.weeklyVolume(vol);
     state.volumeRef = Calc.stripRef(state.weeks.map((w) => w.km), s.weekRef);
-    state.months = RunCluster.monthlyVolume(runs);
+    state.months = RunCluster.monthlyVolume(vol);
     state.monthRef = Calc.stripRef(state.months.map((m) => m.km), s.monthRef);
-    state.quarters = RunCluster.quarterlyVolume(runs);
+    state.quarters = RunCluster.quarterlyVolume(vol);
     state.quarterRef = Calc.stripRef(state.quarters.map((q) => q.km), s.quarterRef);
-    state.years = RunCluster.yearlyVolume(runs);
+    state.years = RunCluster.yearlyVolume(vol);
     state.yearRef = Calc.yearRef(state.years.map((y) => y.km), s.yearRef);
-    state.zones = state.zonesBySport[state.sport] || null;
-    const bands = RunCluster.hrBands(state.zones, bounds.hr[0], bounds.hr[1]);
+    for (const x of STRIPS) state.split[x.id] = tri ? Calc.sportHours(state[x.id], runs, LANES) : [];
+    state.laneBands = {};
+    if (tri) for (const k of LANES) state.laneBands[k] = RunCluster.hrBands(laneZones(k), bounds.hr[0], bounds.hr[1]);
+    state.zones = tri ? null : state.zonesBySport[state.sport] || null;
+    const bands = tri ? [] : RunCluster.hrBands(state.zones, bounds.hr[0], bounds.hr[1]);
     const bandsChanged = bands.map((b) => `${b.key}:${b.lo}:${b.hi}`).join() !== state.bands.map((b) => `${b.key}:${b.lo}:${b.hi}`).join();
     state.bands = bands;
     state.rows = stripRows();
@@ -1875,6 +2195,9 @@
     if (!chart) {
       restoreView();
       createChart();
+      chart.setOption({ series: stripSeries });
+    } else if (rebuild) {
+      chart.setOption(baseOption(), { notMerge: true });
       chart.setOption({ series: stripSeries });
     } else {
       if (bandsChanged) {
@@ -1892,7 +2215,9 @@
         ],
       });
     }
-    el.chart.setAttribute("aria-label", `${s.label}: ${s.many} nach Datum und ${s.metric}, gefärbt nach durchschnittlicher Herzfrequenz`);
+    el.chart.setAttribute("aria-label", tri
+      ? "Triathlon: Schwimmen, Rad und Laufen untereinander nach Datum und Tempo, gefärbt nach HF-Zone"
+      : `${s.label}: ${s.many} nach Datum und ${s.metric}, gefärbt nach durchschnittlicher Herzfrequenz`);
     recompute();
     renderVolumeKey();
     scheduleSave();
@@ -1912,12 +2237,19 @@
     state.rows = stripRows();
     state.stripSeries = stripData();
     const l = layout();
-    chart.setOption({
-      grid: l.grid,
-      dataZoom: [Object.assign({ id: "dzY" }, l.yZoom)],
-      xAxis: { axisLabel: { margin: stripBelow() + 8 } },
-      series: state.stripSeries,
-    });
+    if (isTri()) {
+      chart.setOption(Object.assign(gridOption(l), {
+        xAxis: LANES.map((_, i) => (i === LANES.length - 1 ? { axisLabel: { margin: stripBelow() + 8 } } : {})),
+        series: state.stripSeries,
+      }));
+    } else {
+      chart.setOption({
+        grid: l.grid,
+        dataZoom: [Object.assign({ id: "dzY" }, l.yZoom)],
+        xAxis: { axisLabel: { margin: stripBelow() + 8 } },
+        series: state.stripSeries,
+      });
+    }
     for (const fn of viewListeners) fn(); // export preview
   }
 
@@ -1927,7 +2259,7 @@
 
   function positionGrip() {
     if (!chart || !state.bounds || !state.runs.length) { grip.hidden = true; return; }
-    const grid = chart.getModel().getComponent("grid");
+    const grid = chart.getModel().getComponent("grid", isTri() ? LANES.length - 1 : 0);
     const rect = grid && grid.coordinateSystem && grid.coordinateSystem.getRect();
     if (!rect) return;
     grip.hidden = false;
@@ -1998,14 +2330,18 @@
   // ---- Sport switch (run / bike / swim): all sports are loaded, switching only redraws ----
 
   function renderSports(all) {
-    const counts = { run: 0, bike: 0, swim: 0 };
+    const counts = { run: 0, bike: 0, swim: 0, tri: 0 };
     for (const r of all) counts[r.sport] += 1;
+    // Triathlon needs at least two of the three sports.
+    if (SPORT_KEYS.filter((k) => counts[k]).length >= 2) counts.tri = counts.run + counts.bike + counts.swim;
     for (const button of el.sports.querySelectorAll("[data-sport]")) {
       const k = button.dataset.sport;
       const n = counts[k];
       button.disabled = !n;
       button.setAttribute("aria-pressed", String(k === state.sport && n > 0));
-      button.title = n ? `${SPORTS[k].label} · ${n} ${n === 1 ? SPORTS[k].one : SPORTS[k].many}` : `${SPORTS[k].label} · keine Aktivitäten mit HF`;
+      button.title = k === TRI
+        ? n ? "Triathlon: Schwimmen, Rad und Laufen untereinander" : "Triathlon: braucht Aktivitäten in mindestens zwei Sportarten"
+        : n ? `${SPORTS[k].label} · ${n} ${n === 1 ? SPORTS[k].one : SPORTS[k].many}` : `${SPORTS[k].label} · keine Aktivitäten mit HF`;
     }
     el.sports.hidden = false;
     return counts;
@@ -2015,7 +2351,7 @@
     if (!SPORTS[sport] || sport === state.sport || !chart || !state.bounds) return;
     hidePopover();
     chart.dispatchAction({ type: "hideTip" });
-    state.yWindows[state.sport] = RunView.encodeWindow(state.yPct, state.bounds.pace);
+    if (!isTri()) state.yWindows[state.sport] = RunView.encodeWindow(state.yPct, state.bounds.pace);
     state.block = null; // another axis: the block zoom ends where it is
     state.sport = sport;
     renderSports(state.all);
@@ -2044,7 +2380,9 @@
     const t = windowValues(state.xPct, state.bounds.t);
     const hr = hrRange();
     const parts = [s.label, `${shortDate.format(t[0])} – ${shortDate.format(t[1])}`];
-    if (state.hrRange) parts.push(`HF ${Math.round(hr[0])}–${Math.round(hr[1])}`);
+    if (isTri() && state.zonesOff.size) {
+      parts.push(`HF-Zonen ${ZONE_NAMES.filter((_, i) => !state.zonesOff.has(i)).join(", ")}`);
+    } else if (!isTri() && state.hrRange) parts.push(`HF ${Math.round(hr[0])}–${Math.round(hr[1])}`);
     if (state.group > 1) parts.push(`${state.group} ${s.many} je Punkt`);
     return parts.join(" · ");
   }
@@ -2058,6 +2396,7 @@
   // Option for an offscreen chart: same data, windows, HR filter, zones and cluster as on screen.
   // Axes take the window as min/max, so no dataZoom is needed; legend, HR scale and km strip stay.
   function exportOption({ title }) {
+    if (isTri()) return exportTriOption({ title });
     const s = sp();
     const b = state.bounds;
     const t = windowValues(state.xPct, b.t);
@@ -2115,6 +2454,49 @@
     return opt;
   }
 
+  // Lanes export: the same three lanes at 1280x720, the time window as axis extent, the zone key
+  // top right and a sport key instead of the km ramps.
+  function exportTriOption({ title }) {
+    const b = state.bounds;
+    const t = windowValues(state.xPct, b.t);
+    const opt = baseOption();
+    const top = title ? 96 : 56;
+    const left = 92;
+    const right = 32;
+    delete opt.dataZoom;
+    opt.backgroundColor = theme.bg;
+    opt.tooltip = { show: false };
+    const grids = Calc.lanes(top, stripBelow() + 62, EXPORT_H, LANES.length, LANE_GAP)
+      .map((g) => ({ left, right, top: g.top, height: g.height }));
+    opt.grid = grids;
+    opt.xAxis = opt.xAxis.map((x, i) => Object.assign({}, x, {
+      min: t[0],
+      max: t[1],
+      axisLabel: i === LANES.length - 1 ? Object.assign({}, x.axisLabel, { formatter: timeLabel(() => ({ span: t[1] - t[0] })) }) : x.axisLabel,
+    }));
+    opt.yAxis = opt.yAxis.map((y) => Object.assign({}, y, { name: y.name || SPORTS[LANES[opt.yAxis.indexOf(y)]].unit }));
+    Object.assign(opt.visualMap, { right, top: title ? 26 : 18 });
+    const graphic = laneTitles(grids);
+    if (title) {
+      opt.title = { text: title, left, top: 20, textStyle: { color: theme.text, fontSize: 22, fontWeight: 600, fontFamily: FONT } };
+    }
+    const data = new Map(state.series.map((x) => [x.id, x.data]));
+    for (const x of stripData()) data.set(x.id, x.data);
+    opt.series = opt.series.map((x) => Object.assign({}, x, { data: data.get(x.id) || [], silent: true }));
+    // Sport key (strip colours) bottom right.
+    const y0 = EXPORT_H - 20;
+    LANES.slice().reverse().forEach((k, i) => {
+      const x = EXPORT_W - right - 110 - i * 120;
+      graphic.push(
+        { type: "rect", shape: { x, y: y0 - 5, width: 12, height: 10, r: 2 }, style: { fill: theme.sport[k] } },
+        { type: "text", x: x + 18, y: y0, style: { text: SPORTS[k].label, fill: theme.text2, font: `13px ${FONT}`, verticalAlign: "middle" } },
+      );
+    });
+    graphic.push({ type: "text", x: EXPORT_W - right - 110 - LANES.length * 120 + 100, y: y0, style: { text: "Stunden", fill: theme.text2, font: `13px ${FONT}`, align: "right", verticalAlign: "middle" } });
+    opt.graphic = graphic;
+    return opt;
+  }
+
   // API for the settings dialog and wizard (settings.js).
   const LaufApp = {
     get key() { return store.key; },
@@ -2161,6 +2543,8 @@
       runs: state.runs,
       window: windowValues(state.xPct, state.bounds.t),
       zones: state.zones,
+      laneZones: isTri() ? Object.fromEntries(LANES.map((k) => [k, laneZones(k)])) : null,
+      sportInfo: SPORTS,
       garminZones: store.settings.garminZones,
       units: store.settings.units,
     } : null),

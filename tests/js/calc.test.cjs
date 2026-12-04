@@ -269,3 +269,19 @@ test("hover: bin text, per-week note and the comparison's normal level", () => {
   assert.equal(C.hoverText({ format: "num0", sum: true, better: "up" }, 5, 3.6, run, "davor", week).second, "30.11.–06.12. · davor Ø 3,6 je Woche");
   assert.equal(C.hoverText({ format: "km", better: "up", refWeekly: true }, 18, 21.25, run, "davor", week).second, "30.11.–06.12. · davor Ø 21,3 je Woche");
 });
+
+test("triathlon: lanes share the plot, hours per sport per block", () => {
+  assert.deepEqual(C.lanes(64, 136, 800, 3, 16), [{ top: 64, height: 189.33333333333334 }, { top: 269.33333333333337, height: 189.33333333333334 }, { top: 474.6666666666667, height: 189.33333333333334 }]);
+  const l = C.lanes(64, 136, 800, 3, 16);
+  assert.ok(Math.abs(l[2].top + l[2].height - (800 - 136)) < 1e-9); // the last lane ends where the strips start
+  assert.equal(C.lanes(64, 136, 200, 3, 16)[0].height, 24); // never thinner than 24 px
+  const blocks = [{ start: 0, end: 10 }, { start: 10, end: 20 }, { start: 20, end: 30 }];
+  const runs = [
+    { t: 0, sport: "run", duration: 60 }, { t: 9.9, sport: "bike", duration: 90 }, { t: 10, sport: "swim", duration: 30 },
+    { t: 25, sport: "run", duration: 45 }, { t: 25, sport: "yoga", duration: 60 }, { t: 35, sport: "run", duration: 60 }, { t: 5, sport: "run", duration: 0 },
+  ];
+  assert.deepEqual(C.sportHours(blocks, runs, ["swim", "bike", "run"]), [
+    { swim: 0, bike: 1.5, run: 1 }, { swim: 0.5, bike: 0, run: 0 }, { swim: 0, bike: 0, run: 0.75 },
+  ]);
+  assert.deepEqual([C.hoursText(6.54), C.hoursText(12.4), C.hoursText(0)], ["6,5", "12", "0"]);
+});
