@@ -191,6 +191,51 @@
     return lo.map((v, k) => Math.round(v + (hi[k] - v) * f));
   }
 
+  // HSL of [r, g, b] (h in degrees, s and l in [0, 1]) and back to "#rrggbb".
+  function rgbToHsl([r, g, b]) {
+    r /= 255; g /= 255; b /= 255;
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    const l = (max + min) / 2;
+    const d = max - min;
+    if (d === 0) return [0, 0, l];
+    const sat = d / (1 - Math.abs(2 * l - 1));
+    let h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    h *= 60;
+    return [h < 0 ? h + 360 : h, sat, l];
+  }
+
+  function hslToHex([h, sat, l]) {
+    const c = (1 - Math.abs(2 * l - 1)) * sat;
+    const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+    const m = l - c / 2;
+    const [r, g, b] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+    return `#${[r, g, b].map((v) => Math.round((v + m) * 255).toString(16).padStart(2, "0")).join("")}`;
+  }
+
+  // A ramp with `steps` colours between each pair of stops, interpolated along the hue (shortest
+  // way round). Charts blend neighbouring colours in RGB, where blue and yellow meet in a muddy
+  // grey; through the hue the way leads over cyan and green and stays clear.
+  function hueRamp(stops, steps = 4) {
+    const out = [];
+    for (let i = 0; i < stops.length - 1; i++) {
+      const a = rgbToHsl(hexToRgb(stops[i]));
+      const b = rgbToHsl(hexToRgb(stops[i + 1]));
+      let dh = b[0] - a[0];
+      if (dh > 180) dh -= 360;
+      if (dh < -180) dh += 360;
+      out.push(stops[i].toLowerCase());
+      for (let k = 1; k <= steps; k++) {
+        const f = k / (steps + 1);
+        // A little less saturation inside a transition: no neon between the stops.
+        const calm = 1 - 0.3 * Math.sin(Math.PI * f);
+        out.push(hslToHex([(a[0] + dh * f + 360) % 360, (a[1] + (b[1] - a[1]) * f) * calm, a[2] + (b[2] - a[2]) * f]));
+      }
+    }
+    out.push(stops[stops.length - 1].toLowerCase());
+    return out;
+  }
+
   // Strip colour: km relative to the reference on the ramp; null (no cell colour) without km.
   function volumeColor(km, ref, ramp) {
     if (!(km > 0)) return null;
@@ -359,7 +404,7 @@
 
   const api = {
     DAY, MONTHS, fmtPace, windowValues, pctOf, quantile, stripRef, yearRef, computeBounds, rebaseWindow,
-    pickPace, optionalNumber, parseRuns, stripRows, symbolSize, hexToRgb, rampAt, volumeColor,
+    pickPace, optionalNumber, parseRuns, stripRows, symbolSize, hexToRgb, rampAt, hueRamp, volumeColor,
     shiftUnit, blockRange, presetEnd, canStep, quarterName, blockLabel, blockLabelShort,
     show, changeText, binText, hoverText, lanes, sportHours, hoursText,
   };

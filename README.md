@@ -218,8 +218,10 @@ GitHub Light (hell), angelehnt an die bekannten Editor-Themes, mit kräftigen Fa
 Gewählt in den Einstellungen unter „Darstellung“, gespeichert im Browser unter
 `laufanalyse.theme` (eigener Schlüssel, Garmin-Schlüssel und Einstellungen bleiben
 unberührt). Das Schema gilt auch für Exporte. Die Farben sind CSS-Variablen je
-`[data-theme]` in `app.css`; die HF-Skala wird auf dunklen Schemata nach oben heller,
-auf hellen dunkler.
+`[data-theme]` in `app.css`. Die HF-Skala läuft in jedem Schema von Blau (niedrig) über
+Gelb (Mitte) und Orange zu dunklem Rot (hoch); die Übergänge dazwischen werden über den
+Farbton aufgefüllt (Blau → Cyan → Grün → Gelb statt eines grauen Mischtons). Die Zonen
+im Triathlon liegen auf festen Punkten: Z3 ist das Gelb, Z2 das Grün davor.
 
 ## Lokal entwickeln
 

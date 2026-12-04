@@ -101,7 +101,8 @@
       accent3: token("--accent-3"),
       accent4: token("--accent-4"),
       weekLine: token("--week-line"),
-      ramp: ["--hr-1", "--hr-2", "--hr-3", "--hr-4", "--hr-5"].map(token),
+      // The five stops, filled in along the hue (blue -> yellow over green, not grey).
+      ramp: Calc.hueRamp(["--hr-1", "--hr-2", "--hr-3", "--hr-4", "--hr-5"].map(token)),
       sport: { swim: token("--sport-swim"), bike: token("--sport-bike"), run: token("--sport-run") },
     });
     const accent = hexToRgb(theme.accent);
@@ -888,8 +889,11 @@
 
   // ---- Triathlon: one lane per sport, points coloured and filtered by HR zone ----
 
+  // <Z1 .. Z5 on the HR ramp: the stops (blue, light blue, yellow, orange, red), Z2 the green
+  // between light blue and yellow, so Z3 is exactly the yellow middle.
+  const ZONE_AT = [0, 0.25, 0.375, 0.5, 0.75, 1];
   function zoneColor(i) {
-    return `rgb(${Calc.rampAt(theme.ramp, i / 5).join(",")})`;
+    return `rgb(${Calc.rampAt(theme.ramp, ZONE_AT[i]).join(",")})`;
   }
 
   // The zone filter's state as the piecewise visualMap wants it (keys: piece index).

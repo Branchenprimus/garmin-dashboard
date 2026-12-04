@@ -285,3 +285,17 @@ test("triathlon: lanes share the plot, hours per sport per block", () => {
   ]);
   assert.deepEqual([C.hoursText(6.54), C.hoursText(12.4), C.hoursText(0)], ["6,5", "12", "0"]);
 });
+
+test("hueRamp: stops kept, blue to yellow over green instead of grey", () => {
+  const stops = ["#3358ff", "#4cb8ff", "#ffd83a", "#ff5f1f", "#d61c2c"];
+  const r = C.hueRamp(stops, 4);
+  assert.equal(r.length, 4 * 5 + 1);
+  for (let i = 0; i < stops.length; i++) assert.equal(r[i * 5], stops[i].toLowerCase());
+  // Midway between light blue and yellow: clearly coloured (green), not a grey.
+  const [cr, cg, cb] = C.hexToRgb(r[7]);
+  assert.ok(cg > cr && cg > cb, r[7]);
+  assert.ok(Math.max(cr, cg, cb) - Math.min(cr, cg, cb) > 80, r[7]);
+  // Plain RGB blending would be greyish there.
+  const [mr, mg, mb] = C.rampAt(stops, 0.375);
+  assert.ok(Math.max(mr, mg, mb) - Math.min(mr, mg, mb) < 110);
+});
