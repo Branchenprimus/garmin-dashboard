@@ -9,7 +9,7 @@
   <link rel="icon" href="/static/favicon-32.png" type="image/png" sizes="32x32">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
   <script src="/static/theme.js?v=1"></script>
-  <link rel="stylesheet" href="/static/app.css?v=53">
+  <link rel="stylesheet" href="/static/app.css?v=54">
 </head>
 <body>
   <header class="bar">
@@ -35,14 +35,6 @@
       </div>
     </div>
     <div class="bar__tools">
-      <div class="volume-key" id="volume-key" title="Klick auf einen Wochen-, Monats-, Quartals- oder Jahresblock unter dem Diagramm zoomt darauf, erneuter Klick zurück" hidden>
-        <span class="volume-key__item" data-unit="week"><span class="volume-key__name">Wochen-km</span><span>0</span><span class="volume-key__ramp" data-ramp="week" aria-hidden="true"></span><span data-max="week"></span></span>
-        <span class="volume-key__item" data-unit="month"><span class="volume-key__name">Monats-km</span><span>0</span><span class="volume-key__ramp" data-ramp="month" aria-hidden="true"></span><span data-max="month"></span></span>
-        <span class="volume-key__item" data-unit="quarter"><span class="volume-key__name">Quartals-km</span><span>0</span><span class="volume-key__ramp" data-ramp="quarter" aria-hidden="true"></span><span data-max="quarter"></span></span>
-        <span class="volume-key__item" data-unit="year"><span class="volume-key__name">Jahres-km</span><span>0</span><span class="volume-key__ramp" data-ramp="year" aria-hidden="true"></span><span data-max="year"></span></span>
-        <span class="volume-key__item volume-key__sports" data-unit="sports" hidden><span class="volume-key__name">Stunden</span><span class="volume-key__sport" data-sport="swim"><i></i>Schwimmen</span><span class="volume-key__sport" data-sport="bike"><i></i>Rad</span><span class="volume-key__sport" data-sport="run"><i></i>Laufen</span></span>
-        <button type="button" class="volume-key__more" id="volume-key-more" aria-controls="volume-pop" aria-expanded="false" hidden><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2 4h12M2 8h9M2 12h6"/></svg><span id="volume-key-count"></span></button>
-      </div>
       <div class="tools">
       <button type="button" class="button tool tool--insights" id="open-insights" aria-label="Entwicklung" title="Entwicklung: Kennzahlen im Zeitfenster gegenüber davor" aria-controls="panel" aria-expanded="false">
         <span class="tool__label" aria-hidden="true"><span>Entwicklung</span></span>
@@ -106,7 +98,7 @@
                   <button type="button" class="chip" data-mode="mom" title="Derselbe Zeitraum einen Monat früher">Vormonat</button>
                   <button type="button" class="chip" data-mode="wow" title="Derselbe Zeitraum eine Woche früher">Vorwoche</button>
                 </span>
-                <button type="button" class="chip is-off" data-mode="custom" title="Selbst gezogener Vergleichszeitraum; eine andere Pille setzt zurück">Custom</button>
+                <button type="button" class="chip" data-mode="custom" title="Vergleichszeitraum festhalten: bleibt auf seinen Daten, das Zeitfenster lässt sich frei verschieben. Eine andere Pille setzt zurück">Custom</button>
                 <button type="button" class="info-btn" id="cmp-info-btn" aria-expanded="false" aria-controls="cmp-info" aria-label="Erklärung der Vergleiche" title="Erklärung der Vergleiche">i</button>
               </div>
               <div class="cmp__info" id="cmp-info" role="dialog" aria-label="Erklärung der Vergleiche" hidden>
@@ -115,7 +107,7 @@
                   <dt>Basis</dt><dd>dreimal so lang direkt vor dem Fenster – stabil bei kurzen Fenstern.</dd>
                   <dt>davor</dt><dd>gleich lang direkt vor dem Fenster.</dd>
                   <dt>Vorjahr · Vorquartal · Vormonat · Vorwoche</dt><dd>derselbe Zeitraum ein Jahr, Quartal, Monat oder eine Woche früher. Ist das Fenster länger, springt es beim Klick auf die letzten 7 Tage, den letzten Monat bzw. die letzten 3 Monate bis heute.</dd>
-                  <dt>Custom</dt><dd>Vergleichsbalken im Zeitstrahl ziehen; bleibt auf festen Daten, eine Pille setzt zurück.</dd>
+                  <dt>Custom</dt><dd>hält den aktuellen Vergleichszeitraum auf seinen Daten fest, das Zeitfenster lässt sich dann frei verschieben. Auch durch Ziehen des Vergleichsbalkens. Eine andere Pille setzt zurück.</dd>
                   <dt>Kacheln</dt><dd>alle Aktivitäten der Sportart im Zeitfenster, unabhängig vom HF-Filter. Grün besser, rot schlechter; Pfeile nur bei Änderungen über der üblichen Schwankung. Der Verlauf zeigt die Wochen im Fenster.</dd>
                 </dl>
               </div>
@@ -261,6 +253,18 @@
               <p class="setting__hint">Gilt überall: Zoom-Knöpfe oben, Leisten unter dem Diagramm und Vergleiche in „Entwicklung“ (Vorwoche … Vorjahr). Mindestens eine bleibt an.</p>
             </section>
 
+            <section class="dialog__section" aria-labelledby="s-legend">
+              <h3 id="s-legend">Legende</h3>
+              <div class="volume-key" id="volume-key" hidden>
+                <span class="volume-key__item" data-unit="week"><span class="volume-key__name">Wochen-km</span><span>0</span><span class="volume-key__ramp" data-ramp="week" aria-hidden="true"></span><span data-max="week"></span></span>
+                <span class="volume-key__item" data-unit="month"><span class="volume-key__name">Monats-km</span><span>0</span><span class="volume-key__ramp" data-ramp="month" aria-hidden="true"></span><span data-max="month"></span></span>
+                <span class="volume-key__item" data-unit="quarter"><span class="volume-key__name">Quartals-km</span><span>0</span><span class="volume-key__ramp" data-ramp="quarter" aria-hidden="true"></span><span data-max="quarter"></span></span>
+                <span class="volume-key__item" data-unit="year"><span class="volume-key__name">Jahres-km</span><span>0</span><span class="volume-key__ramp" data-ramp="year" aria-hidden="true"></span><span data-max="year"></span></span>
+                <span class="volume-key__item volume-key__sports" data-unit="sports" hidden><span class="volume-key__name">Stunden</span><span class="volume-key__sport" data-sport="swim"><i></i>Schwimmen</span><span class="volume-key__sport" data-sport="bike"><i></i>Rad</span><span class="volume-key__sport" data-sport="run"><i></i>Laufen</span></span>
+              </div>
+              <p class="setting__hint">Farben der Leisten unter dem Diagramm (heller = weniger, „+“ = ab diesem Wert volle Farbe). Klick auf einen Block zoomt darauf, erneuter Klick zurück.</p>
+            </section>
+
             <section class="dialog__section" aria-labelledby="s-theme">
               <h3 id="s-theme">Darstellung</h3>
               <div class="themes" id="themes" role="radiogroup" aria-labelledby="s-theme"></div>
@@ -314,13 +318,6 @@
   </div>
 
 
-  <div class="popover volume-pop" id="volume-pop" role="dialog" aria-labelledby="volume-pop-title" hidden>
-    <div class="popover__head">
-      <strong id="volume-pop-title">Legende</strong>
-      <button type="button" class="popover__close" id="volume-pop-close" aria-label="Schließen">×</button>
-    </div>
-    <div class="volume-pop__list" id="volume-pop-list"></div>
-  </div>
 
   <dialog class="dialog wizard" id="wizard" aria-labelledby="wizard-title">
     <div class="dialog__head">
@@ -378,10 +375,10 @@
   <script src="/static/datastore.js?v=1"></script>
   <script src="/static/trends.js?v=14"></script>
   <script src="/static/calc.js?v=7"></script>
-  <script src="/static/app.js?v=48"></script>
-  <script src="/static/panel.js?v=1"></script>
+  <script src="/static/app.js?v=49"></script>
+  <script src="/static/panel.js?v=2"></script>
   <script src="/static/settings.js?v=9"></script>
   <script src="/static/export.js?v=3"></script>
-  <script src="/static/insights.js?v=28"></script>
+  <script src="/static/insights.js?v=29"></script>
 </body>
 </html>

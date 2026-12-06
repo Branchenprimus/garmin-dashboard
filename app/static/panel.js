@@ -118,7 +118,8 @@
 
   const saved = Local.load("panel");
   handle.setAttribute("aria-valuemin", String(MIN_W));
-  setWidth(saved && Number.isFinite(saved.w) ? saved.w : DEFAULT_W, false);
+  // Never dragged: a third of the window (at least the default), so the chart keeps two thirds.
+  setWidth(saved && Number.isFinite(saved.w) ? saved.w : Math.max(DEFAULT_W, window.innerWidth / 3), false);
   panel.setAttribute("inert", "");
 
   window.Panel = {

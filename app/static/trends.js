@@ -539,6 +539,19 @@
     return { t0, t1, clip };
   }
 
+  // The sparkline points' periods [a, b) of the window [t0, t1): weeks, at most MAX_BINS.
+  function binsOf(t0, t1) {
+    const nb = Math.max(1, Math.min(MAX_BINS, Math.round((t1 - t0) / WEEK)));
+    const binW = (t1 - t0) / nb;
+    return Array.from({ length: nb }, (_, i) => [t0 + i * binW, t0 + (i + 1) * binW]);
+  }
+
+  // The bins of compute() for a window (main chart hover, without all the figures).
+  function binsFor({ runs, window, now }) {
+    const { t0, t1 } = effectiveWindow(runs, window, now);
+    return binsOf(t0, t1);
+  }
+
   // Only the comparison of compute() (for the main chart, without all the figures).
   function comparisonFor({ runs, window, sport, now, compare, units = null }) {
     const { t0, t1 } = effectiveWindow(runs, window, now);
@@ -565,9 +578,8 @@
       for (const k of sports) bands[k] = efficiencyBand(laneZones && laneZones[k], runs.filter((r) => r.sport === k));
       tri = { sports, bands };
     }
-    const nb = Math.max(1, Math.min(MAX_BINS, Math.round(span / WEEK)));
-    const binW = span / nb;
-    const bins = Array.from({ length: nb }, (_, i) => [t0 + i * binW, t0 + (i + 1) * binW]);
+    const bins = binsOf(t0, t1);
+    const binW = bins[0][1] - bins[0][0];
     const binRuns = bins.map(([a, b]) => cur.filter((r) => r.t >= a && r.t < b));
 
     const zoneData = runs.some((r) => r.zoneS);
@@ -701,7 +713,7 @@
     return { diff, rel, level, good };
   }
 
-  const api = { compute, comparisonFor, change, chooseComparison, earlierAvailable, calendarBlock, EARLIER, KIND_UNIT, shiftMonths, shiftDays, pieces, significant, efficiencyBand, streak, longestBreak, weekStart, intensity, LEVELS, mix, MIX };
+  const api = { compute, comparisonFor, binsFor, change, chooseComparison, earlierAvailable, calendarBlock, EARLIER, KIND_UNIT, shiftMonths, shiftDays, pieces, significant, efficiencyBand, streak, longestBreak, weekStart, intensity, LEVELS, mix, MIX };
   if (typeof module === "object" && module.exports) {
     module.exports = api;
   } else {

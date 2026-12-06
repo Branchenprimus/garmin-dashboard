@@ -796,8 +796,6 @@
     for (const chip of ui.chips.querySelectorAll("[data-mode]")) {
       const m = chip.dataset.mode;
       chip.setAttribute("aria-pressed", String(m === mode));
-      // Custom only while a dragged range is active; its place stays, so nothing moves.
-      if (m === "custom") chip.classList.toggle("is-off", mode !== "custom");
       // Vorquartal/-monat/-woche only where they don't overlap the window (greyed, not removed).
       if (Trends.EARLIER[m]) {
         // A time unit switched off in the settings: its comparison is gone everywhere.
@@ -817,7 +815,16 @@
 
   ui.chips.addEventListener("click", (e) => {
     const chip = e.target.closest("[data-mode]");
-    if (!chip || !last || chip.dataset.mode === "custom") return; // custom is set by dragging the band
+    if (!chip || !last) return;
+    // Custom: the current comparison stays on its dates (or the same length right before the
+    // window, when there is none); the window then moves freely.
+    if (chip.dataset.mode === "custom") {
+      if (choiceFor(last.sport).mode === "custom") return;
+      const [a, b] = last.window;
+      const c = custom(...(last.range || [a - (b - a), a]));
+      if (c) setChoice(last.sport, c, true);
+      return;
+    }
     // Vorwoche/-monat/-quartal on a longer window: jump to the last 7 days / month / 3 months up
     // to today, then compare with the same length right before.
     // A rolling preset (from the header or an earlier jump) follows the chosen unit, so switching
