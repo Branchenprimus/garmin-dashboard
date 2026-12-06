@@ -359,8 +359,12 @@
     w.dialog.querySelectorAll("[data-step]").forEach((li) => {
       const k = Number(li.dataset.step);
       li.classList.toggle("is-current", k === n);
-      li.classList.toggle("is-done", k < n);
+      const done = k < n; // step 0 (Garmin account) is always done: the bar never starts empty
+      li.classList.toggle("is-done", done);
       if (k === n) li.setAttribute("aria-current", "step"); else li.removeAttribute("aria-current");
+      let note = li.querySelector("span");
+      if (done && !note) { note = document.createElement("span"); note.textContent = " (erledigt)"; li.append(note); }
+      else if (!done && note) note.remove();
     });
   }
 

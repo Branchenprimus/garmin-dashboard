@@ -275,7 +275,10 @@ Klick eine Liste zum Wechseln.
   kein Thema (`localStorage` allein hätte nur etwa 5 MB).
 - Entfernen löscht Schlüssel und lokale Daten dieses Kontos; höchstens 20 Schlüssel.
 
-**Einrichtung** (Assistent beim ersten Besuch, später über das Zahnrad):
+**Einrichtung** (Assistent beim ersten Besuch, später über das Zahnrad). Die
+Fortschrittsleiste beginnt nicht leer: Schritt 1 „Garmin-Konto“ ist schon erledigt
+(✓, die Uhr lädt bereits zu Garmin Connect hoch), der aktuelle Schritt ist halb
+gefüllt (Goal-Gradient-Effekt):
 
 1. Personal-API-Schlüssel in Garmin Connect erzeugen:
    https://connect.garmin.com/app/settings/personalApiToken (Ablauf 30 Tage bis
