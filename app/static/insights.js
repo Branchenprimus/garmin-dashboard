@@ -19,6 +19,7 @@
     win: $("cmp-win"),
     band: $("cmp-band"),
     view: $("cmp-view"),
+    viewTicks: $("cmp-view-ticks"),
     axis: $("cmp-axis"),
     cmpPill: $("cmp-pill"),
     winPill: $("win-pill"),
@@ -733,7 +734,8 @@
   }
 
   // Timeline extent; frozen while a band is dragged so the scale doesn't move under the pointer.
-  let extent = null;
+  let extent = null; // the upper line: the plot's visible part (with window and comparison)
+  let full = null; // the frame's line below: the whole history
   let dragging = null;
   let ticksKey = "";
   let axisKey = "";
@@ -743,9 +745,10 @@
     return ((t - extent[0]) / (extent[1] - extent[0])) * 100;
   }
 
-  function place(node, a, b) {
-    const l = Math.max(0, pct(a));
-    const r = Math.min(100, pct(b));
+  function place(node, a, b, scale = extent) {
+    const p = (t) => ((t - scale[0]) / (scale[1] - scale[0])) * 100;
+    const l = Math.max(0, p(a));
+    const r = Math.min(100, p(b));
     node.style.left = `${l}%`;
     node.style.width = `${Math.max(0.6, r - l)}%`;
   }
@@ -753,28 +756,45 @@
   // The plot's visible part, like the frame under the plot (same handles, same moves).
   function placeView() {
     const v = app.view;
-    ui.view.hidden = !v || !extent;
-    if (!v || !extent) return;
-    place(ui.view, v[0], v[1]);
+    ui.view.hidden = !v || !full;
+    if (!v || !full) return;
+    place(ui.view, v[0], v[1], full);
     ui.view.title = `Sichtbar ${app.formatDate(v[0])} – ${app.formatDate(v[1])}: Rahmen ziehen verschiebt, Kanten zoomen`;
   }
-  app.onViewFrame(() => { if (extent) placeView(); });
+  app.onViewFrame(() => {
+    if (!full) return;
+    placeView();
+    if (!dragging || dragging === "view") scheduleRender(); // the upper line follows the frame live
+  });
 
   function renderTimeline(input, res) {
     const cmp = res.comparison;
     const runs = input.runs;
-    if (!dragging) {
+    if (!dragging || dragging === "view") {
       let lo = Math.min(res.current[0], ...(cmp ? [cmp.range[0]] : []));
       let hi = Math.max(res.current[1], ...(cmp ? [cmp.range[1]] : []));
       for (const r of runs) { if (r.t < lo) lo = r.t; if (r.t > hi) hi = r.t; }
       const pad = (hi - lo) * 0.02 || DAY;
-      extent = [lo - pad, hi + pad];
+      full = [lo - pad, hi + pad];
+      // Upper line zoomed to the plot's visible part, so even a week's handles stay apart.
+      const v = app.view;
+      extent = v ? [Math.max(full[0], Math.min(v[0], res.current[0])), Math.min(Math.max(full[1], v[1]), Math.max(v[1], res.current[1]))] : full.slice();
+      if (cmp && v) { extent[0] = Math.min(extent[0], Math.max(full[0], cmp.range[0])); extent[1] = Math.max(extent[1], cmp.range[1]); }
     }
     // Activity ticks in day coordinates: built once per data set; a new scale only moves the viewBox.
     const key = `${input.sport}|${runs.length}|${runs.length ? runs[runs.length - 1].t : 0}`;
     if (key !== ticksKey) {
       ticksKey = key;
       const SVGNS = "http://www.w3.org/2000/svg";
+      ui.viewTicks.replaceChildren(...runs.map((r) => {
+        const x = (r.t / DAY).toFixed(2);
+        const l = document.createElementNS(SVGNS, "line");
+        l.setAttribute("x1", x);
+        l.setAttribute("x2", x);
+        l.setAttribute("y1", "0");
+        l.setAttribute("y2", "10");
+        return l;
+      }));
       ui.ticks.replaceChildren(...runs.map((r) => {
         const x = (r.t / DAY).toFixed(2);
         const l = document.createElementNS(SVGNS, "line");
@@ -785,6 +805,7 @@
         return l;
       }));
     }
+    ui.viewTicks.setAttribute("viewBox", `${(full[0] / DAY).toFixed(2)} 0 ${((full[1] - full[0]) / DAY).toFixed(2)} 10`);
     ui.ticks.setAttribute("viewBox", `${(extent[0] / DAY).toFixed(2)} 0 ${((extent[1] - extent[0]) / DAY).toFixed(2)} 10`);
     // Months under the line (labels thinned to the width), January with the year.
     const width = ui.line.clientWidth;
@@ -862,7 +883,7 @@
   // Both bands drag the same way: body moves, edges change the length; ←/→ a week, Shift: length.
   // apply([a, b], final, resize, edge) sets the new range; resize: an edge or the length changed.
   // onStart(edge): called when a drag starts.
-  function draggable(node, current, apply, onStart) {
+  function draggable(node, current, apply, onStart, name = null, scale = () => extent) {
     node.addEventListener("pointerdown", (e) => {
       const range = current();
       if (e.button !== 0 || !range) return;
@@ -871,19 +892,21 @@
       node.focus({ preventScroll: true });
       const edge = e.target.dataset && e.target.dataset.edge;
       const width = ui.line.getBoundingClientRect().width;
-      const start = { x: e.clientX, range: range.slice(), perPx: (extent[1] - extent[0]) / width };
-      dragging = edge || "move";
+      const sc = scale();
+      const start = { x: e.clientX, range: range.slice(), perPx: (sc[1] - sc[0]) / width };
+      const part = edge || "move";
+      dragging = name || part;
       if (onStart) onStart(dragging);
       ui.line.classList.add("is-dragging");
       let pending = null;
       const move = (ev) => {
         const dt = (ev.clientX - start.x) * start.perPx;
         let [a, b] = start.range;
-        if (dragging === "a") a = Math.min(a + dt, b - MIN_LEN);
-        else if (dragging === "b") b = Math.max(b + dt, a + MIN_LEN);
+        if (part === "a") a = Math.min(a + dt, b - MIN_LEN);
+        else if (part === "b") b = Math.max(b + dt, a + MIN_LEN);
         else { a += dt; b += dt; }
         pending = [a, b];
-        apply(pending, false, dragging !== "move", dragging);
+        apply(pending, false, part !== "move", part);
       };
       const up = () => {
         node.removeEventListener("pointermove", move);
@@ -938,7 +961,7 @@
     joinedFrom = edge === "a" && last && last.range && ui.band.classList.contains("is-joined") ? last.range[0] : null;
   });
 
-  draggable(ui.view, () => app.view, ([a, b]) => { app.setView([a, b]); });
+  draggable(ui.view, () => app.view, ([a, b]) => { app.setView([a, b]); }, null, "view", () => full);
 
   // Live: at most once per frame, so the tiles follow the time window while it is dragged.
   let renderTimer = 0;

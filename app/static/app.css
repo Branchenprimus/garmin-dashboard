@@ -541,18 +541,7 @@ body {
 .analysis__variant { font-size: 0.55rem; font-weight: 500; opacity: 0.85; min-height: 0.7rem; }
 .analysis__btn > span { max-width: 100%; overflow: hidden; white-space: nowrap; }
 .analysis__btn[aria-expanded="true"] { color: var(--text-primary); background: var(--surface-2); border-color: var(--text-muted); }
-/* Variant menu: flies out to the left of the Analyse buttons. */
-.ana-menu { position: fixed; z-index: 40; display: flex; flex-direction: column; gap: 2px; min-width: 168px; padding: 6px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-1); box-shadow: 0 8px 24px var(--shadow); opacity: 0; transform: translateX(10px); transition: opacity 140ms ease-out, transform 160ms ease-out; }
-.ana-menu.is-open { opacity: 1; transform: none; }
-.ana-menu[hidden] { display: none; }
-.ana-menu__head { padding: 2px 8px 4px; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-muted); }
-.ana-menu__item { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border: 1px solid transparent; border-radius: 7px; background: transparent; color: var(--text-secondary); font: inherit; font-size: 0.85rem; text-align: left; cursor: pointer; }
-.ana-menu__item svg { flex: none; width: 26px; height: 26px; fill: currentColor; }
-.ana-menu__item svg .stroke { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.ana-menu__item svg .dash { stroke-dasharray: 2.5 2.5; }
-.ana-menu__item:hover, .ana-menu__item:focus-visible { color: var(--text-primary); background: var(--surface-2); outline: none; }
-.ana-menu__item[aria-checked="true"] { color: var(--accent); border-color: var(--accent); background: var(--surface-2); }
-@media (prefers-reduced-motion: reduce) { .ana-menu { transition: none; } }
+
 
 .noscript { padding: 16px; }
 
@@ -1209,9 +1198,10 @@ body {
 .cmp__band.is-joined .cmp__edge--b { display: none; }
 .cmp__line { overflow: visible; margin-left: 8px; margin-right: 8px; }
 /* The plot's visible part under the line: the same frame and handles as under the plot. */
-.cmp__viewline { position: relative; height: 30px; margin: 8px 8px 0; border-radius: 6px; background: var(--surface-2); touch-action: none; user-select: none; }
+.cmp__viewline { position: relative; height: 30px; margin: 6px 8px 0; border-radius: 6px; background: var(--surface-2); touch-action: none; user-select: none; }
 .cmp__view { position: absolute; top: 0; bottom: 0; box-sizing: border-box; border: 2px solid var(--text-secondary); border-radius: 6px; background: color-mix(in srgb, var(--text-primary) 9%, transparent); cursor: grab; }
 .cmp__view[hidden] { display: none; }
+.cmp__ticks--view { top: 7px; bottom: auto; height: 16px; }
 .cmp__view:active { cursor: grabbing; }
 .cmp__view:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .cmp__edge--view { top: 50%; bottom: auto; height: 39px; width: 24px; margin-top: -19.5px; }
