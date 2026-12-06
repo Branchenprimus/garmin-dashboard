@@ -2123,24 +2123,42 @@
     }, true);
 
     let narrow = isNarrow();
-    new ResizeObserver(() => {
+    // A resize redraws every point: during a burst (window or panel drag) at most every 150 ms,
+    // and always once at the end.
+    let resizeFrame = 0;
+    let resizeLate = 0;
+    let resizeAt = 0;
+    const onResize = () => {
+      resizeFrame = 0;
+      const wait = resizeAt + 150 - performance.now();
+      if (wait > 0) {
+        if (!resizeLate) resizeLate = setTimeout(() => { resizeLate = 0; onResize(); }, wait);
+        return;
+      }
+      resizeAt = performance.now();
+      onResizeNow();
+    };
+    // Options first (lazy), then resize: one render instead of two.
+    const onResizeNow = () => {
       chartWidth = el.chart.clientWidth;
-      chart.resize();
+      const lazy = { lazyUpdate: true };
       if (isTri() && state.bounds) {
         // Lanes follow the height; another width class rebuilds the whole option.
         if (isNarrow() !== narrow) {
           narrow = !narrow;
+          chart.resize();
           chart.setOption(baseOption(), { notMerge: true });
           chart.setOption({ series: state.stripSeries });
           recompute();
         } else {
-          chart.setOption(gridOption());
+          chart.setOption(gridOption(), lazy);
+          chart.resize();
         }
         return;
       }
+      const l = layout();
       if (isNarrow() !== narrow) {
         narrow = !narrow;
-        const l = layout();
         chart.setOption({
           grid: l.grid,
           yAxis: { name: l.yName },
@@ -2148,12 +2166,14 @@
           visualMap: Object.assign({ range: hrRange().slice() }, l.visualMap),
           legend: l.legend,
           graphic: zoneLabelGraphic(l),
-        });
+        }, lazy);
       } else {
-        const l = layout();
-        if (!isTri()) chart.setOption({ legend: l.legend, visualMap: { right: l.visualMap.right }, graphic: zoneLabelGraphic(l) });
+        chart.setOption({ legend: l.legend, visualMap: { right: l.visualMap.right }, graphic: zoneLabelGraphic(l) }, lazy);
       }
-    }).observe(el.chart);
+      chart.resize();
+    };
+    const queueResize = () => { if (!resizeFrame) resizeFrame = requestAnimationFrame(onResize); };
+    new ResizeObserver(queueResize).observe(el.chart);
 
     buildLevels();
     document.addEventListener("keydown", onLevelKey);
@@ -2976,15 +2996,24 @@
     markTime({ t, bin: binAt(t), fromPlot: true });
   }
 
+  // Mouse moves come faster than frames: the hover line, the marked period and the tiles in
+  // "Entwicklung" follow once per frame.
+  let hoverFrame = 0;
+  let hoverNext = null;
+  function queueHover(t) {
+    hoverNext = t;
+    if (!hoverFrame) hoverFrame = requestAnimationFrame(() => { hoverFrame = 0; onPlotHover(hoverNext); });
+  }
+
   function bindPlotHover() {
     const zr = chart.getZr();
     zr.on("mousemove", (e) => {
       if (!state.bounds || slider.drag) return;
       const grids = isTri() ? LANES.map((_, i) => i) : [0];
       const inside = grids.some((i) => chart.containPixel({ gridIndex: i }, [e.offsetX, e.offsetY]));
-      onPlotHover(inside ? chart.convertFromPixel({ xAxisIndex: 0 }, e.offsetX) : null);
+      queueHover(inside ? chart.convertFromPixel({ xAxisIndex: 0 }, e.offsetX) : null);
     });
-    zr.on("globalout", () => onPlotHover(null));
+    zr.on("globalout", () => queueHover(null));
   }
 
   // ---- Grip between plot and strips: drag up = taller strips (the plot gives way) ----

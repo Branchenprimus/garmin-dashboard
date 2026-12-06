@@ -21,7 +21,9 @@
   let current = null;
   let hideTimer = 0;
 
+  let maxCache = 0; // during a drag: measured once at its start
   function maxWidth() {
+    if (maxCache) return maxCache;
     const cluster = stage.children[1] ? stage.children[1].getBoundingClientRect().width : 52;
     return Math.max(MIN_W, stage.getBoundingClientRect().width - cluster - MIN_CHART_W);
   }
@@ -30,7 +32,7 @@
 
   function setWidth(w, save) {
     width = Math.round(Math.max(MIN_W, Math.min(maxWidth(), w)));
-    document.documentElement.style.setProperty("--panel-w", `${width}px`);
+    panel.style.setProperty("--panel-w", `${width}px`); // on the panel: restyles only its subtree
     handle.setAttribute("aria-valuenow", String(width));
     if (save) Local.save("panel", { w: width });
   }
@@ -53,6 +55,7 @@
     for (const [k, v] of Object.entries(views)) v.hidden = k !== name;
     current = name;
     setWidth(width, false); // the window may have shrunk since the last drag
+    panel.classList.remove("is-closing");
     panel.classList.add("is-open");
     panel.removeAttribute("inert");
     inner.scrollTop = 0;
@@ -65,11 +68,15 @@
     if (!current) return;
     const prev = current;
     current = null;
+    panel.classList.add("is-closing"); // keeps the width while the content slides out
     panel.classList.remove("is-open");
     panel.setAttribute("inert", "");
     markButtons();
     // Keep the content visible while it slides out.
-    hideTimer = setTimeout(() => { for (const v of Object.values(views)) v.hidden = true; }, SLIDE_MS);
+    hideTimer = setTimeout(() => {
+      panel.classList.remove("is-closing");
+      for (const v of Object.values(views)) v.hidden = true;
+    }, SLIDE_MS);
     fire("close", prev);
     if (buttons[prev] && panel.contains(document.activeElement)) buttons[prev].focus();
   }
@@ -87,12 +94,14 @@
     handle.setPointerCapture(e.pointerId);
     panel.classList.add("is-resizing");
     const right = panel.getBoundingClientRect().right;
+    maxCache = maxWidth();
     const move = (ev) => setWidth(right - ev.clientX, false);
     const up = () => {
       handle.removeEventListener("pointermove", move);
       handle.removeEventListener("pointerup", up);
       handle.removeEventListener("pointercancel", up);
       panel.classList.remove("is-resizing");
+      maxCache = 0;
       setWidth(width, true);
     };
     handle.addEventListener("pointermove", move);
