@@ -2135,6 +2135,7 @@
     chart.setOption(baseOption());
     chart.on("datazoom", onDataZoom);
     chart.on("finished", positionGrip); // the plot's bottom moves with layout, strips and resizes
+    chart.on("finished", () => { if (marked) drawMark(); });
     chart.on("datarangeselected", onHrRange);
     chart.on("click", onPointClick);
     chart.on("legendselectchanged", onLegendChange);
@@ -2330,6 +2331,44 @@
     grip.style.width = `${rect.width}px`;
     grip.style.top = `${rect.y + rect.height}px`;
     grip.setAttribute("aria-valuenow", String(Math.round(state.stripScale * 100)));
+  }
+
+  // ---- Hover in "Entwicklung": the hovered week (bin [a, b)) as band and line in the plot ----
+
+  const cursor = document.getElementById("chart-cursor");
+  let marked = null;
+
+  function markTime(bin) {
+    marked = bin;
+    drawMark();
+  }
+
+  function drawMark() {
+    if (!marked || !chart || !state.bounds || !state.runs.length) { cursor.hidden = true; return; }
+    const model = chart.getModel();
+    const rectOf = (i) => { const g = model.getComponent("grid", i); return g && g.coordinateSystem && g.coordinateSystem.getRect(); };
+    const top = rectOf(0);
+    const bottom = rectOf(isTri() ? LANES.length - 1 : 0);
+    if (!top || !bottom) { cursor.hidden = true; return; }
+    const x = (t) => chart.convertToPixel({ xAxisIndex: 0 }, t);
+    const [a, b] = marked;
+    const xa = Math.max(top.x, x(a));
+    const xb = Math.min(top.x + top.width, x(b));
+    const xm = (x(a) + x(b)) / 2;
+    if (!Number.isFinite(xm) || xm < top.x || xm > top.x + top.width) { cursor.hidden = true; return; }
+    cursor.hidden = false;
+    cursor.style.left = `${top.x}px`;
+    cursor.style.top = `${top.y}px`;
+    cursor.style.width = `${top.width}px`;
+    cursor.style.height = `${bottom.y + bottom.height - top.y}px`;
+    const [band, line, label] = cursor.children;
+    band.style.left = `${xa - top.x}px`;
+    band.style.width = `${Math.max(0, xb - xa)}px`;
+    line.style.left = `${xm - top.x}px`;
+    label.textContent = Calc.binText(marked);
+    // The date over the line, kept inside the plot.
+    const w = label.offsetWidth;
+    label.style.left = `${Math.max(0, Math.min(top.width - w, xm - top.x - w / 2))}px`;
   }
 
   function setStripScale(scale, save) {
@@ -2588,6 +2627,8 @@
     // Moves the chart's time window. resize: each end stops at the data's edge; otherwise the
     // window keeps its length and slides. Returns the window actually set.
     zoomUnit,
+    // Hover in "Entwicklung": [a, b) marked in the plot as band and line; null removes it.
+    markTime,
     // The active rolling preset's unit (set by a header preset or a Vor- jump), else null.
     get rollingUnit() { return state.block && !state.block.calendar ? state.block.unit : null; },
     setTimeWindow: ([a, b], resize = false) => {

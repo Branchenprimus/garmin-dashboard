@@ -395,6 +395,12 @@ body {
 
 .chart-wrap { position: relative; min-width: 0; min-height: 0; }
 .chart { position: absolute; inset: 0; }
+/* Hover in "Entwicklung": the same week in the plot, as band, line and date. */
+.chart-cursor { position: absolute; z-index: 1; pointer-events: none; }
+.chart-cursor[hidden] { display: none; }
+.chart-cursor__band { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--text-primary) 8%, transparent); }
+.chart-cursor__line { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--text-secondary); }
+.chart-cursor__label { position: absolute; top: -20px; padding: 1px 6px; border-radius: 6px; background: var(--surface-2); border: 1px solid var(--border); color: var(--text-primary); font-size: 0.72rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .empty {
   position: absolute;
   inset: 0;
@@ -877,7 +883,7 @@ body {
 .insights__period p { margin: 0; }
 /* Fixed heights while the windows move: every text is a fixed number of single lines with a
    fixed line box (fallback glyphs like ▲ can't stretch it); full texts in the tooltips. */
-.cmp__text, .tile__value, .tile__delta .line {
+.tile__value, .tile__delta .line {
   display: block;
   min-width: 0;
   overflow: hidden;
@@ -888,9 +894,6 @@ body {
 .insights__period > *, #insights-groups .tiles > *, .tile > *, .tile__head > * { min-width: 0; }
 /* Comparison and window dates: side by side when there is room (depends on the panel width
    only, never on the dates, so nothing moves while dragging). */
-.cmp__ranges { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 0 12px; font-size: 0.8rem; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
-.cmp__range { display: flex; align-items: center; gap: 6px; min-width: 0; height: 1.45em; line-height: 1.45; }
-.cmp__range .cmp__key { flex: none; margin: 0; }
 /* Labels don't change while dragging: two fixed lines, so long names stay readable. */
 .tile__label { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; height: 2.6em; line-height: 1.3; overflow-wrap: anywhere; }
 .tile__value { height: 1.2em; }
@@ -1116,12 +1119,43 @@ body {
 .cmp__band { z-index: 0; }
 .cmp__band.is-joined .cmp__edge--b { display: none; }
 .cmp__line { overflow: visible; margin-left: 8px; margin-right: 8px; }
-.cmp__years { position: relative; height: 16px; margin: 0 8px; color: var(--text-muted); font-size: 0.75rem; font-variant-numeric: tabular-nums; }
-.cmp__year { position: absolute; top: 0; padding-left: 3px; border-left: 1px solid var(--border); line-height: 16px; white-space: nowrap; }
-.cmp__key { display: inline-block; width: 14px; height: 9px; margin-left: 6px; border-radius: 2px; }
-.cmp__key:first-child { margin-left: 0; }
-.cmp__key--win { border: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 28%, transparent); }
-.cmp__key--cmp { border: 2px solid var(--text-secondary); background: color-mix(in srgb, var(--text-secondary) 20%, transparent); }
+/* Month axis under the line: a tick per month, labels thinned to the width, years stronger. */
+.cmp__axis { position: relative; height: 18px; margin: 0 8px; color: var(--text-muted); font-size: 0.72rem; font-variant-numeric: tabular-nums; }
+.cmp__tick { position: absolute; top: 0; height: 5px; border-left: 1px solid var(--border); }
+.cmp__tick.has-label { height: 18px; padding-left: 3px; line-height: 20px; white-space: nowrap; }
+.cmp__tick.is-year { border-left-color: var(--text-muted); color: var(--text-secondary); font-weight: 600; }
+.cmp__tick.is-pinned { border-left-color: transparent; padding-left: 0; }
+
+/* Date pills above the line, each centred over its band with an arrow down to it (insights.js). */
+.cmp__pills { position: relative; height: 44px; margin: 4px 8px 0; font-variant-numeric: tabular-nums; }
+.cmp__pills[hidden] { display: none; }
+.cmp__pills.is-stacked { height: 88px; }
+.cmp__pill {
+  position: absolute;
+  bottom: 7px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 3px 10px 4px;
+  border: 2px solid;
+  border-radius: 9px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.cmp__pills.is-stacked .cmp__pill--cmp { bottom: 51px; }
+.cmp__pill-label { font-size: 0.68rem; font-weight: 600; letter-spacing: 0.02em; }
+.cmp__pill-dates { font-size: 0.84rem; font-weight: 600; }
+.cmp__pill--win { z-index: 1; border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+.cmp__pill--cmp { border-color: var(--text-secondary); background: var(--surface-2); color: var(--text-primary); }
+.cmp__pill--cmp .cmp__pill-label { color: var(--text-secondary); }
+.cmp__pill--cmp.is-none { border-style: dashed; color: var(--text-secondary); }
+/* Arrow: a small triangle in the pill's border colour, under the band's centre. */
+.cmp__pill-arrow { position: absolute; top: 100%; width: 0; height: 0; margin-left: -6px; border: 6px solid transparent; border-bottom: 0; border-top-color: var(--text-secondary); }
+.cmp__pill--win .cmp__pill-arrow { border-top-color: var(--accent); }
+.cmp__pill-arrow[hidden] { display: none; }
+.insights__period:not(:has(.cmp__line.is-dragging)) .cmp__pill { transition: left 180ms ease-out; }
+.insights__period:not(:has(.cmp__line.is-dragging)) .cmp__pill-arrow { transition: left 180ms ease-out; }
+@media (prefers-reduced-motion: reduce) { .cmp__pill, .cmp__pill-arrow { transition: none !important; } }
 
 /* Favourites: heart on each tile; favourite tiles move to the top group. */
 .tile__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; }
