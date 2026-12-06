@@ -299,3 +299,42 @@ test("hueRamp: stops kept, blue to yellow over green instead of grey", () => {
   const [mr, mg, mb] = C.rampAt(stops, 0.375);
   assert.ok(Math.max(mr, mg, mb) - Math.min(mr, mg, mb) < 110);
 });
+
+test("month ticks: every month, labels thinned to fit, January shows the year", () => {
+  const t0 = d(2024, 11, 20);
+  const t1 = d(2026, 2, 10);
+  // 15 months on 600 px: 40 px a month, every month labelled.
+  const wide = C.monthTicks(t0, t1, 600);
+  assert.deepEqual(wide.map((k) => k.label), ["2024", "Dez", "2025", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez", "2026", "Feb"].map((l, i) => (i === 1 ? null : l)));
+  assert.equal(wide[0].pinned, true); // start year at the left edge, "Dez" right next to it dropped
+  // 15 months on 200 px: ~13 px a month -> every 3rd month labelled, ticks for all.
+  const narrow = C.monthTicks(t0, t1, 200);
+  // The first January is close to the left edge: no pinned year, the "Dez" before it dropped.
+  assert.equal(narrow.length, 15);
+  assert.deepEqual(narrow.filter((k) => k.label).map((k) => k.label), ["2025", "Apr", "Jul", "Okt", "2026"]);
+  assert.deepEqual(C.monthTicks(t1, t0, 200), []);
+});
+
+test("pill layout: centred over the band, kept inside, pushed apart evenly", () => {
+  assert.deepEqual(C.pillLayout([{ center: 50, w: 40 }, { center: 200, w: 40 }], 300), [30, 180]);
+  // Overlapping wishes (both at 150): split evenly around the middle, 8 px apart.
+  assert.deepEqual(C.pillLayout([{ center: 150, w: 100 }, { center: 150, w: 100 }], 400), [46, 154]);
+  // At the right edge the left one gives way.
+  assert.deepEqual(C.pillLayout([{ center: 280, w: 100 }, { center: 290, w: 100 }], 300), [92, 200]);
+  assert.deepEqual(C.pillLayout([{ center: 0, w: 100 }], 300), [0]);
+  assert.equal(C.pillLayout([{ center: 0, w: 200 }, { center: 0, w: 200 }], 300), null);
+});
+
+test("range text: the year once when both ends share it", () => {
+  assert.equal(C.rangeText(d(2026, 5, 26), d(2026, 8, 26)), "26.05.–26.08.26");
+  assert.equal(C.rangeText(d(2025, 11, 20), d(2026, 1, 6)), "20.11.25–06.01.26");
+});
+
+test("main chart view: window (and comparison) plus 5 % each side, inside the axis", () => {
+  assert.deepEqual(C.viewRange([100, 200], null, [0, 1000]), [95, 205]);
+  assert.deepEqual(C.viewRange([100, 200], [0, 100], [-50, 1000]), [-10, 210]);
+  assert.deepEqual(C.viewRange([0, 200], null, [0, 1000]), [0, 210]);
+  assert.deepEqual(C.axisRange([0, 1000]), [-50, 1050]);
+  // Panned by 10 and zoomed out to twice the span around the view's start.
+  assert.deepEqual(C.followView([100, 200], [90, 210], [100, 340]), [120, 320]);
+});

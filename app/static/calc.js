@@ -402,11 +402,107 @@
     return { first, second: `${binText(bin)}${perWeek}${refText}`, cls };
   }
 
+  // --- "Entwicklung" timeline: month axis and the date pills above it ---
+
+  // Month starts in [t0, t1] for an axis `width` px wide. Labels every `step` months (1, 2, 3, 6
+  // or 12, the smallest that leaves ~minGap px per label); January shows the year instead of
+  // "Jan". The year a timeline starts in is pinned at its left edge unless a January is close
+  // by, and month labels that would run into it are left out. Ticks without label: tick only.
+  // -> [{t, label|null, year: bool}]
+  function monthTicks(t0, t1, width, minGap = 30) {
+    if (!(t1 > t0) || !(width > 0)) return [];
+    const perMonth = (width * 30.44 * DAY) / (t1 - t0);
+    const step = [1, 2, 3, 6, 12].find((s) => s * perMonth >= minGap) || 12;
+    const px = (t) => ((t - t0) / (t1 - t0)) * width;
+    const out = [];
+    const start = new Date(t0);
+    let y = start.getFullYear();
+    let m = start.getMonth() + 1;
+    if (m === 12) { m = 0; y += 1; }
+    for (let t = new Date(y, m, 1).getTime(); t <= t1; t = new Date(y, ++m, 1).getTime()) {
+      const d = new Date(t);
+      const month = d.getMonth();
+      const year = month === 0;
+      const labelled = year || month % step === 0;
+      out.push({ t, label: labelled ? (year ? String(d.getFullYear()) : MONTHS[month]) : null, year });
+    }
+    const firstYear = out.find((k) => k.year);
+    if (!firstYear || px(firstYear.t) > 44) {
+      for (const k of out) if (k.label && !k.year && px(k.t) < 36) k.label = null;
+      out.unshift({ t: t0, label: String(start.getFullYear()), year: true, pinned: true });
+    }
+    // Left to right, a month label that would run into the label before it or into the next
+    // year goes (years stay); widths are estimates: "2025" ~32 px, "Okt" ~22 px at the axis' font.
+    const wide = (k) => (k.year ? 34 : 24);
+    const labelled = out.filter((k) => k.label);
+    let prev = null;
+    labelled.forEach((k, i) => {
+      if (!k.year) {
+        const next = labelled.slice(i + 1).find((n) => n.year);
+        if ((prev && px(k.t) - px(prev.t) < wide(prev)) || (next && px(next.t) - px(k.t) < wide(k))) { k.label = null; return; }
+      }
+      prev = k;
+    });
+    return out;
+  }
+
+  // What the main chart shows: the window (and the comparison, when it is on) with `pad` of
+  // their span on each side, inside the axis [lo, hi]. -> [a, b]
+  function viewRange(win, cmp, axis, pad = 0.05) {
+    let a = win[0];
+    let b = win[1];
+    if (cmp) { a = Math.min(a, cmp[0]); b = Math.max(b, cmp[1]); }
+    const p = (b - a) * pad;
+    return [Math.max(axis[0], a - p), Math.min(axis[1], b + p)];
+  }
+
+  // The chart's time axis: the data's range with `pad` of it on each side, so the padded view of
+  // a window at the data's edge still fits.
+  function axisRange(t, pad = 0.05) {
+    const p = (t[1] - t[0]) * pad;
+    return [t[0] - p, t[1] + p];
+  }
+
+  // The plot moved by hand from view `from` to `to` (drag or pinch on the plot): the window
+  // follows the same move and zoom. -> new window [a, b]
+  function followView(win, from, to) {
+    const k = (to[1] - to[0]) / (from[1] - from[0]);
+    return [to[0] + (win[0] - from[0]) * k, to[0] + (win[1] - from[0]) * k];
+  }
+
+  // "26.05.–26.08.26": the year once when both ends share it (short enough for two pills on a
+  // phone), else "20.11.25–26.11.26".
+  function rangeText(a, b) {
+    const sameYear = new Date(a).getFullYear() === new Date(b).getFullYear();
+    return `${sameYear ? dayMonth.format(a) : shortDate.format(a)}–${shortDate.format(b)}`;
+  }
+
+  // Pills above the timeline, each centred over its band as far as it can be: kept inside
+  // [0, width] and apart by `gap`, pushed apart evenly when they meet. items: [{center, w}] in
+  // their left-to-right order. -> lefts, or null when they don't fit side by side.
+  function pillLayout(items, width, gap = 8) {
+    const total = items.reduce((s, it) => s + it.w, 0) + gap * (items.length - 1);
+    if (total > width) return null;
+    const want = items.map((it) => Math.max(0, Math.min(width - it.w, it.center - it.w / 2)));
+    const n = items.length;
+    const after = (l, i) => l[i - 1] + items[i - 1].w + gap;
+    // Each overlap resolved once by pushing right and once by pushing left; the mean of both
+    // splits it evenly and keeps every gap. Then the edges: back inside, pushing the others along.
+    const right = want.slice();
+    for (let i = 1; i < n; i++) right[i] = Math.max(right[i], after(right, i));
+    const left = want.slice();
+    for (let i = n - 2; i >= 0; i--) left[i] = Math.min(left[i], left[i + 1] - gap - items[i].w);
+    const out = want.map((_, i) => (left[i] + right[i]) / 2);
+    for (let i = n - 1; i >= 0; i--) out[i] = Math.min(out[i], (i === n - 1 ? width : out[i + 1] - gap) - items[i].w);
+    for (let i = 0; i < n; i++) out[i] = Math.max(out[i], i === 0 ? 0 : after(out, i));
+    return out;
+  }
+
   const api = {
     DAY, MONTHS, fmtPace, windowValues, pctOf, quantile, stripRef, yearRef, computeBounds, rebaseWindow,
     pickPace, optionalNumber, parseRuns, stripRows, symbolSize, hexToRgb, rampAt, hueRamp, volumeColor,
     shiftUnit, blockRange, presetEnd, canStep, quarterName, blockLabel, blockLabelShort,
-    show, changeText, binText, hoverText, lanes, sportHours, hoursText,
+    show, changeText, binText, hoverText, lanes, sportHours, hoursText, monthTicks, pillLayout, rangeText, viewRange, axisRange, followView,
   };
   if (typeof module === "object" && module.exports) {
     module.exports = api;

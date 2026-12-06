@@ -18,7 +18,11 @@
     ticks: $("cmp-ticks"),
     win: $("cmp-win"),
     band: $("cmp-band"),
-    years: $("cmp-years"),
+    axis: $("cmp-axis"),
+    cmpPill: $("cmp-pill"),
+    winPill: $("win-pill"),
+    cmpLabel: $("cmp-label"),
+    winLabel: $("win-label"),
   };
   const DAY = 864e5;
   const WEEK = 7 * DAY;
@@ -490,7 +494,7 @@
     const input = app.trendInput();
     if (!input) {
       setText(ui.sport, "");
-      setRanges("Vergleich: –", "Noch keine Daten", "");
+      setPills(null, null, "");
       ui.groups.replaceChildren();
       layoutKey = "";
       return;
@@ -499,16 +503,21 @@
     sportInfo = input.sportInfo || null;
     const res = Trends.compute({ runs: input.runs, window: input.window, zones: input.zones, sport: input.sport, inverse: info.inverse, compare: choiceFor(input.sport), garminZones: input.garminZones !== false, units: input.units, laneZones: input.laneZones });
     const cmp = res.comparison;
+    // "Vergleich" off: only the window; no chips, comparison band, changes or reference lines.
+    $("insights").classList.toggle("is-solo", !app.compareOn);
     renderTimeline(input, res);
     setText(ui.sport, info.label);
     const weeks = Math.round(res.weeks);
     const d = app.formatDate;
     const [cmpLine, ...why] = compareLines(res, info);
+    const count = (k) => `${k} ${k === 1 ? info.one : info.many}`;
     const win = `Zeitfenster: ${d(res.current[0])} – ${d(res.current[1])}`;
-    setRanges(cmpLine.replace(/ · .*/, ""), win, [
-      `${win} · ${weeks} ${weeks === 1 ? "Woche" : "Wochen"} · ${res.count} ${res.count === 1 ? info.one : info.many}`,
-      cmpLine, ...why,
-    ].join("\n"));
+    setPills(
+      { label: `Zeitfenster · ${count(res.count)}`, dates: Calc.rangeText(...res.current) },
+      cmp ? { label: `Vergleich · ${count(cmp.count)}`, dates: Calc.rangeText(...cmp.range) }
+        : app.compareOn ? { label: "Vergleich", dates: "keiner" } : null,
+      [`${win} · ${weeks} ${weeks === 1 ? "Woche" : "Wochen"} · ${count(res.count)}`, cmpLine, ...why].join("\n"),
+    );
     renderGroups(res.groups, info, cmp, res);
     hoverCtx = { info, cmp, bins: res.bins };
     if (hoverIndex != null) showHover(hoverIndex); // live updates keep the marker
@@ -521,10 +530,12 @@
 
   let hoverIndex = null;
   let hoverCtx = null;
-  function showHover(i) {
+  // fromPlot: the pointer is on the main chart, which draws its own line.
+  function showHover(i, fromPlot = false) {
     if (!hoverCtx || !hoverCtx.bins[i]) return;
     hoverIndex = i;
     const { info, cmp, bins } = hoverCtx;
+    if (!fromPlot) app.markTime(bins[i]); // the same week in the main chart
     const n = bins.length;
     const short = cmp ? cmp.short : "davor";
     for (const t of tiles.values()) {
@@ -562,6 +573,7 @@
         t.value.replaceChildren(sv1, ...(unit ? [" ", el("span", "tile__unit", unit)] : []));
       }
       const h = hoverText(f, v, f.sparkRef, infoOf(f, info), short, bins[i]);
+      if (!app.compareOn) h.first = "\u00a0"; // no comparison: only the week's dates
       t.delta.dataset.sig = "";
       t.delta.className = `tile__delta ${h.cls}`;
       t.delta.replaceChildren(el(v != null && f.sparkRef != null ? "b" : "span", "line", h.first), el("span", "line", h.second));
@@ -574,9 +586,10 @@
     }
   }
 
-  function clearHover() {
+  function clearHover(fromPlot = false) {
     if (hoverIndex == null) return;
     hoverIndex = null;
+    if (!fromPlot) app.markTime(null);
     for (const t of tiles.values()) {
       t.root.classList.remove("is-hover", "is-dim");
       if (t.cursor) { t.cursor.remove(); t.dot.remove(); t.cursor = null; t.dot = null; }
@@ -597,7 +610,14 @@
   }
   ui.groups.addEventListener("pointermove", hoverAt);
   ui.groups.addEventListener("pointerdown", hoverAt);
-  ui.groups.addEventListener("pointerleave", clearHover);
+  ui.groups.addEventListener("pointerleave", () => clearHover());
+  // Pointer on the main chart: the tiles show the week under it (inside the window).
+  app.onChartHover((t) => {
+    if (!Panel.isOpen("insights") || !hoverCtx) return;
+    const i = t == null ? -1 : hoverCtx.bins.findIndex(([a, b]) => t >= a && t < b);
+    if (i < 0) clearHover(true);
+    else if (i !== hoverIndex) showHover(i, true);
+  });
 
   // ---------------- comparison: choice per sport, chips and timeline ----------------
 
@@ -618,7 +638,9 @@
     return out;
   })();
 
+  // The comparison as computed: "off" while the header toggle "Vergleich" is off.
   function choiceFor(sport) {
+    if (!app.compareOn) return { mode: "off" };
     return choices[sport] || { mode: "auto" };
   }
 
@@ -626,20 +648,64 @@
     if (choice.mode === "auto") delete choices[sport];
     else choices[sport] = choice;
     if (save) Local.save("compare", choices);
+    app.refreshView(); // the plot shows the comparison too
     scheduleRender();
   }
 
-  // One line: comparison and window dates (fixed, single lines); the details are in the tooltip.
-  function setRanges(cmpText, winText, title) {
-    setText(ui.cmpText, cmpText);
-    setText(ui.winText, winText);
+  // Pills above the timeline: window and comparison dates, each centred over its band with an
+  // arrow down to it, so it is always clear where the compared values come from. Side by side,
+  // pushed apart where they meet (Calc.pillLayout); stacked when the panel is too narrow.
+  // win / cmp: {label, dates} or null; the details (how it was chosen, why) are in the tooltip.
+  function setPills(win, cmp, title) {
+    ui.compare.hidden = !win;
+    if (!win) return;
+    setText(ui.winLabel, win.label);
+    setText(ui.winText, win.dates);
+    ui.cmpPill.hidden = !cmp;
+    if (cmp) {
+      setText(ui.cmpLabel, cmp.label);
+      setText(ui.cmpText, cmp.dates);
+    }
+    ui.cmpPill.classList.toggle("is-none", ui.band.hidden);
     if (ui.compare.title !== title) ui.compare.title = title;
+    placePills();
+  }
+
+  // Centre of a band in px of the timeline (null: band hidden).
+  function bandCenter(node, width) {
+    if (node.hidden) return null;
+    return ((parseFloat(node.style.left) + parseFloat(node.style.width) / 2) / 100) * width;
+  }
+
+  function placePills() {
+    const width = ui.line.clientWidth;
+    if (!width || ui.compare.hidden) return;
+    const winC = bandCenter(ui.win, width);
+    const cmpC = bandCenter(ui.band, width);
+    // No comparison: its pill (without arrow) goes next to the window's.
+    const pills = [
+      { node: ui.cmpPill, center: cmpC == null ? winC : cmpC, arrow: cmpC, w: ui.cmpPill.offsetWidth },
+      { node: ui.winPill, center: winC, arrow: winC, w: ui.winPill.offsetWidth },
+    ].filter((p) => !p.node.hidden);
+    // Left to right as the bands are; a comparison under the window keeps its pill on the left.
+    if (cmpC != null && cmpC > winC && pills.length === 2) pills.reverse();
+    const lefts = Calc.pillLayout(pills, width, 8);
+    ui.compare.classList.toggle("is-stacked", !lefts);
+    pills.forEach((p, i) => {
+      const left = lefts ? lefts[i] : Math.max(0, Math.min(width - p.w, p.center - p.w / 2));
+      p.node.style.left = `${left.toFixed(1)}px`;
+      const arrow = p.node.lastElementChild;
+      // Stacked: the comparison's pill sits on the upper row, its arrow would cross the window's.
+      arrow.hidden = p.arrow == null || (!lefts && p.node === ui.cmpPill);
+      if (!arrow.hidden) arrow.style.left = `${Math.max(10, Math.min(p.w - 10, p.arrow - left)).toFixed(1)}px`;
+    });
   }
 
   // What is compared · how it was chosen · why / notes (the first line is shown, all in the tooltip).
   function compareLines(res, info) {
     const cmp = res.comparison;
     const d = app.formatDate;
+    if (!app.compareOn) return ["Vergleich aus", "Oben im Kopf mit „Vergleich“ einschalten"];
     if (!cmp) {
       return res.weeks > 52
         ? ["Vergleich: keiner (Fenster über 1 Jahr)", "Davor zu wenig Daten", "Fenster kürzen oder Zeitraum ziehen"]
@@ -665,7 +731,7 @@
   let extent = null;
   let dragging = null;
   let ticksKey = "";
-  let yearsKey = "";
+  let axisKey = "";
   let last = null; // {sport, window, range} of the last render, for dragging and keys
 
   function pct(t) {
@@ -705,18 +771,16 @@
       }));
     }
     ui.ticks.setAttribute("viewBox", `${(extent[0] / DAY).toFixed(2)} 0 ${((extent[1] - extent[0]) / DAY).toFixed(2)} 10`);
-    const firstYear = new Date(extent[0]).getFullYear() + 1;
-    const lastYear = new Date(extent[1]).getFullYear();
-    const yk = `${firstYear}-${lastYear}|${Math.round(extent[0] / DAY)}|${Math.round(extent[1] / DAY)}`;
-    if (yk !== yearsKey) {
-      yearsKey = yk;
-      const years = [];
-      for (let y = firstYear; y <= lastYear; y++) {
-        const span = el("span", "cmp__year", String(y));
-        span.style.left = `${pct(new Date(y, 0, 1).getTime())}%`;
-        years.push(span);
-      }
-      ui.years.replaceChildren(...years);
+    // Months under the line (labels thinned to the width), January with the year.
+    const width = ui.line.clientWidth;
+    const ak = `${Math.round(extent[0] / DAY)}|${Math.round(extent[1] / DAY)}|${width}`;
+    if (ak !== axisKey && width) {
+      axisKey = ak;
+      ui.axis.replaceChildren(...Calc.monthTicks(extent[0], extent[1], width).map((k) => {
+        const tick = el("span", `cmp__tick${k.year ? " is-year" : ""}${k.label ? " has-label" : ""}${k.pinned ? " is-pinned" : ""}`, k.label);
+        tick.style.left = `${Math.max(0, pct(k.t))}%`;
+        return tick;
+      }));
     }
     place(ui.win, input.window[0], input.window[1]); // as in the chart, also past today
     ui.win.title = `Zeitfenster ${app.formatDate(res.current[0])} – ${app.formatDate(res.current[1])}: verschieben oder an den Kanten ziehen (wie im Diagramm)`;
@@ -870,7 +934,22 @@
   });
   info.box.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); showInfo(false); info.btn.focus(); } });
   info.btn.addEventListener("keydown", (e) => { if (e.key === "Escape" && !info.box.hidden) { e.stopPropagation(); showInfo(false); } });
-  Panel.onClose("insights", () => showInfo(false));
+  Panel.onClose("insights", () => { showInfo(false); clearHover(); });
+  // The panel's width changes (dragged edge, window): month labels and pills follow.
+  if (window.ResizeObserver) new ResizeObserver(() => { axisKey = ""; scheduleRender(); }).observe(ui.line);
+
+  // The main chart shows the comparison too (header toggle "Vergleich"): same choice as here.
+  app.useCompare({
+    range: (input) => {
+      if (!input) return null;
+      const c = Trends.comparisonFor({ runs: input.runs, window: input.window, sport: input.sport, compare: choiceFor(input.sport), units: input.units });
+      return c ? c.range : null;
+    },
+    setCustom: ([a, b], final) => {
+      const c = custom(a, b);
+      if (c) setChoice(app.sport, c, final);
+    },
+  });
 
   Panel.onOpen("insights", render);
   app.onView(scheduleRender);
