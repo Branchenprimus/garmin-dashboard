@@ -580,11 +580,29 @@
     return out;
   }
 
+  // y axis fitted to the shown values: a margin of padTop of the span at the visual top and
+  // padBottom at the visual bottom (an inverse axis, pace, has its small values on top).
+  // minSpan keeps a lone value from collapsing the axis; the result stays within clamp [lo, hi].
+  function fitRange(values, inverse, clamp, minSpan = 0, padTop = 0.05, padBottom = 0.1) {
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (const v of values) if (Number.isFinite(v)) { if (v < lo) lo = v; if (v > hi) hi = v; }
+    if (!(hi >= lo)) return clamp ? clamp.slice() : null;
+    if (hi - lo < minSpan) { const m = (lo + hi) / 2; lo = m - minSpan / 2; hi = m + minSpan / 2; }
+    const span = hi - lo;
+    const below = (inverse ? padTop : padBottom) * span; // under the smallest value
+    const above = (inverse ? padBottom : padTop) * span;
+    let a = lo - below;
+    let b = hi + above;
+    if (clamp) { a = Math.max(clamp[0], a); b = Math.min(clamp[1], b); }
+    return [a, b];
+  }
+
   const api = {
     DAY, MONTHS, fmtPace, windowValues, pctOf, quantile, stripRef, yearRef, computeBounds, rebaseWindow,
     pickPace, optionalNumber, parseRuns, stripRows, symbolSize, hexToRgb, rampAt, hueRamp, volumeColor,
     shiftUnit, blockRange, presetEnd, canStep, quarterName, blockLabel, blockLabelShort,
-    show, changeText, binText, hoverText, lanes, sportHours, hoursText, monthTicks, pillLayout, rangeText, viewRange, axisRange, followView, keepVisible, theilSen, rollingMedian, slopeText, median,
+    show, changeText, binText, hoverText, lanes, sportHours, hoursText, monthTicks, pillLayout, rangeText, viewRange, axisRange, followView, keepVisible, theilSen, rollingMedian, slopeText, median, fitRange,
   };
   if (typeof module === "object" && module.exports) {
     module.exports = api;

@@ -367,3 +367,15 @@ test("analysis: Theil-Sen ignores an outlier, rolling median, slope texts", () =
   assert.equal(C.slopeText(0.3 / (30 * DAY), false, "km/h"), "+0,3 km/h pro Monat");
   assert.equal(C.slopeText(0, true, "min/100 m"), "±0 s/100 m pro Monat");
 });
+
+test("fitRange pads 5 % at the visual top and 10 % at the bottom", () => {
+  const C = require("../../app/static/calc.js");
+  // pace (inverse): small values on top
+  assert.deepStrictEqual(C.fitRange([4, 6], true).map((v) => +v.toFixed(3)), [3.9, 6.2]);
+  // speed: large values on top
+  assert.deepStrictEqual(C.fitRange([20, 30], false).map((v) => +v.toFixed(3)), [19, 30.5]);
+  assert.deepStrictEqual(C.fitRange([4, 6], true, [3.95, 6.1]), [3.95, 6.1]);
+  assert.deepStrictEqual(C.fitRange([], true, [1, 2]), [1, 2]);
+  const one = C.fitRange([5], true, null, 1);
+  assert.ok(one[0] < 5 && one[1] > 5);
+});

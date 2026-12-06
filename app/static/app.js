@@ -191,15 +191,16 @@
     const narrow = isNarrow();
     const top = narrow ? 96 : 64;
     return {
-      grid: Object.assign({ left: narrow ? 70 : 92, right: narrow ? 12 : 20, top, bottom: 72 + stripBelow() },
+      grid: Object.assign({ left: narrow ? 48 : 76, right: narrow ? 12 : 20, top, bottom: 94 + stripBelow() },
         isTri() ? {} : sportTint(state.sport)),
       yZoom: { left: narrow ? 4 : 8, width: narrow ? 22 : 26, top, bottom: 72 + stripBelow() },
-      xZoom: { left: narrow ? 70 : 92, right: narrow ? 12 : 20, bottom: 12, height: narrow ? 30 : 28 },
+      // Time slider (HTML): a lane for window and comparison over the frame of the visible part.
+      xZoom: { left: narrow ? 48 : 76, right: narrow ? 12 : 20, bottom: 12, height: 50 },
       visualMap: { right: narrow ? 40 : 56, top: 14, itemHeight: narrow ? 150 : 260 },
       // Phones show only the zone name; its bpm range is in the tooltip.
       legend: narrow
         ? { left: 8, width: el.chart.clientWidth - 16, top: 54, formatter: (name) => name.split(" ")[0] }
-        : { left: 92, width: Math.max(160, el.chart.clientWidth - 92 - 440), top: 16, formatter: "{name}" },
+        : { left: 76, width: Math.max(160, el.chart.clientWidth - 76 - 440), top: 16, formatter: "{name}" },
       // On phones the slider sits where the axis title would be.
       yName: narrow ? "" : sp().axis,
     };
@@ -1074,6 +1075,7 @@
     chart.setOption({ series }, { silent: true });
     anaKey = "";
     updateAnalysis();
+    fitY();
   }
 
   function scatterIndices() {
@@ -1142,8 +1144,8 @@
       },
       yAxis: Object.assign({
         type: "value",
-        min: b.pace[0],
-        max: b.pace[1],
+        min: fittedY()[0],
+        max: fittedY()[1],
         name: l.yName,
         nameLocation: "middle",
         nameGap: 44,
@@ -1162,16 +1164,6 @@
           minValueSpan: 7 * DAY,
           labelFormatter: (v) => shortDate.format(v),
         }),
-        Object.assign({}, zoomStyle, l.yZoom, {
-          id: "dzY",
-          type: "slider",
-          yAxisIndex: 0,
-          orient: "vertical",
-          start: state.yPct[0],
-          end: state.yPct[1],
-          minValueSpan: sp().minSpan,
-          labelFormatter: sp().fmt,
-        }),
         // Drag on the plot pans both axes with the pointer (like trading charts).
         // Wheel / touchpad is handled by onWheel (scroll pans, pinch zooms). Linked to the sliders above.
         {
@@ -1181,17 +1173,6 @@
           filterMode: "none",
           throttle: 0,
           minValueSpan: 7 * DAY,
-          zoomOnMouseWheel: false,
-          moveOnMouseMove: true,
-          moveOnMouseWheel: false,
-        },
-        {
-          id: "inY",
-          type: "inside",
-          yAxisIndex: 0,
-          filterMode: "none",
-          throttle: 0,
-          minValueSpan: sp().minSpan,
           zoomOnMouseWheel: false,
           moveOnMouseMove: true,
           moveOnMouseWheel: false,
@@ -1224,8 +1205,8 @@
         // so the light frame and the shadow make it read like the other handles.
         // (the horizontal visualMap turns its icon by 90°, so this one lies on its side)
         handleIcon: "path://M0,4a4,4,0,0,1,4,-4h32a4,4,0,0,1,4,4v8a4,4,0,0,1,-4,4h-32a4,4,0,0,1,-4,-4z",
-        handleSize: "200%",
-        handleStyle: { borderColor: theme.text, borderWidth: 2, shadowBlur: 4, shadowColor: theme.light ? "rgba(0, 0, 0, 0.25)" : "rgba(0, 0, 0, 0.5)" },
+        handleSize: "140%",
+        handleStyle: { borderColor: theme.text, borderWidth: 1.5, shadowBlur: 4, shadowColor: theme.light ? "rgba(0, 0, 0, 0.25)" : "rgba(0, 0, 0, 0.5)" },
         formatter: (v) => Math.round(v),
       },
       legend: Object.assign({
@@ -1321,6 +1302,7 @@
     chart.setOption({ series, legend: { data: legend, selected: legendSelected() } }, { silent: true });
     anaKey = "";
     updateAnalysis();
+    fitY();
     updateStats();
   }
 
@@ -1387,7 +1369,6 @@
       return;
     }
     setWindowPct([0, 100]);
-    chart.dispatchAction({ type: "dataZoom", dataZoomId: "dzY", start: 0, end: 100 });
     chart.dispatchAction({ type: "selectDataRange", visualMapIndex: 0, selected: state.bounds.hr.slice() });
     state.hrRange = null;
     scheduleRecompute();
@@ -1441,6 +1422,8 @@
       if (on === false) state.hiddenBands.add(band.key);
       else if (on === true) state.hiddenBands.delete(band.key);
     }
+    updateAnalysis();
+    fitY();
     scheduleStats();
     scheduleSave();
   }
@@ -1574,7 +1557,7 @@
       queueZoom(dy || dx, at, e.shiftKey);
       return;
     }
-    if (e.shiftKey && dx === 0) { dx = dy; dy = 0; } // Shift+mouse wheel scrolls sideways
+    if (dx === 0) { dx = dy; dy = 0; } // the y axis fits itself: a mouse wheel scrolls through time
     wheel.dx += dx;
     wheel.dy += dy;
     if (!wheel.frame) wheel.frame = requestAnimationFrame(applyWheel);
@@ -1583,29 +1566,20 @@
   function applyWheel() {
     wheel.frame = 0;
     const g = gridRect();
-    const b = state.bounds;
-    let y = state.yPct;
-    // Content follows like a scrolled page: positive dx -> later dates, positive dy -> slower pace (y is inverted).
+    // Content follows like a scrolled page: positive dx -> later dates. The y axis fits itself
+    // to the shown points (fitY), so vertical scrolling has nothing to move.
     // Time: scroll and pinch move the visible part (the window keeps its place, see the slider).
     let v = view ? view.slice() : null;
     if (wheel.dx && v) { const d = (wheel.dx / g.width) * (v[1] - v[0]); v = [v[0] + d, v[1] + d]; }
-    if (isTri()) { wheel.dy = 0; if (wheel.zoomPace) wheel.zoom = 0; } // lanes: no y window
-    // A non-inverted axis (bike speed) has its larger values on top: scrolling down lowers them.
-    const ySign = sp().inverse ? 1 : -1;
-    if (wheel.dy) y = RunView.panWindow(y, ySign * (wheel.dy / g.height) * (y[1] - y[0]));
     if (wheel.zoom) {
       const delta = Math.max(-WHEEL_ZOOM_MAX, Math.min(WHEEL_ZOOM_MAX, wheel.zoom));
       const factor = Math.exp(delta * WHEEL_ZOOM_RATE);
-      // Same minimum spans as the dataZoom minValueSpan, so state matches the real window.
-      const yAnchor = sp().inverse ? wheel.anchor[1] : 1 - wheel.anchor[1];
-      if (wheel.zoomPace) y = RunView.zoomWindow(y, factor, yAnchor, (sp().minSpan / (b.pace[1] - b.pace[0])) * 100);
-      else if (v) { const at = v[0] + wheel.anchor[0] * (v[1] - v[0]); v = [at - (at - v[0]) * factor, at + (v[1] - at) * factor]; }
+      if (v) { const at = v[0] + wheel.anchor[0] * (v[1] - v[0]); v = [at - (at - v[0]) * factor, at + (v[1] - at) * factor]; }
     }
     wheel.dx = 0;
     wheel.dy = 0;
     wheel.zoom = 0;
     if (v && view && (v[0] !== view[0] || v[1] !== view[1])) setViewManual(v);
-    if (y[0] !== state.yPct[0] || y[1] !== state.yPct[1]) chart.dispatchAction({ type: "dataZoom", dataZoomId: "dzY", start: y[0], end: y[1] });
   }
 
   // Diagnosis on devices we can't test: open the page with #debug-wheel to see raw wheel events.
@@ -2129,7 +2103,7 @@
         chart.setOption({
           grid: l.grid,
           yAxis: { name: l.yName },
-          dataZoom: [Object.assign({ id: "dzX" }, l.xZoom), Object.assign({ id: "dzY" }, l.yZoom)],
+          dataZoom: [Object.assign({ id: "dzX" }, l.xZoom)],
           visualMap: Object.assign({ range: hrRange().slice() }, l.visualMap),
           legend: l.legend,
         });
@@ -2223,12 +2197,10 @@
       chart.setOption({ series: stripSeries });
       chart.setOption({
         xAxis: { min: axisT()[0], max: axisT()[1] },
-        yAxis: Object.assign({ min: bounds.pace[0], max: bounds.pace[1], name: layout().yName }, yAxisSport()),
+        yAxis: Object.assign({ name: layout().yName }, yAxisSport()),
         visualMap: { min: bounds.hr[0], max: bounds.hr[1], range: hrRange().slice() },
         dataZoom: [
           { id: "dzX", startValue: targetView()[0], endValue: targetView()[1] },
-          { id: "dzY", start: state.yPct[0], end: state.yPct[1], minValueSpan: s.minSpan, labelFormatter: s.fmt },
-          { id: "inY", minValueSpan: s.minSpan },
         ],
       });
     }
@@ -2238,6 +2210,7 @@
     recompute();
     renderVolumeKey();
     applyView();
+    renderCompareAll();
     scheduleSave();
   }
 
@@ -2263,7 +2236,6 @@
     } else {
       chart.setOption({
         grid: l.grid,
-        dataZoom: [Object.assign({ id: "dzY" }, l.yZoom)],
         xAxis: { axisLabel: { margin: stripBelow() + 8 } },
         series: state.stripSeries,
       });
@@ -2365,6 +2337,7 @@
     }
     drawRanges();
     if (marked) drawMark();
+    scheduleFitY();
   }
 
   // Drag or pinch on the plot: the visible part moves, the window stays (it has its own band).
@@ -2373,6 +2346,7 @@
     if (!dz || dz.startValue == null) return;
     view = [dz.startValue, dz.endValue];
     viewManual = view.slice();
+    scheduleFitY();
     drawRanges();
     renderSlider();
     if (marked) drawMark();
@@ -2458,6 +2432,59 @@
   }
 
   // The bands of the chart: [{key, color, runs, axis, lineId}] (triathlon: per lane and zone).
+  // ---- y axis: no pace slider; it fits the points of the switched-on zones in the visible part,
+  // 5 % margin at the top and 10 % at the bottom (Calc.fitRange), within the sport's bounds. ----
+
+  let fitFrame = 0;
+  let fitKey = "";
+
+  function fitValues(runs, t) {
+    const out = [];
+    for (const r of runs) if (r.t >= t[0] && r.t <= t[1]) out.push(r.pace);
+    return out;
+  }
+
+  function shownT() {
+    return view || targetView();
+  }
+
+  // Single sport: [min, max] of the y axis.
+  function fittedY() {
+    const b = state.bounds;
+    const runs = (state.filtered || []).filter((r) => {
+      const i = RunCluster.bandIndex(r.hr, state.bands);
+      return !(state.bands[i] && state.hiddenBands.has(state.bands[i].key));
+    });
+    return Calc.fitRange(fitValues(runs, shownT()), sp().inverse, b.pace, sp().minSpan);
+  }
+
+  function fittedLanes() {
+    const t = shownT();
+    return LANES.map((k) => {
+      const bands = state.laneBands[k] || [];
+      const runs = state.filtered.filter((r) => r.sport === k && !state.zonesOff.has(RunCluster.bandIndex(r.hr, bands)));
+      return Calc.fitRange(fitValues(runs, t), SPORTS[k].inverse, state.bounds.lanes[k], SPORTS[k].minSpan || 0);
+    });
+  }
+
+  function fitY() {
+    cancelAnimationFrame(fitFrame);
+    fitFrame = 0;
+    if (!chart || !state.bounds || !state.filtered) return;
+    const ranges = isTri() ? fittedLanes() : [fittedY()];
+    const key = JSON.stringify(ranges);
+    if (key === fitKey) return;
+    fitKey = key;
+    chart.setOption({ yAxis: ranges.map((r) => ({ min: r[0], max: r[1] })) }, { silent: true });
+    spreadTrendLabels();
+    if (!isTri()) state.yPct = [Calc.pctOf(ranges[0][0], state.bounds.pace), Calc.pctOf(ranges[0][1], state.bounds.pace)];
+    drawRanges();
+  }
+
+  function scheduleFitY() {
+    if (!fitFrame) fitFrame = requestAnimationFrame(fitY);
+  }
+
   function analysisBands() {
     const out = [];
     if (isTri()) {
@@ -2491,6 +2518,7 @@
     const ids = new Set();
     const now = Date.now();
     const winEnd = Math.min(w[1], now);
+    trendLabels = [];
     for (const b of analysisBands()) {
       const axes = { xAxisIndex: b.axis, yAxisIndex: b.axis };
       const pts = b.runs.map((r) => [r.t, r.pace]);
@@ -2501,6 +2529,7 @@
           const id = `ana-trend-${b.key}`;
           ids.add(id);
           const text = Calc.slopeText(line.slope, b.inverse, b.unit);
+          trendLabels.push({ id, axis: b.axis, x: winEnd, y: line.at(winEnd) });
           series.push(Object.assign({
             id, type: "line", data: [[w[0], line.at(w[0])], [winEnd, line.at(winEnd)]], z: 4, silent: true, symbol: "none",
             lineStyle: { color: b.color, width: 2.5, type: [7, 4] }, emphasis: { disabled: true }, animation: false,
@@ -2540,6 +2569,33 @@
       if (!ids.has(id)) series.push({ id, type: "line", data: [], endLabel: { show: false } });
     }
     anaIds = ids;
+    chart.setOption({ series }, { silent: true });
+    spreadTrendLabels();
+  }
+
+  // Trend labels sit over the line ends; ends close together (bike zones) would stack the labels:
+  // pushed apart vertically, per lane, at least one label height.
+  let trendLabels = [];
+  function spreadTrendLabels() {
+    if (!trendLabels.length) return;
+    const GAP = 19;
+    const series = [];
+    const byAxis = new Map();
+    for (const l of trendLabels) {
+      const py = chart.convertToPixel({ yAxisIndex: l.axis }, l.y);
+      if (!Number.isFinite(py)) continue;
+      if (!byAxis.has(l.axis)) byAxis.set(l.axis, []);
+      byAxis.get(l.axis).push({ id: l.id, py });
+    }
+    for (const list of byAxis.values()) {
+      list.sort((a, b) => a.py - b.py);
+      let last = -Infinity;
+      for (const l of list) {
+        const at = Math.max(l.py, last + GAP);
+        last = at;
+        series.push({ id: l.id, endLabel: { offset: [-4, -6 + (at - l.py)] } });
+      }
+    }
     chart.setOption({ series }, { silent: true });
   }
 
@@ -2693,8 +2749,47 @@
 
   const compareToggle = document.getElementById("compare-toggle");
 
+  const compareAll = document.getElementById("compare-all");
+
+  // Sports with a tab (and data): the header switch sets all of them at once.
+  function shownSports() {
+    return [...el.sports.querySelectorAll("[data-sport]")].filter((b) => !b.disabled).map((b) => b.dataset.sport);
+  }
+
+  function renderCompareAll() {
+    if (!compareAll) return;
+    const sports = shownSports();
+    compareAll.hidden = !state.bounds || !sports.length;
+    const on = sports.filter((k) => state.compareBySport[k] === true).length;
+    const mixed = on > 0 && on < sports.length;
+    compareAll.setAttribute("aria-checked", mixed ? "mixed" : String(on > 0 && on === sports.length));
+    compareAll.title = mixed
+      ? "Vergleich ist nur für einen Teil der Sportarten an. Klick: für alle an (einzeln in „Entwicklung“ umschaltbar)"
+      : on ? "Vergleich für alle Sportarten an. Klick: für alle aus" : "Vergleich für alle Sportarten aus. Klick: für alle an (einzeln in „Entwicklung“ umschaltbar)";
+  }
+
+  function compareChanged() {
+    Local.save("compareOn", state.compareBySport);
+    renderCompareToggle();
+    viewManual = null; // the view fits window and comparison again
+    applyView(true);
+    for (const fn of viewListeners) fn();
+  }
+
+  if (compareAll) {
+    compareAll.addEventListener("click", () => {
+      const allOn = compareAll.getAttribute("aria-checked") === "true";
+      for (const k of shownSports()) {
+        if (allOn) delete state.compareBySport[k];
+        else state.compareBySport[k] = true;
+      }
+      compareChanged();
+    });
+  }
+
   function renderCompareToggle() {
     renderAnalysisButtons();
+    renderCompareAll();
     if (!compareToggle) return;
     compareToggle.setAttribute("aria-checked", String(compareOn()));
     compareToggle.title = compareOn()
@@ -2707,11 +2802,7 @@
     compareToggle.addEventListener("click", () => {
       if (compareOn()) delete state.compareBySport[state.sport];
       else state.compareBySport[state.sport] = true;
-      Local.save("compareOn", state.compareBySport);
-      renderCompareToggle();
-      viewManual = null; // the view fits window and comparison again
-      applyView(true);
-      for (const fn of viewListeners) fn();
+      compareChanged();
     });
   }
 
