@@ -476,7 +476,7 @@
   // Theil-Sen line through points [[t, y], ...]: the median of all pairwise slopes, robust against
   // single outliers (an interval run, a GPS glitch). Above `cap` points an even sample is used.
   // -> {slope (y per ms), at(t)} or null below 3 points / without a time span.
-  function theilSen(points, cap = 300) {
+  function theilSen(points, cap = 160) {
     let pts = points.filter((p) => Number.isFinite(p[0]) && Number.isFinite(p[1]));
     if (pts.length > cap) {
       const step = pts.length / cap;
