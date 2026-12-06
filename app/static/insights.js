@@ -248,13 +248,16 @@
     let cls = "is-neutral";
     let strong = "";
     let rest = "";
+    let scatter = false;
     if (c) {
       const text = changeText(f, c, info);
       // Pace: the arrow points up when faster, like the chart (faster on top).
       const up = f.format === "metric" && info.inverse ? c.diff < 0 : c.diff > 0;
-      const arrow = text === "unverändert" ? "=" : up ? "▲" : "▼";
+      // Within the usual scatter: the size is shown, but "≈" and no colour (not a real change).
+      const arrow = text === "unverändert" ? "=" : c.level ? "≈" : up ? "▲" : "▼";
       if (text !== "unverändert") cls = c.good === true ? "is-good" : c.good === false ? "is-bad" : "is-neutral";
       strong = `${arrow} ${text}`;
+      if (c.level && text !== "unverändert") scatter = true;
     }
     if (f.prev != null) {
       const [pv, pu] = show(f, f.prev, info);
@@ -269,7 +272,8 @@
       const a = el(strong ? "b" : "span", "line", first);
       const b = el("span", "line", rest || "\u00a0");
       t.delta.replaceChildren(a, b);
-      t.delta.title = rest ? `${first} · ${rest}${t.delta.dataset.unit ? ` ${t.delta.dataset.unit}` : ""}` : first;
+      t.delta.title = (rest ? `${first} · ${rest}${t.delta.dataset.unit ? ` ${t.delta.dataset.unit}` : ""}` : first)
+        + (scatter ? "\n≈: innerhalb der üblichen Schwankung von Woche zu Woche, also keine sichere Veränderung" : "");
     }
 
     const sigOf = (list) => (list ? list.map((v) => (v == null ? "-" : v.toFixed(3))).join(",") : "");

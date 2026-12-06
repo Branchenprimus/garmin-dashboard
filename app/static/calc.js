@@ -353,9 +353,10 @@
   }
 
   // Text of the change c (Trends.change), e.g. "+6,2 %", "0:08 schneller", "+1,3 km/h", "+5 Pkt.".
-  // A change that rounds to zero in the figure's own format reads "unverändert".
+  // A change that rounds to zero in the figure's own format reads "unverändert". A change within
+  // the usual scatter (c.level) still shows its size; the tile marks it with "≈" and no colour.
   function changeText(f, c, info) {
-    if (c.level || show(f, Math.abs(c.diff), info)[0].replace(/[^1-9]/g, "") === "") return "unverändert";
+    if (show(f, Math.abs(c.diff), info)[0].replace(/[^1-9]/g, "") === "") return "unverändert";
     const sign = c.diff > 0 ? "+" : "−";
     const abs = Math.abs(c.diff);
     if (f.delta === "pct" && c.rel != null) return `${sign}${n1.format(Math.abs(c.rel) * 100)} %`;
