@@ -179,17 +179,22 @@
     return String(value).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   }
 
+  // The Ø HF filter slider is gone: the whole HR range always (the ramp still colours the points).
   function hrRange() {
-    return state.hrRange || state.bounds.hr;
+    return state.bounds.hr;
   }
 
+  // Cached (reading clientWidth forces a layout, and this runs on every redraw); the chart's
+  // ResizeObserver refreshes it.
+  let chartWidth = 0;
   function isNarrow() {
-    return el.chart.clientWidth < 560;
+    if (!chartWidth) chartWidth = el.chart.clientWidth;
+    return chartWidth < 560;
   }
 
   function layout() {
     const narrow = isNarrow();
-    const top = narrow ? 96 : 64;
+    const top = 64;
     return {
       grid: Object.assign({ left: narrow ? 48 : 76, right: narrow ? 12 : 20, top, bottom: 116 + stripBelow() },
         isTri() ? {} : sportTint(state.sport)),
@@ -198,11 +203,11 @@
       xZoom: { left: narrow ? 48 : 76, right: narrow ? 12 : 20, bottom: 12, height: 72 },
       // HR zones right-aligned like the triathlon's "HF-Zone" key, the Ø HF slider left of them.
       // Phones: the zones in a row of their own, names only (the bpm range is in the tooltip).
-      visualMap: { right: narrow ? 40 : 20 + zoneKeyWidth() + 40, top: 14, itemHeight: narrow ? 150 : 260 },
+      visualMap: { right: 20, top: 14, itemHeight: 150 }, // hidden: colours only
       legend: narrow
-        ? { right: 8, left: "auto", top: 56, formatter: (name) => name.split(" ")[0] }
+        ? { right: 8, left: "auto", top: 18, formatter: (name) => name.split(" ")[0] }
         : { right: 20, left: "auto", top: 18, formatter: "{name}" },
-      zoneLabel: narrow ? { right: 8 + zoneKeyWidth(true) + 6, top: 60 } : { right: 20 + zoneKeyWidth() - 62 + 8, top: 22 },
+      zoneLabel: narrow ? { right: 8 + zoneKeyWidth(true) + 6, top: 22 } : { right: 20 + zoneKeyWidth() - 62 + 8, top: 22 },
       // On phones the slider sits where the axis title would be.
       yName: narrow ? "" : sp().axis,
     };
@@ -1224,7 +1229,8 @@
         min: b.hr[0],
         max: b.hr[1],
         range: hrRange().slice(),
-        calculable: true,
+        show: false, // colours only: no Ø HF slider (zones are the filter)
+        calculable: false,
         realtime: true,
         hoverLink: false,
         seriesIndex: scatterIndices(),
@@ -1282,10 +1288,7 @@
     scheduleSave();
   }
 
-  function readWindows() {
-    const zooms = chart.getOption().dataZoom || [];
-    for (const dz of zooms) if (dz.id === "dzY") state.yPct = [dz.start, dz.end];
-  }
+  function readWindows() {} // the y window fits itself (fitY); nothing to read back
 
   function onHrRange(params) {
     if (isTri() && params.selected && !Array.isArray(params.selected)) {
@@ -1439,7 +1442,7 @@
     state.yWindows = view.yWindows;
     // The saved sport may have no activities any more; then its neighbour's own window applies.
     state.yPct = view.sport === state.sport ? view.yPct : RunView.decodeWindow(view.yWindows[state.sport], state.bounds.pace);
-    state.hrRange = view.hrRange;
+    state.hrRange = null; // no Ø HF filter any more
     state.group = view.group;
     state.hiddenBands = new Set(view.hiddenBands);
     state.zonesOff = new Set(view.zonesOff);
@@ -2121,6 +2124,7 @@
 
     let narrow = isNarrow();
     new ResizeObserver(() => {
+      chartWidth = el.chart.clientWidth;
       chart.resize();
       if (isTri() && state.bounds) {
         // Lanes follow the height; another width class rebuilds the whole option.
@@ -2380,25 +2384,36 @@
   }
 
   const viewFrameListeners = new Set();
+  // The chart redraws at most once per frame: pointer events can come faster than frames (and a
+  // redraw of all points is the most expensive step), so only the latest view is dispatched.
+  let viewFrame = 0;
   function setView(v) {
     view = v;
+    if (!viewFrame) viewFrame = requestAnimationFrame(flushView);
+    scheduleFitY();
+    for (const fn of viewFrameListeners) fn();
+  }
+
+  function flushView() {
+    viewFrame = 0;
+    if (!chart || !view) return;
     viewDispatch = true;
     try {
-      chart.dispatchAction({ type: "dataZoom", dataZoomId: "dzX", startValue: v[0], endValue: v[1] });
+      chart.dispatchAction({ type: "dataZoom", dataZoomId: "dzX", startValue: view[0], endValue: view[1] });
     } finally {
       viewDispatch = false;
     }
     drawRanges();
     if (marked) drawMark();
-    scheduleFitY();
-    for (const fn of viewFrameListeners) fn();
   }
 
   // Drag or pinch on the plot: the visible part moves, the window stays (it has its own band).
   function viewMovedByHand() {
-    const dz = (chart.getOption().dataZoom || []).find((z) => z.id === "dzX");
-    if (!dz || dz.startValue == null) return;
-    view = [dz.startValue, dz.endValue];
+    // From the model, not getOption() (which clones the whole option, data included).
+    const dz = chart.getModel().findComponents({ mainType: "dataZoom", query: { dataZoomId: "dzX" } })[0];
+    const range = dz && dz.getValueRange && dz.getValueRange();
+    if (!range || !Number.isFinite(range[0])) return;
+    view = [range[0], range[1]];
     viewManual = view.slice();
     scheduleFitY();
     for (const fn of viewFrameListeners) fn();
@@ -2559,12 +2574,11 @@
     return list.find((c) => span / c <= 6) || list[list.length - 1];
   }
 
-  function setYAxes(ranges) {
+  function setYAxes(ranges, final = true) {
     const infos = isTri() ? LANES.map((k) => SPORTS[k]) : [sp()];
-    chart.setOption({ yAxis: ranges.map((r, i) => ({ min: r[0], max: r[1], interval: yStep(fitTarget ? fitTarget[i] : r, infos[i]) })) }, { silent: true, lazyUpdate: false });
+    chart.setOption({ yAxis: ranges.map((r, i) => ({ min: r[0], max: r[1], interval: yStep(fitTarget ? fitTarget[i] : r, infos[i]) })) }, { silent: true, lazyUpdate: true });
     if (!isTri()) state.yPct = [Calc.pctOf(ranges[0][0], state.bounds.pace), Calc.pctOf(ranges[0][1], state.bounds.pace)];
-    spreadTrendLabels();
-    drawRanges();
+    if (final) { spreadTrendLabels(); drawRanges(); }
   }
 
   function fitStep(now) {
@@ -2579,7 +2593,7 @@
       if (Math.abs(next[0] - t[0]) > span * 0.002 || Math.abs(next[1] - t[1]) > span * 0.002) { done = false; return next; }
       return t.slice();
     });
-    setYAxes(fitCur);
+    setYAxes(fitCur, done);
     fitAnim = done ? 0 : requestAnimationFrame(fitStep);
   }
 
@@ -2666,17 +2680,24 @@
       if (!ids.has(id)) series.push({ id, type: "line", data: [], endLabel: { show: false } });
     }
     anaIds = ids;
-    chart.setOption({ series }, { silent: true });
-    spreadTrendLabels();
+    // Label offsets computed on the current axes and sent with the lines: one update, not two.
+    const offs = trendLabelOffsets();
+    for (const sr of series) if (offs.has(sr.id) && sr.endLabel) sr.endLabel.offset = [-4, offs.get(sr.id)];
+    chart.setOption({ series }, { silent: true, lazyUpdate: true });
   }
 
   // Trend labels sit over the line ends; ends close together (bike zones) would stack the labels:
   // pushed apart vertically, per lane, at least one label height.
   let trendLabels = [];
   function spreadTrendLabels() {
-    if (!trendLabels.length || !chart) return;
+    const offs = trendLabelOffsets();
+    if (offs.size) chart.setOption({ series: [...offs].map(([id, dy]) => ({ id, endLabel: { offset: [-4, dy] } })) }, { silent: true, lazyUpdate: true });
+  }
+
+  function trendLabelOffsets() {
+    const out = new Map();
+    if (!trendLabels.length || !chart) return out;
     const GAP = 19; // label height + 1
-    const series = [];
     const byAxis = new Map();
     for (const l of trendLabels) {
       const py = chart.convertToPixel({ yAxisIndex: l.axis }, l.y);
@@ -2696,9 +2717,9 @@
       for (const l of list) { l.at = Math.max(l.py, prev + GAP, minAt); prev = l.at; }
       let next = Infinity;
       for (let i = list.length - 1; i >= 0; i--) { const l = list[i]; l.at = Math.min(l.at, next - GAP, maxAt); next = l.at; }
-      for (const l of list) series.push({ id: l.id, endLabel: { offset: [-4, -6 + (l.at - l.py)] } });
+      for (const l of list) out.set(l.id, -6 + (l.at - l.py));
     }
-    chart.setOption({ series }, { silent: true });
+    return out;
   }
 
 
@@ -2707,6 +2728,7 @@
   const slider = {
     root: document.getElementById("time-slider"),
     ticks: document.getElementById("time-slider-ticks"),
+    ticksTop: document.getElementById("time-slider-ticks-top"),
     win: document.getElementById("time-slider-win"),
     cmp: document.getElementById("time-slider-cmp"),
     view: document.getElementById("time-slider-view"),
@@ -2715,8 +2737,24 @@
     drag: null,
   };
 
-  function sliderPct(t) {
-    const [lo, hi] = axisT();
+  // Two scales, as in "Entwicklung": the frame's lane shows the whole axis; the upper lane
+  // (window and comparison) is zoomed to the plot's visible part (with window and comparison), so
+  // a week's handles stay apart. Frozen while a band is dragged, so it doesn't move under the pointer.
+  function laneScale() {
+    if (slider.drag && slider.drag.scale) return slider.drag.scale;
+    const ax = axisT();
+    if (!view) return ax;
+    const w = windowT();
+    const c = state.cmpRange;
+    let a = Math.min(view[0], w[0], c ? c[0] : Infinity);
+    let b = Math.max(view[1], w[1], c ? c[1] : -Infinity);
+    a = Math.max(ax[0], a);
+    b = Math.min(ax[1], b);
+    return b > a ? [a, b] : ax;
+  }
+
+  function sliderPct(t, scale = axisT()) {
+    const [lo, hi] = scale;
     return ((t - lo) / (hi - lo)) * 100;
   }
 
@@ -2745,19 +2783,22 @@
         l.setAttribute("y2", "10");
         return l;
       }));
+      slider.ticksTop.replaceChildren(...[...slider.ticks.childNodes].map((n) => n.cloneNode()));
     }
-    const place = (node, range) => {
+    const lane = laneScale();
+    slider.ticksTop.setAttribute("viewBox", `${(lane[0] / DAY).toFixed(2)} 0 ${((lane[1] - lane[0]) / DAY).toFixed(2)} 10`);
+    const place = (node, range, scale = lane) => {
       node.hidden = !range;
       if (!range) return;
-      const a = Math.max(0, sliderPct(range[0]));
-      const b = Math.min(100, sliderPct(range[1]));
+      const a = Math.max(0, sliderPct(range[0], scale));
+      const b = Math.min(100, sliderPct(range[1], scale));
       node.style.left = `${a}%`;
       node.style.width = `${Math.max(0.4, b - a)}%`;
     };
     const w = windowT();
     place(slider.win, w);
     place(slider.cmp, state.cmpRange);
-    if (view) place(slider.view, view);
+    if (view) place(slider.view, view, axisT());
     if (view) slider.view.title = `Sichtbar ${Calc.rangeText(view[0], view[1])}: Rahmen ziehen verschiebt, Kanten zoomen. Das Zeitfenster bleibt, wo es ist`;
     slider.win.title = `Zeitfenster ${Calc.rangeText(w[0], w[1])}: ziehen zum Verschieben, Kanten für die Länge`;
     if (state.cmpRange) slider.cmp.title = `Vergleich ${Calc.rangeText(...state.cmpRange)}: ziehen zum Verschieben, Kanten für die Länge`;
@@ -2772,7 +2813,8 @@
     slider.tip.hidden = false;
     slider.tip.className = `time-slider__tip is-${d.what}`;
     slider.tip.textContent = `${{ cmp: "Vergleich", win: "Zeitfenster", view: "Sichtbar" }[d.what]} ${Calc.rangeText(...range)}`;
-    const center = (sliderPct(range[0]) + sliderPct(range[1])) / 2;
+    const sc = d.what === "view" ? axisT() : laneScale();
+    const center = (sliderPct(range[0], sc) + sliderPct(range[1], sc)) / 2;
     slider.tip.style.left = `${Math.max(0, Math.min(100, center))}%`;
   }
 
@@ -2792,8 +2834,9 @@
       const node = slider[what];
       node.setPointerCapture(e.pointerId);
       const edge = e.target.dataset && e.target.dataset.edge;
-      const [lo, hi] = axisT();
-      slider.drag = { what, edge: edge || "move", x: e.clientX, range: range.slice(), perPx: (hi - lo) / slider.root.clientWidth };
+      const scale = what === "view" ? null : laneScale().slice();
+      const [lo, hi] = scale || axisT();
+      slider.drag = { what, scale, edge: edge || "move", x: e.clientX, range: range.slice(), perPx: (hi - lo) / slider.root.clientWidth };
       slider.root.classList.add("is-dragging");
       showSliderTip();
       let last = null;
@@ -2815,6 +2858,7 @@
         slider.drag = null;
         slider.root.classList.remove("is-dragging");
         slider.tip.hidden = true;
+        renderSlider(); // the upper lane re-fits to the view
       };
       node.addEventListener("pointermove", move);
       node.addEventListener("pointerup", up);
@@ -3150,7 +3194,7 @@
     opt.yAxis.axisLabel = Object.assign({}, opt.yAxis.axisLabel, { showMinLabel: true, showMaxLabel: true });
     // Without handles the bar shows no numbers: put the HR extent into its end labels.
     Object.assign(opt.visualMap, {
-      calculable: false, right, top: title ? 64 : 22, itemHeight: 240, range: hrRange().slice(),
+      show: false, calculable: false, right, top: title ? 64 : 22, itemHeight: 240, range: hrRange().slice(),
       text: [`${Math.round(b.hr[1])} bpm`, `Ø HF  ${Math.round(b.hr[0])}`],
     });
     opt.legend = Object.assign({}, opt.legend, {

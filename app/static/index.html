@@ -9,7 +9,7 @@
   <link rel="icon" href="/static/favicon-32.png" type="image/png" sizes="32x32">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
   <script src="/static/theme.js?v=1"></script>
-  <link rel="stylesheet" href="/static/app.css?v=60">
+  <link rel="stylesheet" href="/static/app.css?v=61">
 </head>
 <body>
   <header class="bar">
@@ -62,6 +62,7 @@
       <div class="chart-ranges" id="chart-ranges" aria-hidden="true" hidden><span class="chart-ranges__win"><span class="chart-ranges__label">Zeitfenster</span></span><span class="chart-ranges__cmp"><span class="chart-ranges__label">Vergleich</span></span></div>
       <div class="time-slider" id="time-slider" hidden>
         <svg class="time-slider__ticks" id="time-slider-ticks" preserveAspectRatio="none" aria-hidden="true"></svg>
+        <svg class="time-slider__ticks time-slider__ticks--top" id="time-slider-ticks-top" preserveAspectRatio="none" aria-hidden="true"></svg>
         <div class="time-slider__view" id="time-slider-view" tabindex="0" role="group" aria-label="Sichtbarer Bereich des Diagramms: ziehen zum Verschieben, Kanten ziehen zum Zoomen; Pfeiltasten verschieben um eine Woche, mit Umschalt ändern sie die Breite">
           <span class="time-slider__edge time-slider__edge--view time-slider__edge--a" data-edge="a"></span><span class="time-slider__edge time-slider__edge--view time-slider__edge--b" data-edge="b"></span>
         </div>
@@ -389,8 +390,8 @@
   <script src="/static/local.js?v=11"></script>
   <script src="/static/datastore.js?v=1"></script>
   <script src="/static/trends.js?v=15"></script>
-  <script src="/static/calc.js?v=12"></script>
-  <script src="/static/app.js?v=54"></script>
+  <script src="/static/calc.js?v=13"></script>
+  <script src="/static/app.js?v=55"></script>
   <script src="/static/panel.js?v=2"></script>
   <script src="/static/settings.js?v=9"></script>
   <script src="/static/export.js?v=3"></script>

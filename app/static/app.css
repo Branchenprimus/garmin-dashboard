@@ -439,6 +439,7 @@ body {
 .time-slider::before { top: 0; height: 34px; border-radius: 6px; }
 .time-slider::after { top: 42px; bottom: 0; border-radius: 6px; }
 .time-slider__ticks { position: absolute; z-index: 1; left: 0; top: 47px; width: 100%; height: calc(100% - 52px); pointer-events: none; }
+.time-slider__ticks--top { top: 9px; height: 16px; }
 .time-slider__ticks line { stroke: var(--text-muted); stroke-width: 1; vector-effect: non-scaling-stroke; opacity: 0.5; }
 .time-slider__band { position: absolute; z-index: 3; top: 3px; height: 28px; box-sizing: border-box; border: 2px solid; border-radius: 4px; cursor: grab; }
 .time-slider__view { position: absolute; z-index: 2; top: 42px; bottom: 0; box-sizing: border-box; border: 2px solid var(--text-secondary); border-radius: 6px; background: color-mix(in srgb, var(--text-primary) 9%, transparent); cursor: grab; }
