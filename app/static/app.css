@@ -412,7 +412,7 @@ body {
 .chart-ranges__win, .chart-ranges__cmp { position: absolute; top: 0; bottom: 0; border-top: 3px solid; }
 .chart-ranges__win { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 5%, transparent); }
 .chart-ranges__cmp { border-color: var(--text-secondary); background: color-mix(in srgb, var(--text-secondary) 9%, transparent); }
-.chart-ranges__label { position: absolute; top: 3px; left: 6px; font-size: 0.7rem; font-weight: 600; white-space: nowrap; }
+.chart-ranges__label { position: absolute; top: 3px; right: 6px; font-size: 0.7rem; font-weight: 600; white-space: nowrap; }
 .chart-ranges__win .chart-ranges__label { color: var(--accent); }
 .chart-ranges__cmp .chart-ranges__label { color: var(--text-secondary); }
 .chart-ranges:not(.is-compare) .chart-ranges__label { display: none; }

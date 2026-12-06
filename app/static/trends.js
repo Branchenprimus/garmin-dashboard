@@ -539,12 +539,23 @@
     return { t0, t1, clip };
   }
 
-  // The sparkline points' periods [a, b) of the window [t0, t1): weeks, at most MAX_BINS.
+  // The sparkline points' periods [a, b) over the window [t0, t1): calendar weeks (Monday to
+  // Sunday) from the week of t0 to the week of t1; long windows bundle k whole weeks per point,
+  // so there are at most MAX_BINS. The first and last week may reach outside the window.
   function binsOf(t0, t1) {
-    const nb = Math.max(1, Math.min(MAX_BINS, Math.round((t1 - t0) / WEEK)));
-    const binW = (t1 - t0) / nb;
-    return Array.from({ length: nb }, (_, i) => [t0 + i * binW, t0 + (i + 1) * binW]);
+    const starts = [];
+    for (let w = weekStart(t0); w < t1; w = nextWeek(w)) starts.push(w);
+    if (!starts.length) starts.push(weekStart(t0));
+    const k = Math.ceil(starts.length / MAX_BINS);
+    const bins = [];
+    for (let i = 0; i < starts.length; i += k) {
+      let b = starts[i];
+      for (let j = 0; j < k; j++) b = nextWeek(b);
+      bins.push([starts[i], b]);
+    }
+    return bins;
   }
+  const weeksPerBin = (bins) => Math.max(1, Math.round((bins[0][1] - bins[0][0]) / WEEK));
 
   // The bins of compute() for a window (main chart hover, without all the figures).
   function binsFor({ runs, window, now }) {
@@ -579,8 +590,10 @@
       tri = { sports, bands };
     }
     const bins = binsOf(t0, t1);
-    const binW = bins[0][1] - bins[0][0];
-    const binRuns = bins.map(([a, b]) => cur.filter((r) => r.t >= a && r.t < b));
+    const binW = weeksPerBin(bins) * WEEK;
+    // Whole calendar weeks: a week the window cuts counts with all its days (up to now).
+    const nowT = now == null ? Date.now() : now;
+    const binRuns = bins.map(([a, b]) => runs.filter((r) => r.t >= a && r.t < Math.min(b, nowT)));
 
     const zoneData = runs.some((r) => r.zoneS);
     const withIntensity = garminZones && zoneData;

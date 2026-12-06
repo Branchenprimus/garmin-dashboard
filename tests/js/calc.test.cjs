@@ -242,10 +242,10 @@ test("change texts: signs, pace words, percent and the rounding to 'unverändert
   assert.equal(C.changeText({ format: "num1" }, ch(50, 51.5), run), "−1,5");
   assert.equal(C.changeText({ format: "min" }, ch(45, 50), run), "−5 min");
   assert.equal(C.changeText({ key: "elevation" }, ch(500, 300), run), "+200 m");
-  // Rounds to zero in its own format, or marked level: unchanged.
+  // Rounds to zero in its own format: unchanged. Within the scatter (level): the size still shows.
   assert.equal(C.changeText({ format: "km" }, ch(10.04, 10, "up", false), run), "unverändert");
   assert.equal(C.changeText({ format: "metric" }, ch(5.5, 5.505, "down", false), run), "unverändert");
-  assert.equal(C.changeText({ format: "km" }, ch(20, 10, "up", true), run), "unverändert");
+  assert.equal(C.changeText({ format: "km" }, ch(20, 10, "up", true), run), "+10,0 km");
 });
 
 test("hover: bin text, per-week note and the comparison's normal level", () => {

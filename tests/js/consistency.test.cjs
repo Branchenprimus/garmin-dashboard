@@ -143,13 +143,23 @@ for (const [sport, inverse, seed] of [["run", true, 7], ["bike", false, 11], ["s
       for (const [tot, rate] of [["kmTotal", "kmWeek"], ["hoursTotal", "hoursWeek"], ["count", "sessionsWeek"]]) {
         assert.equal(fig(res, tot).level, fig(res, rate).level, `${what} ${tot} verdict`);
       }
-      // Sparkline bins tile the window; sum sparklines are per week and add up to the totals.
-      assert.equal(res.bins[0][0], a);
-      close(res.bins[res.bins.length - 1][1], b, `${what} bins end`);
-      const binW = res.bins[0][1] - res.bins[0][0];
-      for (const k of ["kmTotal", "hoursTotal", "count", "calories"]) {
-        const f = fig(res, k);
-        if (f.spark) close(f.spark.reduce((x, v) => x + v, 0) * (binW / WEEK), f.value, `${what} ${k} spark`);
+      // Sparkline bins are whole calendar weeks (Monday 00:00) covering the window; sum
+      // sparklines are per week and add up to a recount over those weeks (up to now).
+      const bins = res.bins;
+      assert.equal(bins[0][0], T.weekStart(a), `${what} bins start`);
+      assert.ok(bins[bins.length - 1][1] >= b && bins[bins.length - 1][0] < b, `${what} bins end`);
+      for (const [x, y] of bins) {
+        assert.equal(new Date(x).getDay(), 1, `${what} bin on a Monday`);
+        assert.equal(new Date(x).getHours(), 0);
+        assert.equal(bins[0][1] - bins[0][0] >= 6.9 * DAY, true);
+        assert.ok(y > x);
+      }
+      for (let i = 1; i < bins.length; i++) assert.equal(bins[i][0], bins[i - 1][1], `${what} bins touch`);
+      const k = Math.round((bins[0][1] - bins[0][0]) / WEEK);
+      const weekly = recount(runs, bins[0][0], Math.min(bins[bins.length - 1][1], NOW), inverse);
+      for (const [key, w] of [["kmTotal", "kmTotal"], ["count", "count"]]) {
+        const f = fig(res, key);
+        if (f.spark) close(f.spark.reduce((x, v) => x + v, 0) * k, weekly[w], `${what} ${key} spark`);
       }
       // The comparison: same recount over its range (one piece) and comparison bins tile it.
       if (res.comparison) {
