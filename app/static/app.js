@@ -191,11 +191,11 @@
     const narrow = isNarrow();
     const top = narrow ? 96 : 64;
     return {
-      grid: Object.assign({ left: narrow ? 48 : 76, right: narrow ? 12 : 20, top, bottom: 94 + stripBelow() },
+      grid: Object.assign({ left: narrow ? 48 : 76, right: narrow ? 12 : 20, top, bottom: 116 + stripBelow() },
         isTri() ? {} : sportTint(state.sport)),
       yZoom: { left: narrow ? 4 : 8, width: narrow ? 22 : 26, top, bottom: 72 + stripBelow() },
       // Time slider (HTML): a lane for window and comparison over the frame of the visible part.
-      xZoom: { left: narrow ? 48 : 76, right: narrow ? 12 : 20, bottom: 12, height: 50 },
+      xZoom: { left: narrow ? 48 : 76, right: narrow ? 12 : 20, bottom: 12, height: 72 },
       visualMap: { right: narrow ? 40 : 56, top: 14, itemHeight: narrow ? 150 : 260 },
       // Phones show only the zone name; its bpm range is in the tooltip.
       legend: narrow
@@ -2259,7 +2259,8 @@
   }
 
   function axisT() {
-    return Calc.axisRange(state.bounds.t);
+    const fc = forecastEnd();
+    return Calc.axisRange(fc ? [state.bounds.t[0], Math.max(state.bounds.t[1], fc)] : state.bounds.t);
   }
 
   function windowT() {
@@ -2270,7 +2271,10 @@
   // default, the window (and comparison) with their margin.
   let viewManual = null;
   function targetView() {
-    return viewManual || Calc.viewRange(windowT(), state.cmpRange, axisT());
+    if (viewManual) return viewManual;
+    const w = windowT();
+    const fw = itemOf("forecast") ? [w[0], Math.max(w[1], Math.min(w[1], Date.now()) + FORECAST_DAYS * DAY)] : w;
+    return Calc.viewRange(fw, state.cmpRange, axisT());
   }
 
   // The window or comparison moved: a view set by hand follows just far enough to show them.
@@ -2327,6 +2331,7 @@
     updateAnalysis();
   }
 
+  const viewFrameListeners = new Set();
   function setView(v) {
     view = v;
     viewDispatch = true;
@@ -2338,6 +2343,7 @@
     drawRanges();
     if (marked) drawMark();
     scheduleFitY();
+    for (const fn of viewFrameListeners) fn();
   }
 
   // Drag or pinch on the plot: the visible part moves, the window stays (it has its own band).
@@ -2347,6 +2353,7 @@
     view = [dz.startValue, dz.endValue];
     viewManual = view.slice();
     scheduleFitY();
+    for (const fn of viewFrameListeners) fn();
     drawRanges();
     renderSlider();
     if (marked) drawMark();
@@ -2403,32 +2410,161 @@
   }
 
   // ---- Analysis lines (buttons under the cluster levels; global, saved) ----
-  // Trend: Theil-Sen line per HR band through the window, labelled with its change per month.
-  // Smooth: rolling 4-week median per band over all data (the raw band lines fade).
-  // Ghost: the comparison's activities per band, shifted onto the window (needs "Vergleich").
+  // Each button opens a small menu of variants (icons drawn here) plus "Aus".
+  // Trend: per HR band through the window: straight (Theil-Sen), parabola, or saturation.
+  // Glätten: rolling median per band over all data (weich 6, mittel 4, hart 2 weeks).
+  // Forecast: the window's trend carried on past its end (median slope or its quartiles).
 
-  const analysis = Object.assign({ trend: false, smooth: false, ghost: false }, Local.load("analysis") || {});
+  const ANA = {
+    trend: {
+      label: "Trend",
+      items: [
+        { v: "linear", label: "Gerade", hint: "robuste lineare Regression (Theil-Sen)", icon: '<circle cx="5" cy="16" r="1.5"/><circle cx="10" cy="13" r="1.5"/><circle cx="15" cy="11" r="1.5"/><path class="stroke" d="M3 18 21 6"/>' },
+        { v: "quad", label: "Kurve", hint: "Parabel: Verbesserung, die schneller oder langsamer wird", icon: '<path class="stroke" d="M3 19Q14 17 21 4"/>' },
+        { v: "log", label: "Sättigung", hint: "schnelle Veränderung, die dann abflacht", icon: '<path class="stroke" d="M3 19C6 9 11 7 21 6"/>' },
+      ],
+    },
+    smooth: {
+      label: "Glätten",
+      items: [
+        { v: "soft", label: "Weich", hint: "gleitender Median über 6 Wochen", half: 21, icon: '<path class="stroke" d="M3 14C8 10 15 10 21 12"/>' },
+        { v: "mid", label: "Mittel", hint: "gleitender Median über 4 Wochen", half: 14, icon: '<path class="stroke" d="M3 15c3-6 5-6 8-1s5 5 10-4"/>' },
+        { v: "hard", label: "Hart", hint: "gleitender Median über 2 Wochen", half: 7, icon: '<path class="stroke" d="M3 15 6 9l3 5 3-7 3 6 3-5 3 4"/>' },
+      ],
+    },
+    forecast: {
+      label: "Forecast",
+      items: [
+        { v: "opt", label: "Optimistisch", hint: "mit der besseren Spanne der Steigungen im Zeitfenster", icon: '<path class="stroke" d="M3 16 12 13"/><path class="stroke dash" d="M12 13 21 5"/>' },
+        { v: "real", label: "Realistisch", hint: "mit der mittleren Steigung im Zeitfenster", icon: '<path class="stroke" d="M3 16 12 13"/><path class="stroke dash" d="M12 13 21 10"/>' },
+        { v: "pess", label: "Pessimistisch", hint: "mit der schlechteren Spanne der Steigungen im Zeitfenster", icon: '<path class="stroke" d="M3 16 12 13"/><path class="stroke dash" d="M12 13 21 16"/>' },
+      ],
+    },
+  };
+  const OFF_ICON = '<circle class="stroke" cx="12" cy="12" r="7"/><path class="stroke" d="M7 17 17 7"/>';
+  const FORECAST_DAYS = 91;
+
+  const analysis = (() => {
+    const saved = Local.load("analysis") || {};
+    const pick = (k, dflt) => {
+      const v = saved[k];
+      if (v === true) return dflt; // before the variants
+      return ANA[k].items.some((i) => i.v === v) ? v : false;
+    };
+    return { trend: pick("trend", "linear"), smooth: pick("smooth", "mid"), forecast: pick("forecast", "real") };
+  })();
   const anaButtons = [...document.querySelectorAll("#analysis [data-ana]")];
+  const anaMenu = document.createElement("div");
+  anaMenu.className = "ana-menu";
+  anaMenu.setAttribute("role", "menu");
+  anaMenu.hidden = true;
+  document.body.append(anaMenu);
+  let anaMenuFor = null;
   let anaIds = new Set();
   let anaKey = "";
+
+  function itemOf(k) {
+    return ANA[k].items.find((i) => i.v === analysis[k]) || null;
+  }
 
   function renderAnalysisButtons() {
     for (const b of anaButtons) {
       const k = b.dataset.ana;
-      b.setAttribute("aria-pressed", String(Boolean(analysis[k])));
-      if (k === "ghost") b.setAttribute("aria-disabled", String(!compareOn()));
+      const item = itemOf(k);
+      b.setAttribute("aria-pressed", String(Boolean(item)));
+      b.setAttribute("aria-expanded", String(anaMenuFor === k));
+      const sub = b.querySelector(".analysis__variant");
+      if (sub) sub.textContent = item ? item.label : "";
+      b.title = `${ANA[k].label}: ${item ? `${item.label} (${item.hint})` : "aus"}. Klick öffnet die Auswahl`;
     }
   }
 
+  function closeAnaMenu() {
+    if (!anaMenuFor) return;
+    const btn = anaButtons.find((b) => b.dataset.ana === anaMenuFor);
+    anaMenuFor = null;
+    anaMenu.classList.remove("is-open");
+    anaMenu.hidden = true;
+    renderAnalysisButtons();
+    if (btn && anaMenu.contains(document.activeElement)) btn.focus();
+  }
+
+  function openAnaMenu(btn) {
+    const k = btn.dataset.ana;
+    anaMenuFor = k;
+    const opt = (v, label, hint, icon) => {
+      const it = document.createElement("button");
+      it.type = "button";
+      it.className = "ana-menu__item";
+      it.setAttribute("role", "menuitemradio");
+      it.setAttribute("aria-checked", String(analysis[k] === v));
+      it.title = hint;
+      it.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">${icon}</svg><span>${label}</span>`;
+      it.addEventListener("click", () => {
+        analysis[k] = v;
+        Local.save("analysis", analysis);
+        closeAnaMenu();
+        anaChanged(k);
+      });
+      return it;
+    };
+    const head = document.createElement("div");
+    head.className = "ana-menu__head";
+    head.textContent = ANA[k].label;
+    anaMenu.replaceChildren(head, ...ANA[k].items.map((i) => opt(i.v, i.label, i.hint, i.icon)), opt(false, "Aus", `${ANA[k].label} ausblenden`, OFF_ICON));
+    anaMenu.hidden = false;
+    const r = btn.getBoundingClientRect();
+    const w = anaMenu.offsetWidth;
+    const h = anaMenu.offsetHeight;
+    anaMenu.style.left = `${Math.max(8, r.left - w - 8)}px`;
+    anaMenu.style.top = `${Math.max(8, Math.min(window.innerHeight - h - 8, r.top + r.height / 2 - h / 2))}px`;
+    requestAnimationFrame(() => anaMenu.classList.add("is-open"));
+    renderAnalysisButtons();
+    const cur = anaMenu.querySelector('[aria-checked="true"]') || anaMenu.querySelector(".ana-menu__item");
+    if (cur) cur.focus({ preventScroll: true });
+  }
+
+  function anaChanged(k) {
+    renderAnalysisButtons();
+    anaKey = "";
+    if (k === "forecast") applyAxis();
+    updateAnalysis();
+  }
+
   for (const b of anaButtons) {
-    b.addEventListener("click", () => {
-      const k = b.dataset.ana;
-      analysis[k] = !analysis[k];
-      Local.save("analysis", analysis);
-      renderAnalysisButtons();
-      anaKey = "";
-      updateAnalysis();
+    b.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (anaMenuFor === b.dataset.ana) closeAnaMenu();
+      else openAnaMenu(b);
     });
+  }
+  document.addEventListener("pointerdown", (e) => {
+    if (anaMenuFor && !anaMenu.contains(e.target) && !e.target.closest("#analysis [data-ana]")) closeAnaMenu();
+  });
+  anaMenu.addEventListener("keydown", (e) => {
+    const items = [...anaMenu.querySelectorAll(".ana-menu__item")];
+    const i = items.indexOf(document.activeElement);
+    if (e.key === "Escape") { e.preventDefault(); closeAnaMenu(); }
+    else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const n = items.length;
+      items[(i + (e.key === "ArrowDown" ? 1 : -1) + n) % n].focus();
+    }
+  });
+  window.addEventListener("resize", closeAnaMenu);
+
+  // Forecast on: the time axis reaches past the data by the forecast; the view follows.
+  function forecastEnd() {
+    return itemOf("forecast") ? Math.min(state.bounds.t[1], Date.now()) + FORECAST_DAYS * DAY : null;
+  }
+
+  function applyAxis() {
+    if (!chart || !state.bounds) return;
+    const [a, b] = axisT();
+    chart.setOption({ xAxis: (isTri() ? LANES : [0]).map(() => ({ min: a, max: b })) });
+    viewManual = null;
+    applyView(true);
+    renderSlider();
   }
 
   // The bands of the chart: [{key, color, runs, axis, lineId}] (triathlon: per lane and zone).
@@ -2467,18 +2603,55 @@
     });
   }
 
-  function fitY() {
+  // The axis glides to its new range (about 200 ms) instead of jumping; a new target during the
+  // glide (dragging) just redirects it. First draw, another sport or reduced motion: at once.
+  let fitCur = null;
+  let fitTarget = null;
+  let fitAnim = 0;
+  let fitLast = 0;
+  const reducedMotion = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : { matches: false };
+
+  function setYAxes(ranges) {
+    chart.setOption({ yAxis: ranges.map((r) => ({ min: r[0], max: r[1] })) }, { silent: true, lazyUpdate: false });
+    if (!isTri()) state.yPct = [Calc.pctOf(ranges[0][0], state.bounds.pace), Calc.pctOf(ranges[0][1], state.bounds.pace)];
+    spreadTrendLabels();
+    drawRanges();
+  }
+
+  function fitStep(now) {
+    const dt = Math.min(64, now - (fitLast || now - 16));
+    fitLast = now;
+    const k = 1 - Math.exp(-dt / 70);
+    let done = true;
+    fitCur = fitCur.map((r, i) => {
+      const t = fitTarget[i];
+      const span = Math.max(1e-9, t[1] - t[0]);
+      const next = [r[0] + (t[0] - r[0]) * k, r[1] + (t[1] - r[1]) * k];
+      if (Math.abs(next[0] - t[0]) > span * 0.002 || Math.abs(next[1] - t[1]) > span * 0.002) { done = false; return next; }
+      return t.slice();
+    });
+    setYAxes(fitCur);
+    fitAnim = done ? 0 : requestAnimationFrame(fitStep);
+  }
+
+  function fitY(immediate = false) {
     cancelAnimationFrame(fitFrame);
     fitFrame = 0;
     if (!chart || !state.bounds || !state.filtered) return;
     const ranges = isTri() ? fittedLanes() : [fittedY()];
-    const key = JSON.stringify(ranges);
+    const key = JSON.stringify(ranges) + state.sport;
     if (key === fitKey) return;
+    const sameShape = fitKey.endsWith(state.sport) && fitCur && fitCur.length === ranges.length;
     fitKey = key;
-    chart.setOption({ yAxis: ranges.map((r) => ({ min: r[0], max: r[1] })) }, { silent: true });
-    spreadTrendLabels();
-    if (!isTri()) state.yPct = [Calc.pctOf(ranges[0][0], state.bounds.pace), Calc.pctOf(ranges[0][1], state.bounds.pace)];
-    drawRanges();
+    fitTarget = ranges;
+    if (immediate || !sameShape || reducedMotion.matches) {
+      cancelAnimationFrame(fitAnim);
+      fitAnim = 0;
+      fitCur = ranges.map((r) => r.slice());
+      setYAxes(fitCur);
+      return;
+    }
+    if (!fitAnim) { fitLast = 0; fitAnim = requestAnimationFrame(fitStep); }
   }
 
   function scheduleFitY() {
@@ -2494,7 +2667,7 @@
         bands.forEach((band, z) => {
           if (state.zonesOff.has(z)) return;
           const rs = runs.filter((r) => RunCluster.bandIndex(r.hr, bands) === z);
-          out.push({ key: `${k}-z${z}`, color: zoneColor(z), runs: rs, axis: li, lineId: `line-${k}-z${z}`, inverse: SPORTS[k].inverse, unit: SPORTS[k].unit });
+          out.push({ key: `${k}-z${z}`, color: zoneColor(z), runs: rs, axis: li, lineId: `line-${k}-z${z}`, inverse: SPORTS[k].inverse, unit: SPORTS[k].unit, fmt: SPORTS[k].fmt });
         });
       });
       return out;
@@ -2502,7 +2675,7 @@
     state.bands.forEach((band, i) => {
       if (state.hiddenBands.has(band.key)) return;
       const rs = state.filtered.filter((r) => RunCluster.bandIndex(r.hr, state.bands) === i);
-      out.push({ key: band.key, color: bandColor(band), runs: rs, axis: 0, lineId: `line-${band.key}`, inverse: sp().inverse, unit: sp().unit });
+      out.push({ key: band.key, color: bandColor(band), runs: rs, axis: 0, lineId: `line-${band.key}`, inverse: sp().inverse, unit: sp().unit, fmt: sp().fmt });
     });
     return out;
   }
@@ -2510,35 +2683,69 @@
   function updateAnalysis() {
     if (!chart || !state.bounds) return;
     const w = windowT();
-    const cmp = analysis.ghost ? state.cmpRange : null;
-    const key = [state.sport, state.filtered.length, state.group, w.map(Math.round), cmp, JSON.stringify(analysis), [...state.hiddenBands], [...state.zonesOff], theme.bg].join("|");
+    const trend = itemOf("trend");
+    const smooth = itemOf("smooth");
+    const fc = itemOf("forecast");
+    const key = [state.sport, state.filtered.length, state.group, w.map(Math.round), JSON.stringify(analysis), [...state.hiddenBands], [...state.zonesOff], theme.bg].join("|");
     if (key === anaKey) return;
     anaKey = key;
     const series = [];
     const ids = new Set();
-    const now = Date.now();
-    const winEnd = Math.min(w[1], now);
+    const winEnd = Math.min(w[1], Date.now());
     trendLabels = [];
+    const label = (text, color) => ({ show: true, formatter: text, color, fontSize: 11, fontWeight: 600, backgroundColor: theme.surface, borderRadius: 4, padding: [2, 5], align: "right", verticalAlign: "bottom", offset: [-4, -6] });
     for (const b of analysisBands()) {
       const axes = { xAxisIndex: b.axis, yAxisIndex: b.axis };
       const pts = b.runs.map((r) => [r.t, r.pace]);
-      if (analysis.trend) {
-        const inWin = pts.filter((p) => p[0] >= w[0] && p[0] <= winEnd);
-        const line = inWin.length >= 6 && inWin[inWin.length - 1][0] - inWin[0][0] >= 21 * 864e5 ? Calc.theilSen(inWin) : null;
+      const inWin = pts.filter((p) => p[0] >= w[0] && p[0] <= winEnd);
+      const enough = inWin.length >= 6 && inWin[inWin.length - 1][0] - inWin[0][0] >= 21 * DAY;
+      if (trend && enough) {
+        const line = Calc.fitTrend(inWin, trend.v);
         if (line) {
           const id = `ana-trend-${b.key}`;
           ids.add(id);
-          const text = Calc.slopeText(line.slope, b.inverse, b.unit);
-          trendLabels.push({ id, axis: b.axis, x: winEnd, y: line.at(winEnd) });
+          const slope = Calc.slopeText(line.slopeAt(winEnd), b.inverse, b.unit);
+          const text = trend.v === "linear" ? slope : `aktuell ${slope}`;
+          trendLabels.push({ id, axis: b.axis, y: line.at(winEnd) });
+          // Curves: sampled weekly through the window.
+          const n = trend.v === "linear" ? 1 : Math.max(8, Math.ceil((winEnd - w[0]) / (7 * DAY)));
+          const data = Array.from({ length: n + 1 }, (_, i) => { const t = w[0] + ((winEnd - w[0]) * i) / n; return [t, line.at(t)]; });
           series.push(Object.assign({
-            id, type: "line", data: [[w[0], line.at(w[0])], [winEnd, line.at(winEnd)]], z: 4, silent: true, symbol: "none",
+            id, type: "line", data, z: 4, silent: true, symbol: "none", smooth: trend.v !== "linear",
             lineStyle: { color: b.color, width: 2.5, type: [7, 4] }, emphasis: { disabled: true }, animation: false,
-            endLabel: { show: true, formatter: text, color: b.color, fontSize: 11, fontWeight: 600, backgroundColor: theme.surface, borderRadius: 4, padding: [2, 5], align: "right", verticalAlign: "bottom", offset: [-4, -6] },
+            endLabel: label(text, b.color),
           }, axes));
         }
       }
-      if (analysis.smooth) {
-        const curve = Calc.rollingMedian(pts);
+      if (fc && enough) {
+        const f = Calc.forecast(inWin, winEnd, b.inverse);
+        if (f) {
+          const id = `ana-fc-${b.key}`;
+          ids.add(id);
+          const end = winEnd + FORECAST_DAYS * DAY;
+          const y = (k) => f.start[1] + f.slope[k] * (end - winEnd);
+          trendLabels.push({ id, axis: b.axis, y: y(fc.v) });
+          // The chosen line, over a faint fan between optimistic and pessimistic.
+          series.push(Object.assign({
+            id, type: "line", z: 4, silent: true, symbol: "none",
+            data: [f.start, [end, y(fc.v)]],
+            lineStyle: { color: b.color, width: 2.5, type: [2, 4], cap: "round" }, emphasis: { disabled: true }, animation: false,
+            endLabel: label(`→ ${b.fmt(y(fc.v))}`, b.color),
+          }, axes));
+          // The span: optimistic and pessimistic as thin lines around the chosen one.
+          for (const k of ["opt", "pess"]) {
+            if (k === fc.v) continue;
+            const fanId = `ana-fan-${k}-${b.key}`;
+            ids.add(fanId);
+            series.push(Object.assign({
+              id: fanId, type: "line", z: 3, silent: true, symbol: "none", data: [f.start, [end, y(k)]],
+              lineStyle: { color: b.color, width: 1, opacity: 0.45, type: [2, 3] }, emphasis: { disabled: true }, animation: false,
+            }, axes));
+          }
+        }
+      }
+      if (smooth) {
+        const curve = Calc.rollingMedian(pts, smooth.half * DAY);
         if (curve.length > 1) {
           const id = `ana-smooth-${b.key}`;
           ids.add(id);
@@ -2548,22 +2755,8 @@
           }, axes));
         }
       }
-      if (cmp) {
-        // Shifted so the comparison ends where the window ends (Vorjahr: one year, davor: one span).
-        const shift = winEnd - cmp[1];
-        const ghost = pts.filter((p) => p[0] >= cmp[0] && p[0] < cmp[1]).map((p) => [p[0] + shift, p[1]]).sort((x, y) => x[0] - y[0]);
-        if (ghost.length) {
-          const id = `ana-ghost-${b.key}`;
-          ids.add(id);
-          series.push(Object.assign({
-            id, type: "line", data: ghost, z: 1, silent: true, symbol: "circle", symbolSize: 4, showSymbol: true,
-            itemStyle: { color: b.color, opacity: 0.35 }, lineStyle: { color: b.color, width: 1.5, opacity: 0.3, type: [3, 3] },
-            emphasis: { disabled: true }, animation: false,
-          }, axes));
-        }
-      }
       // Smoothed: the raw band lines step back.
-      series.push({ id: b.lineId, lineStyle: { opacity: analysis.smooth ? 0.22 : 0.9 } });
+      series.push({ id: b.lineId, lineStyle: { opacity: smooth ? 0.22 : 0.9 } });
     }
     for (const id of anaIds) {
       if (!ids.has(id)) series.push({ id, type: "line", data: [], endLabel: { show: false } });
@@ -3151,6 +3344,10 @@
     currentZones,
     onChange: (fn) => listeners.add(fn),
     onView: (fn) => viewListeners.add(fn),
+    // The plot's visible part [a, b] (ms); setView moves it like the frame under the plot.
+    get view() { return view ? view.slice() : null; },
+    setView: (v) => { if (chart && state.bounds) setViewManual(v); },
+    onViewFrame: (fn) => viewFrameListeners.add(fn),
     // Input for the trends panel: the current sport's activities and time window.
     // Sets the time window by dates (from the trends timeline), clamped to the axis like the slider.
     // Moves the chart's time window. resize: each end stops at the data's edge; otherwise the

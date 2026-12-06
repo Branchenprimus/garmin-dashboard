@@ -431,17 +431,17 @@ body {
 
 /* Time slider under the plot (replaces ECharts' x slider): the whole axis with the activities as
    ticks, the window band and, with "Vergleich" on, the comparison band. */
-/* Two lanes: window and comparison bands on top (14 px), the frame of the visible part below.
+/* Two lanes: window and comparison bands on top (as large as in Entwicklung), the frame of the visible part below.
    The frame's handles have the size of the former pace slider's (16 x 39). */
 .time-slider { position: absolute; z-index: 1; touch-action: none; user-select: none; }
 .time-slider[hidden] { display: none; }
 .time-slider::before, .time-slider::after { content: ""; position: absolute; left: 0; right: 0; z-index: 0; background: var(--surface-2); pointer-events: none; }
-.time-slider::before { top: 0; height: 14px; border-radius: 5px; }
-.time-slider::after { top: 22px; bottom: 0; border-radius: 6px; }
-.time-slider__ticks { position: absolute; z-index: 1; left: 0; top: 27px; width: 100%; height: calc(100% - 32px); pointer-events: none; }
+.time-slider::before { top: 0; height: 34px; border-radius: 6px; }
+.time-slider::after { top: 42px; bottom: 0; border-radius: 6px; }
+.time-slider__ticks { position: absolute; z-index: 1; left: 0; top: 47px; width: 100%; height: calc(100% - 52px); pointer-events: none; }
 .time-slider__ticks line { stroke: var(--text-muted); stroke-width: 1; vector-effect: non-scaling-stroke; opacity: 0.5; }
-.time-slider__band { position: absolute; z-index: 3; top: 0; height: 14px; box-sizing: border-box; border: 2px solid; border-radius: 4px; cursor: grab; }
-.time-slider__view { position: absolute; z-index: 2; top: 22px; bottom: 0; box-sizing: border-box; border: 2px solid var(--text-secondary); border-radius: 6px; background: color-mix(in srgb, var(--text-primary) 9%, transparent); cursor: grab; }
+.time-slider__band { position: absolute; z-index: 3; top: 3px; height: 28px; box-sizing: border-box; border: 2px solid; border-radius: 4px; cursor: grab; }
+.time-slider__view { position: absolute; z-index: 2; top: 42px; bottom: 0; box-sizing: border-box; border: 2px solid var(--text-secondary); border-radius: 6px; background: color-mix(in srgb, var(--text-primary) 9%, transparent); cursor: grab; }
 .time-slider__view:active { cursor: grabbing; }
 .time-slider__view:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .time-slider__band[hidden] { display: none; }
@@ -449,11 +449,11 @@ body {
 .time-slider__band:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .time-slider__band--win { z-index: 4; border-color: var(--accent); background: color-mix(in srgb, var(--accent) 35%, transparent); }
 .time-slider__band--cmp { border-color: var(--text-secondary); background: color-mix(in srgb, var(--text-secondary) 25%, transparent); }
-.time-slider__edge { position: absolute; top: -5px; bottom: -5px; width: 18px; z-index: 2; cursor: ew-resize; }
-.time-slider__edge::after { content: ""; position: absolute; top: 2px; bottom: 2px; left: 5px; width: 8px; border: 1.5px solid var(--surface-1); border-radius: 4px; background: var(--text-primary); box-shadow: 0 1px 3px var(--shadow); }
+.time-slider__edge { position: absolute; top: -6px; bottom: -6px; width: 16px; z-index: 2; cursor: ew-resize; }
+.time-slider__edge::after { content: ""; position: absolute; top: 3px; bottom: 3px; left: 4px; width: 8px; border: 1.5px solid var(--surface-1); border-radius: 4px; background: var(--text-primary); box-shadow: 0 1px 3px var(--shadow); }
 .time-slider__edge:hover::after, .time-slider__band:focus-visible .time-slider__edge::after, .time-slider__view:focus-visible .time-slider__edge::after { background: var(--accent); }
-.time-slider__edge--a { left: -10px; }
-.time-slider__edge--b { right: -10px; }
+.time-slider__edge--a { left: -9px; }
+.time-slider__edge--b { right: -9px; }
 .time-slider__edge--view { top: 50%; bottom: auto; height: 39px; width: 24px; margin-top: -19.5px; }
 .time-slider__edge--view::after { top: 0; bottom: 0; left: 4px; width: 16px; border-radius: 4px; }
 .time-slider__edge--view.time-slider__edge--a { left: -12px; }
@@ -537,7 +537,22 @@ body {
 .analysis__btn:hover { color: var(--text-primary); background: var(--surface-2); }
 .analysis__btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .analysis__btn[aria-pressed="true"] { color: var(--accent); background: var(--surface-2); border-color: var(--accent); }
-.analysis__btn[aria-disabled="true"] { opacity: 0.45; }
+.analysis__btn svg .dash { stroke-dasharray: 2.5 2.5; }
+.analysis__variant { font-size: 0.55rem; font-weight: 500; opacity: 0.85; min-height: 0.7rem; }
+.analysis__btn > span { max-width: 100%; overflow: hidden; white-space: nowrap; }
+.analysis__btn[aria-expanded="true"] { color: var(--text-primary); background: var(--surface-2); border-color: var(--text-muted); }
+/* Variant menu: flies out to the left of the Analyse buttons. */
+.ana-menu { position: fixed; z-index: 40; display: flex; flex-direction: column; gap: 2px; min-width: 168px; padding: 6px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-1); box-shadow: 0 8px 24px var(--shadow); opacity: 0; transform: translateX(10px); transition: opacity 140ms ease-out, transform 160ms ease-out; }
+.ana-menu.is-open { opacity: 1; transform: none; }
+.ana-menu[hidden] { display: none; }
+.ana-menu__head { padding: 2px 8px 4px; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-muted); }
+.ana-menu__item { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border: 1px solid transparent; border-radius: 7px; background: transparent; color: var(--text-secondary); font: inherit; font-size: 0.85rem; text-align: left; cursor: pointer; }
+.ana-menu__item svg { flex: none; width: 26px; height: 26px; fill: currentColor; }
+.ana-menu__item svg .stroke { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ana-menu__item svg .dash { stroke-dasharray: 2.5 2.5; }
+.ana-menu__item:hover, .ana-menu__item:focus-visible { color: var(--text-primary); background: var(--surface-2); outline: none; }
+.ana-menu__item[aria-checked="true"] { color: var(--accent); border-color: var(--accent); background: var(--surface-2); }
+@media (prefers-reduced-motion: reduce) { .ana-menu { transition: none; } }
 
 .noscript { padding: 16px; }
 
@@ -563,7 +578,8 @@ body {
   .tool { padding: 0 7px; }
   .stage { grid-template-columns: minmax(0, 1fr) 44px auto; }
   .cluster { padding: 8px 3px 100px; }
-  .analysis__btn { font-size: 0.56rem; letter-spacing: -0.02em; }
+  .analysis__btn { font-size: 0.5rem; letter-spacing: -0.03em; }
+  .analysis__variant { font-size: 0.46rem; }
   .level svg { max-width: 26px; }
   .cluster__label { font-size: 0.6rem; letter-spacing: -0.01em; }
 }
@@ -1192,6 +1208,17 @@ body {
 .cmp__band { z-index: 0; }
 .cmp__band.is-joined .cmp__edge--b { display: none; }
 .cmp__line { overflow: visible; margin-left: 8px; margin-right: 8px; }
+/* The plot's visible part under the line: the same frame and handles as under the plot. */
+.cmp__viewline { position: relative; height: 30px; margin: 8px 8px 0; border-radius: 6px; background: var(--surface-2); touch-action: none; user-select: none; }
+.cmp__view { position: absolute; top: 0; bottom: 0; box-sizing: border-box; border: 2px solid var(--text-secondary); border-radius: 6px; background: color-mix(in srgb, var(--text-primary) 9%, transparent); cursor: grab; }
+.cmp__view[hidden] { display: none; }
+.cmp__view:active { cursor: grabbing; }
+.cmp__view:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cmp__edge--view { top: 50%; bottom: auto; height: 39px; width: 24px; margin-top: -19.5px; }
+.cmp__edge--view::after { top: 0; bottom: 0; left: 4px; width: 16px; }
+.cmp__edge--view.cmp__edge--a { left: -12px; }
+.cmp__edge--view.cmp__edge--b { right: -12px; }
+.cmp__view:focus-visible .cmp__edge::after { background: var(--accent); }
 /* Month axis under the line: a tick per month, labels thinned to the width, years stronger. */
 .cmp__axis { position: relative; height: 18px; margin: 0 8px; color: var(--text-muted); font-size: 0.72rem; font-variant-numeric: tabular-nums; }
 .cmp__tick { position: absolute; top: 0; height: 5px; border-left: 1px solid var(--border); }

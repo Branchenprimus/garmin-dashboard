@@ -580,6 +580,73 @@
     return out;
   }
 
+  // Trend through the window, of a kind: "linear" (Theil-Sen, robust), "quad" (least-squares
+  // parabola) or "log" (saturation: y = a + b * ln(1 + days / 30), fast change that flattens).
+  // -> {at(t), slopeAt(t)} with the slope in units per ms, or null for too few points.
+  function fitTrend(points, kind = "linear") {
+    const pts = points.filter((p) => Number.isFinite(p[0]) && Number.isFinite(p[1]));
+    if (kind === "linear" || pts.length < 4) {
+      const l = theilSen(pts);
+      return l && { at: l.at, slopeAt: () => l.slope };
+    }
+    const t0 = pts[0][0];
+    const D = 864e5;
+    if (kind === "log") {
+      const S = 30 * D;
+      const f = (t) => Math.log(1 + Math.max(0, t - t0) / S);
+      const ls = leastSquares(pts.map((p) => [f(p[0]), p[1]]), 1);
+      if (!ls) return null;
+      return { at: (t) => ls[0] + ls[1] * f(t), slopeAt: (t) => ls[1] / (S + Math.max(0, t - t0)) };
+    }
+    const span = pts[pts.length - 1][0] - t0 || D;
+    const x = (t) => (t - t0) / span;
+    const ls = leastSquares(pts.map((p) => [x(p[0]), p[1]]), 2);
+    if (!ls) return null;
+    return { at: (t) => ls[0] + ls[1] * x(t) + ls[2] * x(t) ** 2, slopeAt: (t) => (ls[1] + 2 * ls[2] * x(t)) / span };
+  }
+
+  // Polynomial least squares of a degree (1 or 2) by the normal equations: [c0, c1, (c2)].
+  function leastSquares(pts, degree) {
+    const n = degree + 1;
+    const A = Array.from({ length: n }, () => new Array(n + 1).fill(0));
+    for (const [x, y] of pts) {
+      const pw = [1, x, x * x, x * x * x, x * x * x * x];
+      for (let i = 0; i < n; i++) {
+        for (let j = 0; j < n; j++) A[i][j] += pw[i + j];
+        A[i][n] += pw[i] * y;
+      }
+    }
+    for (let c = 0; c < n; c++) {
+      let piv = c;
+      for (let r = c + 1; r < n; r++) if (Math.abs(A[r][c]) > Math.abs(A[piv][c])) piv = r;
+      if (Math.abs(A[piv][c]) < 1e-12) return null;
+      [A[c], A[piv]] = [A[piv], A[c]];
+      for (let r = 0; r < n; r++) {
+        if (r === c) continue;
+        const f = A[r][c] / A[c][c];
+        for (let k = c; k <= n; k++) A[r][k] -= f * A[c][k];
+      }
+    }
+    return A.map((row, i) => row[n] / row[i]);
+  }
+
+  // Forecast from the window's trend: the robust slope (realistic) plus/minus its standard error
+  // (optimistic: the better side, pessimistic: the worse; better = smaller on an inverse axis).
+  // -> {start: [t, y], slope: {opt, real, pess}} or null.
+  function forecast(points, end, inverse) {
+    const pts = points.filter((p) => Number.isFinite(p[0]) && Number.isFinite(p[1]));
+    const l = theilSen(pts);
+    if (!l || pts.length < 3) return null;
+    const mx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
+    let sxx = 0;
+    let sse = 0;
+    for (const p of pts) { sxx += (p[0] - mx) ** 2; sse += (p[1] - l.at(p[0])) ** 2; }
+    const se = sxx > 0 ? Math.sqrt(sse / (pts.length - 2) / sxx) : 0;
+    const lo = l.slope - se;
+    const hi = l.slope + se;
+    return { start: [end, l.at(end)], slope: { real: l.slope, opt: inverse ? lo : hi, pess: inverse ? hi : lo } };
+  }
+
   // y axis fitted to the shown values: a margin of padTop of the span at the visual top and
   // padBottom at the visual bottom (an inverse axis, pace, has its small values on top).
   // minSpan keeps a lone value from collapsing the axis; the result stays within clamp [lo, hi].
@@ -602,7 +669,7 @@
     DAY, MONTHS, fmtPace, windowValues, pctOf, quantile, stripRef, yearRef, computeBounds, rebaseWindow,
     pickPace, optionalNumber, parseRuns, stripRows, symbolSize, hexToRgb, rampAt, hueRamp, volumeColor,
     shiftUnit, blockRange, presetEnd, canStep, quarterName, blockLabel, blockLabelShort,
-    show, changeText, binText, hoverText, lanes, sportHours, hoursText, monthTicks, pillLayout, rangeText, viewRange, axisRange, followView, keepVisible, theilSen, rollingMedian, slopeText, median, fitRange,
+    show, changeText, binText, hoverText, lanes, sportHours, hoursText, monthTicks, pillLayout, rangeText, viewRange, axisRange, followView, keepVisible, theilSen, rollingMedian, slopeText, median, fitRange, fitTrend, forecast,
   };
   if (typeof module === "object" && module.exports) {
     module.exports = api;

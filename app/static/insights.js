@@ -18,6 +18,7 @@
     ticks: $("cmp-ticks"),
     win: $("cmp-win"),
     band: $("cmp-band"),
+    view: $("cmp-view"),
     axis: $("cmp-axis"),
     cmpPill: $("cmp-pill"),
     winPill: $("win-pill"),
@@ -749,6 +750,16 @@
     node.style.width = `${Math.max(0.6, r - l)}%`;
   }
 
+  // The plot's visible part, like the frame under the plot (same handles, same moves).
+  function placeView() {
+    const v = app.view;
+    ui.view.hidden = !v || !extent;
+    if (!v || !extent) return;
+    place(ui.view, v[0], v[1]);
+    ui.view.title = `Sichtbar ${app.formatDate(v[0])} – ${app.formatDate(v[1])}: Rahmen ziehen verschiebt, Kanten zoomen`;
+  }
+  app.onViewFrame(() => { if (extent) placeView(); });
+
   function renderTimeline(input, res) {
     const cmp = res.comparison;
     const runs = input.runs;
@@ -787,6 +798,7 @@
       }));
     }
     place(ui.win, input.window[0], input.window[1]); // as in the chart, also past today
+    placeView();
     ui.win.title = `Zeitfenster ${app.formatDate(res.current[0])} – ${app.formatDate(res.current[1])}: verschieben oder an den Kanten ziehen (wie im Diagramm)`;
     ui.band.hidden = !cmp;
     if (cmp) {
@@ -925,6 +937,8 @@
   }, (edge) => {
     joinedFrom = edge === "a" && last && last.range && ui.band.classList.contains("is-joined") ? last.range[0] : null;
   });
+
+  draggable(ui.view, () => app.view, ([a, b]) => { app.setView([a, b]); });
 
   // Live: at most once per frame, so the tiles follow the time window while it is dragged.
   let renderTimer = 0;
