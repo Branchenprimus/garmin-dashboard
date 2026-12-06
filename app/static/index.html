@@ -9,7 +9,7 @@
   <link rel="icon" href="/static/favicon-32.png" type="image/png" sizes="32x32">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
   <script src="/static/theme.js?v=1"></script>
-  <link rel="stylesheet" href="/static/app.css?v=50">
+  <link rel="stylesheet" href="/static/app.css?v=51">
 </head>
 <body>
   <header class="bar">
@@ -40,6 +40,7 @@
         <span class="volume-key__item" data-unit="quarter"><span class="volume-key__name">Quartals-km</span><span>0</span><span class="volume-key__ramp" data-ramp="quarter" aria-hidden="true"></span><span data-max="quarter"></span></span>
         <span class="volume-key__item" data-unit="year"><span class="volume-key__name">Jahres-km</span><span>0</span><span class="volume-key__ramp" data-ramp="year" aria-hidden="true"></span><span data-max="year"></span></span>
         <span class="volume-key__item volume-key__sports" data-unit="sports" hidden><span class="volume-key__name">Stunden</span><span class="volume-key__sport" data-sport="swim"><i></i>Schwimmen</span><span class="volume-key__sport" data-sport="bike"><i></i>Rad</span><span class="volume-key__sport" data-sport="run"><i></i>Laufen</span></span>
+        <button type="button" class="volume-key__more" id="volume-key-more" aria-controls="volume-pop" aria-expanded="false" hidden><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2 4h12M2 8h9M2 12h6"/></svg><span id="volume-key-count"></span></button>
       </div>
       <div class="tools">
       <button type="button" class="button tool tool--insights" id="open-insights" aria-label="Entwicklung" title="Entwicklung: Kennzahlen im Zeitfenster gegenüber davor" aria-controls="panel" aria-expanded="false">
@@ -300,6 +301,14 @@
   </div>
 
 
+  <div class="popover volume-pop" id="volume-pop" role="dialog" aria-labelledby="volume-pop-title" hidden>
+    <div class="popover__head">
+      <strong id="volume-pop-title">Legende</strong>
+      <button type="button" class="popover__close" id="volume-pop-close" aria-label="Schließen">×</button>
+    </div>
+    <div class="volume-pop__list" id="volume-pop-list"></div>
+  </div>
+
   <dialog class="dialog wizard" id="wizard" aria-labelledby="wizard-title">
     <div class="dialog__head">
       <h2 id="wizard-title">Garmin Datenanalyse einrichten</h2>
@@ -356,7 +365,7 @@
   <script src="/static/datastore.js?v=1"></script>
   <script src="/static/trends.js?v=13"></script>
   <script src="/static/calc.js?v=5"></script>
-  <script src="/static/app.js?v=45"></script>
+  <script src="/static/app.js?v=46"></script>
   <script src="/static/panel.js?v=1"></script>
   <script src="/static/settings.js?v=9"></script>
   <script src="/static/export.js?v=3"></script>

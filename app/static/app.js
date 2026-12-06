@@ -451,16 +451,75 @@
     fitVolumeKey();
   }
 
-  // The colour key is shown only in full size: if it does not fit in one line of the bar, it is
-  // hidden (the strips' tooltips still give the km). Measured with the key shown, in one go.
+  // The colour keys share the top row with the tools. Those that do not fit are folded away from the
+  // end and listed in a small popover ("Legende") behind the button that then shows. Measured in one go.
   function fitVolumeKey() {
     const key = document.getElementById("volume-key");
     if (key.hidden) return;
-    key.classList.remove("is-cramped");
-    key.classList.toggle("is-cramped", key.scrollWidth > key.clientWidth + 1);
+    const more = document.getElementById("volume-key-more");
+    const items = [...key.querySelectorAll(".volume-key__item")].filter((i) => !i.hidden);
+    const over = () => key.scrollWidth > key.clientWidth + 1;
+    key.classList.add("is-measuring"); // start-aligned, so scrollWidth sees the overflow
+    for (const i of items) i.classList.remove("is-folded");
+    more.hidden = true;
+    // The button's "+n" is part of the width, so it is set before each check.
+    const count = document.getElementById("volume-key-count");
+    let folded = 0;
+    if (over()) {
+      more.hidden = false;
+      do {
+        items[items.length - 1 - folded].classList.add("is-folded");
+        folded++;
+        count.textContent = folded === items.length ? "" : `+${folded}`;
+      } while (folded < items.length && over());
+    }
+    key.classList.remove("is-measuring");
+    more.hidden = folded === 0;
+    const label = folded === 1 ? "Weitere Legende anzeigen" : `${folded} weitere Legenden anzeigen`;
+    more.title = label;
+    more.setAttribute("aria-label", label);
+    if (folded === 0) hideVolumePop();
+    else if (!document.getElementById("volume-pop").hidden) showVolumePop();
   }
-  if (window.ResizeObserver) new ResizeObserver(fitVolumeKey).observe(document.querySelector(".bar"));
-  else window.addEventListener("resize", fitVolumeKey);
+  // Refit when the bar or what sits left of the keys changes size (not on the tools' hover labels).
+  if (window.ResizeObserver) {
+    const ro = new ResizeObserver(fitVolumeKey);
+    for (const sel of [".bar", ".bar__title", ".source", "#sports", "#presets"]) ro.observe(document.querySelector(sel));
+  } else window.addEventListener("resize", fitVolumeKey);
+  if (document.fonts) document.fonts.ready.then(fitVolumeKey);
+
+  // Popover under the button: copies of the folded keys (kept current by fitVolumeKey).
+  function showVolumePop() {
+    const pop = document.getElementById("volume-pop");
+    const more = document.getElementById("volume-key-more");
+    const folded = document.querySelectorAll("#volume-key .volume-key__item.is-folded");
+    document.getElementById("volume-pop-list").replaceChildren(...[...folded].map((i) => {
+      const copy = i.cloneNode(true);
+      copy.classList.remove("is-folded");
+      return copy;
+    }));
+    pop.hidden = false;
+    more.setAttribute("aria-expanded", "true");
+    const box = more.getBoundingClientRect();
+    pop.style.left = `${Math.max(16, Math.min(window.innerWidth - pop.offsetWidth - 16, box.right - pop.offsetWidth))}px`;
+    pop.style.top = `${box.bottom + 8}px`;
+  }
+  function hideVolumePop() {
+    document.getElementById("volume-pop").hidden = true;
+    document.getElementById("volume-key-more").setAttribute("aria-expanded", "false");
+  }
+  document.getElementById("volume-key-more").addEventListener("click", () => {
+    if (document.getElementById("volume-pop").hidden) showVolumePop();
+    else hideVolumePop();
+  });
+  document.getElementById("volume-pop-close").addEventListener("click", () => { hideVolumePop(); document.getElementById("volume-key-more").focus(); });
+  document.addEventListener("pointerdown", (e) => {
+    const pop = document.getElementById("volume-pop");
+    if (!pop.hidden && !pop.contains(e.target) && !document.getElementById("volume-key-more").contains(e.target)) hideVolumePop();
+  }, true);
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !document.getElementById("volume-pop").hidden) { hideVolumePop(); document.getElementById("volume-key-more").focus(); }
+  });
 
   // "6,5 h · 5 Einheiten" plus the hours per sport (triathlon), else "42,0 km · 5 Läufe".
   function volLine(b, split) {
