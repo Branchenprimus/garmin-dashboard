@@ -329,3 +329,12 @@ test("range text: the year once when both ends share it", () => {
   assert.equal(C.rangeText(d(2026, 5, 26), d(2026, 8, 26)), "26.05.–26.08.26");
   assert.equal(C.rangeText(d(2025, 11, 20), d(2026, 1, 6)), "20.11.25–06.01.26");
 });
+
+test("main chart view: window (and comparison) plus 5 % each side, inside the axis", () => {
+  assert.deepEqual(C.viewRange([100, 200], null, [0, 1000]), [95, 205]);
+  assert.deepEqual(C.viewRange([100, 200], [0, 100], [-50, 1000]), [-10, 210]);
+  assert.deepEqual(C.viewRange([0, 200], null, [0, 1000]), [0, 210]);
+  assert.deepEqual(C.axisRange([0, 1000]), [-50, 1050]);
+  // Panned by 10 and zoomed out to twice the span around the view's start.
+  assert.deepEqual(C.followView([100, 200], [90, 210], [100, 340]), [120, 320]);
+});

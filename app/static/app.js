@@ -137,8 +137,10 @@
     clusters: [],
     bounds: null, // { t, pace, hr } axis/scale extents
     outliers: 0, // runs slower than the pace extent
-    xPct: [0, 100],
+    xPct: [0, 100], // the time window, in percent of bounds.t (the plot shows it with a margin)
     yPct: [0, 100],
+    compareOn: Local.load("compareOn") === true, // header toggle "Vergleich": global, off by default
+    cmpRange: null, // the comparison period shown in the plot and slider (null: off or none)
     hrRange: null, // selected HR filter [lo, hi]; null = everything
     weeks: [], // weekly volume of all runs
     volumeRef: null, // weekly km shown with the lightest colour
@@ -693,13 +695,13 @@
   function animateWindow(to) {
     cancelAnimationFrame(zoomAnim);
     const from = state.xPct.slice();
-    const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const reduce = reduceMotion();
     const t0 = performance.now();
     const step = (now) => {
       const f = reduce ? 1 : Math.min(1, (now - t0) / ZOOM_MS);
       const e = 1 - (1 - f) ** 3;
       zoomUntil = performance.now() + 100;
-      chart.dispatchAction({ type: "dataZoom", dataZoomId: "dzX", start: from[0] + (to[0] - from[0]) * e, end: from[1] + (to[1] - from[1]) * e });
+      setWindowPct([from[0] + (to[0] - from[0]) * e, from[1] + (to[1] - from[1]) * e]);
       if (f < 1) zoomAnim = requestAnimationFrame(step);
     };
     zoomAnim = requestAnimationFrame(step);
@@ -1020,8 +1022,8 @@
       xAxis: LANES.map((k, i) => ({
         type: "time",
         gridIndex: i,
-        min: b.t[0],
-        max: b.t[1],
+        min: axisT()[0],
+        max: axisT()[1],
         axisLine: { lineStyle: { color: theme.border } },
         axisTick: { show: false },
         splitLine: { show: false },
@@ -1052,9 +1054,10 @@
         Object.assign({}, zoomStyleOf(), l.xZoom, {
           id: "dzX",
           type: "slider",
+          show: false, // the time slider is HTML (#time-slider): window and comparison bands
           xAxisIndex: all,
-          start: state.xPct[0],
-          end: state.xPct[1],
+          startValue: targetView()[0],
+          endValue: targetView()[1],
           minValueSpan: 7 * DAY,
           labelFormatter: (v) => shortDate.format(v),
         }),
@@ -1176,8 +1179,8 @@
       grid: l.grid,
       xAxis: {
         type: "time",
-        min: b.t[0],
-        max: b.t[1],
+        min: axisT()[0],
+        max: axisT()[1],
         axisLine: { lineStyle: { color: theme.border } },
         axisTick: { show: false },
         splitLine: { show: false }, // week lines from the volume series replace the month grid
@@ -1205,9 +1208,10 @@
         Object.assign({}, zoomStyle, l.xZoom, {
           id: "dzX",
           type: "slider",
+          show: false, // the time slider is HTML (#time-slider): window and comparison bands
           xAxisIndex: 0,
-          start: state.xPct[0],
-          end: state.xPct[1],
+          startValue: targetView()[0],
+          endValue: targetView()[1],
           minValueSpan: 7 * DAY,
           labelFormatter: (v) => shortDate.format(v),
         }),
@@ -1296,28 +1300,27 @@
   }
 
   // Slider drags carry the new window in the event; only fall back to the (cloning) getOption.
+  // x: the plot's view (set by applyView; a drag or pinch on the plot moves the window along).
   function onDataZoom(params) {
-    // Moved by hand (not by the block animation): forget the block's start point.
-    if (state.block && performance.now() > zoomUntil) state.block = null;
+    if (viewDispatch) return;
     let known = true;
+    let moved = false;
     for (const item of params.batch || [params]) {
-      if (item.start == null || item.end == null) known = false;
-      else if (item.dataZoomId === "dzX" || item.dataZoomId === "inX") state.xPct = [item.start, item.end];
-      else if (item.dataZoomId === "dzY" || item.dataZoomId === "inY") state.yPct = [item.start, item.end];
+      const id = item.dataZoomId;
+      if (id === "dzX" || id === "inX") moved = true;
+      else if (item.start == null || item.end == null) known = false;
+      else if (id === "dzY" || id === "inY") state.yPct = [item.start, item.end];
       else known = false;
     }
     if (!known) readWindows();
+    if (moved) viewMovedByHand();
     scheduleStats();
     scheduleSave();
   }
 
   function readWindows() {
     const zooms = chart.getOption().dataZoom || [];
-    for (const dz of zooms) {
-      if (dz.id === "dzX") state.xPct = [dz.start, dz.end];
-      if (dz.id === "dzY") state.yPct = [dz.start, dz.end];
-      if (dz.id === "inX" && !zooms.some((z) => z.id === "dzX")) state.xPct = [dz.start, dz.end];
-    }
+    for (const dz of zooms) if (dz.id === "dzY") state.yPct = [dz.start, dz.end];
   }
 
   function onHrRange(params) {
@@ -1428,12 +1431,12 @@
     if (isTri()) {
       state.hrRange = null;
       chart.setOption({ visualMap: { selected: zoneSelected() } });
-      chart.dispatchAction({ type: "dataZoom", dataZoomId: "dzX", start: 0, end: 100 });
+      setWindowPct([0, 100]);
       scheduleRecompute();
       saveView();
       return;
     }
-    chart.dispatchAction({ type: "dataZoom", dataZoomId: "dzX", start: 0, end: 100 });
+    setWindowPct([0, 100]);
     chart.dispatchAction({ type: "dataZoom", dataZoomId: "dzY", start: 0, end: 100 });
     chart.dispatchAction({ type: "selectDataRange", visualMapIndex: 0, selected: state.bounds.hr.slice() });
     state.hrRange = null;
@@ -1634,7 +1637,9 @@
     let x = state.xPct;
     let y = state.yPct;
     // Content follows like a scrolled page: positive dx -> later dates, positive dy -> slower pace (y is inverted).
-    if (wheel.dx) x = RunView.panWindow(x, (wheel.dx / g.width) * (x[1] - x[0]));
+    // The plot shows more than the window (margin, comparison): pan by what is on screen.
+    const shown = view ? ((view[1] - view[0]) / (b.t[1] - b.t[0])) * 100 : x[1] - x[0];
+    if (wheel.dx) x = RunView.panWindow(x, (wheel.dx / g.width) * shown);
     if (isTri()) { wheel.dy = 0; if (wheel.zoomPace) wheel.zoom = 0; } // lanes: no y window
     // A non-inverted axis (bike speed) has its larger values on top: scrolling down lowers them.
     const ySign = sp().inverse ? 1 : -1;
@@ -1650,10 +1655,8 @@
     wheel.dx = 0;
     wheel.dy = 0;
     wheel.zoom = 0;
-    const batch = [];
-    if (x[0] !== state.xPct[0] || x[1] !== state.xPct[1]) batch.push({ dataZoomId: "dzX", start: x[0], end: x[1] });
-    if (y[0] !== state.yPct[0] || y[1] !== state.yPct[1]) batch.push({ dataZoomId: "dzY", start: y[0], end: y[1] });
-    if (batch.length) chart.dispatchAction({ type: "dataZoom", batch });
+    if (x[0] !== state.xPct[0] || x[1] !== state.xPct[1]) { movedByHand(); setWindowPct(x); }
+    if (y[0] !== state.yPct[0] || y[1] !== state.yPct[1]) chart.dispatchAction({ type: "dataZoom", dataZoomId: "dzY", start: y[0], end: y[1] });
   }
 
   // Diagnosis on devices we can't test: open the page with #debug-wheel to see raw wheel events.
@@ -2135,7 +2138,8 @@
     chart.setOption(baseOption());
     chart.on("datazoom", onDataZoom);
     chart.on("finished", positionGrip); // the plot's bottom moves with layout, strips and resizes
-    chart.on("finished", () => { if (marked) drawMark(); });
+    chart.on("finished", () => { if (marked) drawMark(); drawRanges(); renderSlider(); });
+    bindPlotHover();
     chart.on("datarangeselected", onHrRange);
     chart.on("click", onPointClick);
     chart.on("legendselectchanged", onLegendChange);
@@ -2269,11 +2273,11 @@
       }
       chart.setOption({ series: stripSeries });
       chart.setOption({
-        xAxis: { min: bounds.t[0], max: bounds.t[1] },
+        xAxis: { min: axisT()[0], max: axisT()[1] },
         yAxis: Object.assign({ min: bounds.pace[0], max: bounds.pace[1], name: layout().yName }, yAxisSport()),
         visualMap: { min: bounds.hr[0], max: bounds.hr[1], range: hrRange().slice() },
         dataZoom: [
-          { id: "dzX", start: state.xPct[0], end: state.xPct[1] },
+          { id: "dzX", startValue: targetView()[0], endValue: targetView()[1] },
           { id: "dzY", start: state.yPct[0], end: state.yPct[1], minValueSpan: s.minSpan, labelFormatter: s.fmt },
           { id: "inY", minValueSpan: s.minSpan },
         ],
@@ -2284,6 +2288,7 @@
       : `${s.label}: ${s.many} nach Datum und ${s.metric}, gefärbt nach durchschnittlicher Herzfrequenz`);
     recompute();
     renderVolumeKey();
+    applyView();
     scheduleSave();
   }
 
@@ -2317,6 +2322,325 @@
     for (const fn of viewListeners) fn(); // export preview
   }
 
+  // ---- View: the plot shows the time window (state.xPct) and, with "Vergleich" on, the
+  // comparison, plus 5 % of that span on each side (Calc.viewRange). The ECharts x slider is hidden;
+  // the HTML time slider below the plot holds the window band and the comparison band. ----
+
+  let compareHook = null; // insights.js: { range(input) -> [a, b] | null, setCustom([a, b], final) }
+  let view = null; // [a, b] (ms) the plot shows
+  let viewDispatch = false; // our own dataZoom: not a move by hand
+  let viewAnim = 0;
+  const VIEW_MS = 320;
+  const chartHoverListeners = new Set();
+
+  function reduceMotion() {
+    return Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  }
+
+  function axisT() {
+    return Calc.axisRange(state.bounds.t);
+  }
+
+  function windowT() {
+    return windowValues(state.xPct, state.bounds.t);
+  }
+
+  function targetView() {
+    return Calc.viewRange(windowT(), state.cmpRange, axisT());
+  }
+
+  function compareRange() {
+    if (!state.compareOn || !compareHook || !state.bounds || !state.runs.length) return null;
+    return compareHook.range(LaufApp.trendInput());
+  }
+
+  // Window moved by hand (not by a block or preset): forget the block's start point.
+  function movedByHand() {
+    if (state.block && performance.now() > zoomUntil) state.block = null;
+  }
+
+  function setWindowPct(pct) {
+    state.xPct = pct;
+    applyView();
+    scheduleStats();
+    scheduleSave();
+  }
+
+  // animate: glide from the current view (the "Vergleich" toggle), else jump.
+  function applyView(animate = false) {
+    if (!chart || !state.bounds) return;
+    state.cmpRange = compareRange();
+    const to = targetView();
+    cancelAnimationFrame(viewAnim);
+    viewAnim = 0;
+    const from = view;
+    if (animate && from && !reduceMotion()) {
+      const t0 = performance.now();
+      const step = (now) => {
+        const f = Math.min(1, (now - t0) / VIEW_MS);
+        const e = 1 - (1 - f) ** 3;
+        setView([from[0] + (to[0] - from[0]) * e, from[1] + (to[1] - from[1]) * e]);
+        viewAnim = f < 1 ? requestAnimationFrame(step) : 0;
+      };
+      viewAnim = requestAnimationFrame(step);
+    } else {
+      setView(to);
+    }
+    renderSlider();
+  }
+
+  function setView(v) {
+    view = v;
+    viewDispatch = true;
+    try {
+      chart.dispatchAction({ type: "dataZoom", dataZoomId: "dzX", startValue: v[0], endValue: v[1] });
+    } finally {
+      viewDispatch = false;
+    }
+    drawRanges();
+    if (marked) drawMark();
+  }
+
+  // Drag or pinch on the plot moved the view: the window takes the same move and zoom.
+  function viewMovedByHand() {
+    const dz = (chart.getOption().dataZoom || []).find((z) => z.id === "dzX");
+    if (!dz || dz.startValue == null || !view) return;
+    const to = [dz.startValue, dz.endValue];
+    const [lo, hi] = state.bounds.t;
+    let [a, b] = Calc.followView(windowT(), view, to);
+    const span = Math.min(hi - lo, Math.max(7 * DAY, b - a));
+    a = Math.max(lo, Math.min(hi - span, a));
+    view = to;
+    movedByHand();
+    state.xPct = [((a - lo) / (hi - lo)) * 100, ((a + span - lo) / (hi - lo)) * 100];
+    state.cmpRange = compareRange();
+    drawRanges();
+    renderSlider();
+    // The comparison may have moved along (or not, custom): the view settles after the drag.
+    clearTimeout(viewMovedByHand.timer);
+    viewMovedByHand.timer = setTimeout(() => applyView(true), 250);
+  }
+
+  // ---- Window and comparison in the plot: tinted bands over the plot's height ----
+
+  const rangesEl = document.getElementById("chart-ranges");
+
+  function plotRects() {
+    const model = chart.getModel();
+    const rectOf = (i) => { const g = model.getComponent("grid", i); return g && g.coordinateSystem && g.coordinateSystem.getRect(); };
+    const top = rectOf(0);
+    const bottom = rectOf(isTri() ? LANES.length - 1 : 0);
+    return top && bottom ? { top, bottom } : null;
+  }
+
+  function drawRanges() {
+    if (!rangesEl) return;
+    const r = chart && state.bounds && state.runs.length ? plotRects() : null;
+    if (!r) { rangesEl.hidden = true; return; }
+    rangesEl.hidden = false;
+    const { top, bottom } = r;
+    rangesEl.style.left = `${top.x}px`;
+    rangesEl.style.top = `${top.y}px`;
+    rangesEl.style.width = `${top.width}px`;
+    rangesEl.style.height = `${bottom.y + bottom.height - top.y}px`;
+    const x = (t) => chart.convertToPixel({ xAxisIndex: 0 }, t) - top.x;
+    const put = (node, range) => {
+      node.hidden = !range;
+      if (!range) return;
+      const a = Math.max(0, x(range[0]));
+      const b = Math.min(top.width, x(range[1]));
+      node.hidden = !(b > a);
+      node.style.left = `${a}px`;
+      node.style.width = `${Math.max(0, b - a)}px`;
+    };
+    const [winBand, cmpBand] = rangesEl.children;
+    put(winBand, windowT());
+    put(cmpBand, state.cmpRange);
+    rangesEl.classList.toggle("is-compare", Boolean(state.cmpRange));
+  }
+
+  // ---- Time slider below the plot: the whole axis, window band, comparison band ----
+
+  const slider = {
+    root: document.getElementById("time-slider"),
+    ticks: document.getElementById("time-slider-ticks"),
+    win: document.getElementById("time-slider-win"),
+    cmp: document.getElementById("time-slider-cmp"),
+    tip: document.getElementById("time-slider-tip"),
+    ticksKey: "",
+    drag: null,
+  };
+
+  function sliderPct(t) {
+    const [lo, hi] = axisT();
+    return ((t - lo) / (hi - lo)) * 100;
+  }
+
+  function renderSlider() {
+    if (!slider.root) return;
+    const on = Boolean(chart && state.bounds && state.runs.length);
+    slider.root.hidden = !on;
+    if (!on) return;
+    const z = layout().xZoom;
+    slider.root.style.left = `${z.left}px`;
+    slider.root.style.right = `${z.right}px`;
+    slider.root.style.bottom = `${z.bottom}px`;
+    slider.root.style.height = `${z.height}px`;
+    const [lo, hi] = axisT();
+    const key = `${state.sport}|${state.runs.length}|${lo}|${hi}`;
+    if (key !== slider.ticksKey) {
+      slider.ticksKey = key;
+      const NS = "http://www.w3.org/2000/svg";
+      slider.ticks.setAttribute("viewBox", `${(lo / DAY).toFixed(2)} 0 ${((hi - lo) / DAY).toFixed(2)} 10`);
+      slider.ticks.replaceChildren(...state.runs.map((r) => {
+        const l = document.createElementNS(NS, "line");
+        const xx = (r.t / DAY).toFixed(2);
+        l.setAttribute("x1", xx);
+        l.setAttribute("x2", xx);
+        l.setAttribute("y1", "0");
+        l.setAttribute("y2", "10");
+        return l;
+      }));
+    }
+    const place = (node, range) => {
+      node.hidden = !range;
+      if (!range) return;
+      const a = Math.max(0, sliderPct(range[0]));
+      const b = Math.min(100, sliderPct(range[1]));
+      node.style.left = `${a}%`;
+      node.style.width = `${Math.max(0.4, b - a)}%`;
+    };
+    const w = windowT();
+    place(slider.win, w);
+    place(slider.cmp, state.cmpRange);
+    slider.win.title = `Zeitfenster ${Calc.rangeText(w[0], w[1])}: ziehen zum Verschieben, Kanten für die Länge`;
+    if (state.cmpRange) slider.cmp.title = `Vergleich ${Calc.rangeText(...state.cmpRange)}: ziehen zum Verschieben, Kanten für die Länge`;
+    if (slider.drag) showSliderTip();
+  }
+
+  // While dragging: the dates over the band.
+  function showSliderTip() {
+    const d = slider.drag;
+    const range = d.what === "cmp" ? state.cmpRange : windowT();
+    if (!range) { slider.tip.hidden = true; return; }
+    slider.tip.hidden = false;
+    slider.tip.className = `time-slider__tip is-${d.what}`;
+    slider.tip.textContent = `${d.what === "cmp" ? "Vergleich" : "Zeitfenster"} ${Calc.rangeText(...range)}`;
+    const center = (sliderPct(range[0]) + sliderPct(range[1])) / 2;
+    slider.tip.style.left = `${Math.max(0, Math.min(100, center))}%`;
+  }
+
+  function bindSlider() {
+    if (!slider.root) return;
+    const MIN = 7 * DAY;
+    const start = (what) => (e) => {
+      if (e.button !== 0 || !state.bounds) return;
+      const range = what === "cmp" ? state.cmpRange : windowT();
+      if (!range) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const node = what === "cmp" ? slider.cmp : slider.win;
+      node.setPointerCapture(e.pointerId);
+      const edge = e.target.dataset && e.target.dataset.edge;
+      const [lo, hi] = axisT();
+      slider.drag = { what, edge: edge || "move", x: e.clientX, range: range.slice(), perPx: (hi - lo) / slider.root.clientWidth };
+      slider.root.classList.add("is-dragging");
+      showSliderTip();
+      let last = null;
+      const move = (ev) => {
+        const d = slider.drag;
+        const dt = (ev.clientX - d.x) * d.perPx;
+        let [a, b] = d.range;
+        if (d.edge === "a") a = Math.min(a + dt, b - MIN);
+        else if (d.edge === "b") b = Math.max(b + dt, a + MIN);
+        else { a += dt; b += dt; }
+        last = [a, b];
+        apply(what, last, false, d.edge !== "move");
+      };
+      const up = () => {
+        node.removeEventListener("pointermove", move);
+        node.removeEventListener("pointerup", up);
+        node.removeEventListener("pointercancel", up);
+        if (last) apply(what, last, true, slider.drag.edge !== "move");
+        slider.drag = null;
+        slider.root.classList.remove("is-dragging");
+        slider.tip.hidden = true;
+      };
+      node.addEventListener("pointermove", move);
+      node.addEventListener("pointerup", up);
+      node.addEventListener("pointercancel", up);
+    };
+    function apply(what, [a, b], final, resize) {
+      if (what === "cmp") {
+        if (compareHook) compareHook.setCustom([a, b], final);
+        return;
+      }
+      LaufApp.setTimeWindow([a, b], resize);
+    }
+    slider.win.addEventListener("pointerdown", start("win"));
+    slider.cmp.addEventListener("pointerdown", start("cmp"));
+    // Keys like the bands in "Entwicklung": arrows a week, Shift the length.
+    const keys = (what) => (e) => {
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      const range = what === "cmp" ? state.cmpRange : windowT();
+      if (!range) return;
+      e.preventDefault();
+      const step = e.key === "ArrowLeft" ? -7 * DAY : 7 * DAY;
+      const [a, b] = range;
+      if (e.shiftKey) { if (b + step - a >= MIN) apply(what, [a, b + step], true, true); }
+      else apply(what, [a + step, b + step], true, false);
+    };
+    slider.win.addEventListener("keydown", keys("win"));
+    slider.cmp.addEventListener("keydown", keys("cmp"));
+  }
+  bindSlider();
+
+  // ---- "Vergleich" toggle in the header (global, saved) ----
+
+  const compareToggle = document.getElementById("compare-toggle");
+
+  function renderCompareToggle() {
+    if (!compareToggle) return;
+    compareToggle.setAttribute("aria-checked", String(state.compareOn));
+    compareToggle.title = state.compareOn
+      ? "Vergleichszeitraum an: im Diagramm grau neben dem Zeitfenster. Klick: aus"
+      : "Vergleichszeitraum aus. Klick: an, das Diagramm zeigt ihn dann neben dem Zeitfenster";
+  }
+
+  if (compareToggle) {
+    renderCompareToggle();
+    compareToggle.addEventListener("click", () => {
+      state.compareOn = !state.compareOn;
+      Local.save("compareOn", state.compareOn);
+      renderCompareToggle();
+      applyView(true);
+      for (const fn of viewListeners) fn();
+    });
+  }
+
+  // ---- Hover over the plot: a line with the date; "Entwicklung" shows that week ----
+
+  let plotHover = null; // t under the pointer
+
+  function onPlotHover(t) {
+    if (t === plotHover) return;
+    plotHover = t;
+    for (const fn of chartHoverListeners) fn(t);
+    if (t == null) { if (!marked || marked.fromPlot) markTime(null); return; }
+    markTime({ t, fromPlot: true });
+  }
+
+  function bindPlotHover() {
+    const zr = chart.getZr();
+    zr.on("mousemove", (e) => {
+      if (!state.bounds || slider.drag) return;
+      const grids = isTri() ? LANES.map((_, i) => i) : [0];
+      const inside = grids.some((i) => chart.containPixel({ gridIndex: i }, [e.offsetX, e.offsetY]));
+      onPlotHover(inside ? chart.convertFromPixel({ xAxisIndex: 0 }, e.offsetX) : null);
+    });
+    zr.on("globalout", () => onPlotHover(null));
+  }
+
   // ---- Grip between plot and strips: drag up = taller strips (the plot gives way) ----
 
   const grip = document.getElementById("strip-grip");
@@ -2343,15 +2667,16 @@
     drawMark();
   }
 
+  // marked: [a, b) from "Entwicklung" (band, line in the middle, the bin's dates) or
+  // {t, fromPlot} from the pointer on the plot (line and day only).
   function drawMark() {
     if (!marked || !chart || !state.bounds || !state.runs.length) { cursor.hidden = true; return; }
-    const model = chart.getModel();
-    const rectOf = (i) => { const g = model.getComponent("grid", i); return g && g.coordinateSystem && g.coordinateSystem.getRect(); };
-    const top = rectOf(0);
-    const bottom = rectOf(isTri() ? LANES.length - 1 : 0);
-    if (!top || !bottom) { cursor.hidden = true; return; }
+    const r = plotRects();
+    if (!r) { cursor.hidden = true; return; }
+    const { top, bottom } = r;
     const x = (t) => chart.convertToPixel({ xAxisIndex: 0 }, t);
-    const [a, b] = marked;
+    const plot = !Array.isArray(marked);
+    const [a, b] = plot ? [marked.t, marked.t] : marked;
     const xa = Math.max(top.x, x(a));
     const xb = Math.min(top.x + top.width, x(b));
     const xm = (x(a) + x(b)) / 2;
@@ -2362,10 +2687,11 @@
     cursor.style.width = `${top.width}px`;
     cursor.style.height = `${bottom.y + bottom.height - top.y}px`;
     const [band, line, label] = cursor.children;
+    band.hidden = plot;
     band.style.left = `${xa - top.x}px`;
     band.style.width = `${Math.max(0, xb - xa)}px`;
     line.style.left = `${xm - top.x}px`;
-    label.textContent = Calc.binText(marked);
+    label.textContent = plot ? shortDate.format(marked.t) : Calc.binText(marked);
     // The date over the line, kept inside the plot.
     const w = label.offsetWidth;
     label.style.left = `${Math.max(0, Math.min(top.width - w, xm - top.x - w / 2))}px`;
@@ -2629,6 +2955,15 @@
     zoomUnit,
     // Hover in "Entwicklung": [a, b) marked in the plot as band and line; null removes it.
     markTime,
+    // Hover over the plot: fn(t) with the time under the pointer, null when it leaves.
+    onChartHover: (fn) => chartHoverListeners.add(fn),
+    // "Vergleich" in the header (global): with it the plot and the slider show the comparison.
+    get compareOn() { return state.compareOn; },
+    // From insights.js: range(input) -> the comparison [a, b] or null; setCustom([a, b], final)
+    // when its band is dragged in the time slider.
+    useCompare: (hook) => { compareHook = hook; applyView(); },
+    // The comparison choice changed: the plot's view and bands follow.
+    refreshView: () => applyView(),
     // The active rolling preset's unit (set by a header preset or a Vor- jump), else null.
     get rollingUnit() { return state.block && !state.block.calendar ? state.block.unit : null; },
     setTimeWindow: ([a, b], resize = false) => {
@@ -2638,7 +2973,8 @@
       const span = Math.min(hi - lo, Math.max(7 * DAY, b - a));
       const start = Math.max(lo, Math.min(hi - span, a));
       const pct = (t) => ((t - lo) / (hi - lo)) * 100;
-      chart.dispatchAction({ type: "dataZoom", dataZoomId: "dzX", start: pct(start), end: pct(start + span) });
+      movedByHand();
+      setWindowPct([pct(start), pct(start + span)]);
       return [start, start + span];
     },
     trendInput: () => (state.bounds ? {

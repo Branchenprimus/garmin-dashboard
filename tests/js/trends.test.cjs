@@ -342,3 +342,15 @@ test("triathlon: sport mix, hours and km per sport, pace at each sport's own Z2,
   assert.ok(fig(late, "tri-break-swim").value >= 14);
   assert.equal(T.mix([]), null);
 });
+
+test("comparison switched off: none, and comparisonFor agrees with compute", () => {
+  const T2 = require("../../app/static/trends.js");
+  const day = 864e5;
+  const runs = Array.from({ length: 60 }, (_, i) => ({ t: Date.UTC(2026, 0, 1) + i * 3 * day, hr: 140, pace: 5.5, distance: 10, duration: 55 }));
+  const window = [Date.UTC(2026, 3, 1), Date.UTC(2026, 4, 1)];
+  const now = Date.UTC(2026, 6, 1);
+  assert.equal(T2.comparisonFor({ runs, window, sport: "run", now, compare: { mode: "off" } }), null);
+  const res = T2.compute({ runs, window, sport: "run", inverse: true, now, compare: { mode: "auto" } });
+  const c = T2.comparisonFor({ runs, window, sport: "run", now, compare: { mode: "auto" } });
+  assert.deepEqual(c.range, res.comparison.range);
+});

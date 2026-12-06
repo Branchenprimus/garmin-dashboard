@@ -443,6 +443,7 @@
   function chooseComparison(runs, t0, t1, sport, choice, block, units) {
     const on = (kind) => !units || units[KIND_UNIT[kind]] !== false;
     let mode = choice && choice.mode ? choice.mode : "auto";
+    if (mode === "off") return null; // comparison switched off (header toggle)
     if (EARLIER[mode] && !on(mode)) mode = "auto";
     const span = t1 - t0;
     const first = runs.reduce((m, r) => Math.min(m, r.t), Infinity);
@@ -527,13 +528,25 @@
   // so there is no intensity then (intensity.hidden says why).
   // Triathlon (sport "tri"): runs of all three sports, laneZones {sport: zones} for the per-sport
   // efficiency bands; the result has a `mix` card (time share per sport) next to intensity.
-  function compute({ runs, window, zones, sport, inverse, now, compare, garminZones = true, units = null, laneZones = null }) {
+  // The window as it counts: from the first activity on, up to now.
+  function effectiveWindow(runs, window, now) {
     // Weeks before the first recorded activity are no training gap: periods start there at the earliest.
     const firstT = runs.reduce((m, r) => Math.min(m, r.t), Infinity);
     const dataStart = Number.isFinite(firstT) ? new Date(firstT).setHours(0, 0, 0, 0) : -Infinity;
     const clip = ([a, b]) => [a < dataStart && dataStart < b ? dataStart : a, b];
     const [t0, tw] = clip(window);
     const t1 = Math.max(t0 + DAY, Math.min(tw, now == null ? Date.now() : now));
+    return { t0, t1, clip };
+  }
+
+  // Only the comparison of compute() (for the main chart, without all the figures).
+  function comparisonFor({ runs, window, sport, now, compare, units = null }) {
+    const { t0, t1 } = effectiveWindow(runs, window, now);
+    return chooseComparison(runs, t0, t1, sport, compare, window, units);
+  }
+
+  function compute({ runs, window, zones, sport, inverse, now, compare, garminZones = true, units = null, laneZones = null }) {
+    const { t0, t1, clip } = effectiveWindow(runs, window, now);
     const span = t1 - t0;
     const inside = (a, b) => runs.filter((r) => r.t >= a && r.t < b);
     const cur = inside(t0, t1);
@@ -688,7 +701,7 @@
     return { diff, rel, level, good };
   }
 
-  const api = { compute, change, chooseComparison, earlierAvailable, calendarBlock, EARLIER, KIND_UNIT, shiftMonths, shiftDays, pieces, significant, efficiencyBand, streak, longestBreak, weekStart, intensity, LEVELS, mix, MIX };
+  const api = { compute, comparisonFor, change, chooseComparison, earlierAvailable, calendarBlock, EARLIER, KIND_UNIT, shiftMonths, shiftDays, pieces, significant, efficiencyBand, streak, longestBreak, weekStart, intensity, LEVELS, mix, MIX };
   if (typeof module === "object" && module.exports) {
     module.exports = api;
   } else {
