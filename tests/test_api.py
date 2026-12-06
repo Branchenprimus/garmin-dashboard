@@ -300,6 +300,16 @@ def test_key_never_reaches_logs(caplog):
     assert API_KEY not in caplog.text
 
 
+def test_check_failure_logs_the_reason_without_the_key(caplog):
+    fake = FakeGarmin([])
+    fake.token_status = 400
+    with caplog.at_level(logging.WARNING), fake.app() as client:
+        res = client.post("/api/garmin/check", json={"key": API_KEY})
+    assert res.status_code == 502
+    assert res.json()["error"] == "Token-Abruf fehlgeschlagen (HTTP 400)"
+    assert "Token-Abruf fehlgeschlagen (HTTP 400)" in caplog.text and API_KEY not in caplog.text
+
+
 def test_zone_times_only_when_garmin_has_them():
     from app.garmin import zone_seconds
 

@@ -28,6 +28,9 @@ def demo_runs() -> tuple[dict, ...]:
     return tuple(generate_activities())
 
 
+_LOGGER = logging.getLogger(__name__)
+
+
 class KeyBody(BaseModel):
     key: str = Field(min_length=8, max_length=512)
 
@@ -38,6 +41,9 @@ class SyncBody(KeyBody):
 
 def garmin_error(exc: GarminError) -> JSONResponse:
     status = 401 if isinstance(exc, GarminAuthError) else 429 if isinstance(exc, GarminRateLimited) else 502
+    if status == 502:
+        # The messages carry only HTTP status codes and error class names, never the key or a body.
+        _LOGGER.warning("Garmin request failed: %s", exc)
     return JSONResponse({"error": str(exc)}, status_code=status)
 
 
