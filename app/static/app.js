@@ -185,7 +185,8 @@
     const narrow = isNarrow();
     const top = narrow ? 96 : 64;
     return {
-      grid: { left: narrow ? 70 : 92, right: narrow ? 12 : 20, top, bottom: 72 + stripBelow() },
+      grid: Object.assign({ left: narrow ? 70 : 92, right: narrow ? 12 : 20, top, bottom: 72 + stripBelow() },
+        isTri() ? {} : sportTint(state.sport)),
       yZoom: { left: narrow ? 4 : 8, width: narrow ? 22 : 26, top, bottom: 72 + stripBelow() },
       xZoom: { left: narrow ? 70 : 92, right: narrow ? 12 : 20, bottom: 12, height: narrow ? 30 : 28 },
       visualMap: { right: narrow ? 40 : 56, top: 14, itemHeight: narrow ? 150 : 260 },
@@ -199,16 +200,16 @@
   }
 
   // Triathlon: the plot area split into three lanes (swim, bike, run) with the grid's left/right.
-  // Each lane's background lightly tinted in its sport's colour (a bit stronger on light themes,
-  // where a faint tint vanishes on white).
+  // Plot background lightly tinted in the sport's colour (a bit stronger on light themes, where a
+  // faint tint vanishes on white): the triathlon lanes and the single-sport tabs share it.
+  function sportTint(k) {
+    const alpha = theme.light ? 0.09 : 0.08;
+    return { show: true, borderWidth: 0, backgroundColor: `rgba(${hexToRgb(theme.sport[k]).join(", ")}, ${alpha})` };
+  }
+
   function laneGrids(l, height = el.chart.clientHeight) {
-    const alpha = theme.light ? 0.07 : 0.06;
     return Calc.lanes(l.grid.top, l.grid.bottom, height, LANES.length, LANE_GAP)
-      .map((g, i) => ({
-        left: l.grid.left, right: l.grid.right, top: g.top, height: g.height,
-        show: true, borderWidth: 0,
-        backgroundColor: `rgba(${hexToRgb(theme.sport[LANES[i]]).join(", ")}, ${alpha})`,
-      }));
+      .map((g, i) => Object.assign({ left: l.grid.left, right: l.grid.right, top: g.top, height: g.height }, sportTint(LANES[i])));
   }
 
   // Lane titles in each lane's top left corner, in the sport's colour (also on phones, where the
@@ -2445,6 +2446,7 @@
     const r = chart && state.bounds && state.runs.length ? plotRects() : null;
     if (!r) { rangesEl.hidden = true; return; }
     rangesEl.hidden = false;
+    rangesEl.dataset.sport = state.sport; // the window band's fill: the sport's tint (see app.css)
     const { top, bottom } = r;
     rangesEl.style.left = `${top.x}px`;
     rangesEl.style.top = `${top.y}px`;
