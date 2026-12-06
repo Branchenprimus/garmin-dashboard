@@ -471,6 +471,87 @@
     return [to[0] + (win[0] - from[0]) * k, to[0] + (win[1] - from[0]) * k];
   }
 
+  // --- Analysis lines under the cluster buttons ---
+
+  // Theil-Sen line through points [[t, y], ...]: the median of all pairwise slopes, robust against
+  // single outliers (an interval run, a GPS glitch). Above `cap` points an even sample is used.
+  // -> {slope (y per ms), at(t)} or null below 3 points / without a time span.
+  function theilSen(points, cap = 300) {
+    let pts = points.filter((p) => Number.isFinite(p[0]) && Number.isFinite(p[1]));
+    if (pts.length > cap) {
+      const step = pts.length / cap;
+      pts = Array.from({ length: cap }, (_, i) => pts[Math.floor(i * step)]);
+    }
+    if (pts.length < 3) return null;
+    const slopes = [];
+    for (let i = 0; i < pts.length; i++) {
+      for (let j = i + 1; j < pts.length; j++) {
+        const dx = pts[j][0] - pts[i][0];
+        if (dx !== 0) slopes.push((pts[j][1] - pts[i][1]) / dx);
+      }
+    }
+    if (!slopes.length) return null;
+    const slope = median(slopes);
+    const intercept = median(pts.map((p) => p[1] - slope * p[0]));
+    return { slope, at: (t) => intercept + slope * t };
+  }
+
+  function median(list) {
+    const v = list.slice().sort((a, b) => a - b);
+    const m = v.length >> 1;
+    return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2;
+  }
+
+  // Rolling median for a smooth curve: at every Monday from the first to the last point, the
+  // median of the points within ±half (default two weeks, so four weeks wide). Fewer than `min`
+  // points there: a gap (null), so long breaks are not bridged. -> [[t, y | null], ...]
+  function rollingMedian(points, half = 14 * DAY, min = 2) {
+    const pts = points.filter((p) => Number.isFinite(p[0]) && Number.isFinite(p[1])).sort((a, b) => a[0] - b[0]);
+    if (pts.length < min) return [];
+    const out = [];
+    const d = new Date(pts[0][0]);
+    d.setHours(0, 0, 0, 0);
+    d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+    let lo = 0;
+    let hi = 0;
+    for (let t = d.getTime(); t <= pts[pts.length - 1][0] + 7 * DAY; d.setDate(d.getDate() + 7), t = d.getTime()) {
+      while (lo < pts.length && pts[lo][0] < t - half) lo++;
+      while (hi < pts.length && pts[hi][0] <= t + half) hi++;
+      const inside = pts.slice(lo, hi).map((p) => p[1]);
+      out.push([t, inside.length >= min ? median(inside) : null]);
+    }
+    // No gaps at the ends.
+    while (out.length && out[0][1] == null) out.shift();
+    while (out.length && out[out.length - 1][1] == null) out.pop();
+    return out;
+  }
+
+  // Trend per month (30 days) as text: pace-like units in seconds ("−4 s/km pro Monat"), speeds
+  // with one decimal ("+0,3 km/h pro Monat"). slope: y per ms; unit: the sport's axis unit.
+  function slopeText(slope, inverse, unit) {
+    const perMonth = slope * 30 * DAY;
+    if (inverse) {
+      const sec = Math.round(perMonth * 60);
+      const per = unit.replace(/^min\//, "");
+      return `${sec > 0 ? "+" : sec < 0 ? "−" : "±"}${Math.abs(sec)} s/${per} pro Monat`;
+    }
+    const v = n1.format(Math.abs(perMonth));
+    return `${perMonth > 0 && v !== "0,0" ? "+" : perMonth < 0 && v !== "0,0" ? "−" : "±"}${v} ${unit} pro Monat`;
+  }
+
+  // A view set by hand that must show `need` [a, b]: moved just far enough (and widened only if
+  // too short), inside the axis. -> [a, b]
+  function keepVisible(v, need, axis) {
+    let [a, b] = v;
+    if (need[0] < a) { b -= a - need[0]; a = need[0]; }
+    if (need[1] > b) { a += need[1] - b; b = need[1]; }
+    if (need[0] < a) a = need[0];
+    // Past an end of the axis: shifted back in (length kept where it fits).
+    if (a < axis[0]) { b = Math.min(axis[1], b + axis[0] - a); a = axis[0]; }
+    if (b > axis[1]) { a = Math.max(axis[0], a - (b - axis[1])); b = axis[1]; }
+    return [a, b];
+  }
+
   // "26.05.–26.08.26": the year once when both ends share it (short enough for two pills on a
   // phone), else "20.11.25–26.11.26".
   function rangeText(a, b) {
@@ -503,7 +584,7 @@
     DAY, MONTHS, fmtPace, windowValues, pctOf, quantile, stripRef, yearRef, computeBounds, rebaseWindow,
     pickPace, optionalNumber, parseRuns, stripRows, symbolSize, hexToRgb, rampAt, hueRamp, volumeColor,
     shiftUnit, blockRange, presetEnd, canStep, quarterName, blockLabel, blockLabelShort,
-    show, changeText, binText, hoverText, lanes, sportHours, hoursText, monthTicks, pillLayout, rangeText, viewRange, axisRange, followView,
+    show, changeText, binText, hoverText, lanes, sportHours, hoursText, monthTicks, pillLayout, rangeText, viewRange, axisRange, followView, keepVisible, theilSen, rollingMedian, slopeText, median,
   };
   if (typeof module === "object" && module.exports) {
     module.exports = api;

@@ -709,7 +709,7 @@
   function compareLines(res, info) {
     const cmp = res.comparison;
     const d = app.formatDate;
-    if (!app.compareOn) return ["Vergleich aus", "Oben im Kopf mit „Vergleich“ einschalten"];
+    if (!app.compareOn) return ["Vergleich aus", "Oben mit „Vergleich“ einschalten (gilt für diese Sportart)"];
     if (!cmp) {
       return res.weeks > 52
         ? ["Vergleich: keiner (Fenster über 1 Jahr)", "Davor zu wenig Daten", "Fenster kürzen oder Zeitraum ziehen"]

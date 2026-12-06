@@ -338,3 +338,32 @@ test("main chart view: window (and comparison) plus 5 % each side, inside the ax
   // Panned by 10 and zoomed out to twice the span around the view's start.
   assert.deepEqual(C.followView([100, 200], [90, 210], [100, 340]), [120, 320]);
 });
+
+test("view set by hand: follows the window just far enough", () => {
+  assert.deepEqual(C.keepVisible([100, 200], [120, 180], [0, 1000]), [100, 200]);
+  assert.deepEqual(C.keepVisible([100, 200], [150, 250], [0, 1000]), [150, 250]);
+  assert.deepEqual(C.keepVisible([100, 200], [50, 120], [0, 1000]), [50, 150]);
+  assert.deepEqual(C.keepVisible([100, 200], [50, 300], [0, 1000]), [50, 300]);
+  assert.deepEqual(C.keepVisible([100, 200], [-50, 20], [0, 1000]), [0, 100]);
+});
+
+test("analysis: Theil-Sen ignores an outlier, rolling median, slope texts", () => {
+  const pts = [0, 1, 2, 3, 4, 5, 6].map((i) => [i * DAY, 6 - i * 0.01]);
+  pts[3] = [3 * DAY, 9]; // one outlier
+  const line = C.theilSen(pts);
+  close(line.slope * DAY, -0.01, 1e-9);
+  close(line.at(0), 6, 1e-9);
+  assert.equal(C.theilSen(pts.slice(0, 2)), null);
+  // Rolling median on Mondays; a gap of 6 weeks breaks the curve.
+  const mon = d(2026, 11, 2); // a Monday
+  const runs = [[mon, 6], [mon + DAY, 5], [mon + 2 * DAY, 7], [mon + 50 * DAY, 5], [mon + 51 * DAY, 5.5]];
+  const curve = C.rollingMedian(runs);
+  assert.equal(curve[0][0], mon);
+  assert.equal(curve[0][1], 6);
+  assert.ok(curve.some((p) => p[1] == null));
+  assert.equal(curve[curve.length - 1][1], 5.25);
+  // -4 s/km per month for pace, +0,3 km/h for speed.
+  assert.equal(C.slopeText(-4 / 60 / (30 * DAY), true, "min/km"), "−4 s/km pro Monat");
+  assert.equal(C.slopeText(0.3 / (30 * DAY), false, "km/h"), "+0,3 km/h pro Monat");
+  assert.equal(C.slopeText(0, true, "min/100 m"), "±0 s/100 m pro Monat");
+});
