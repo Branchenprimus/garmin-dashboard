@@ -225,7 +225,7 @@ body {
 .bar {
   display: flex;
   flex-wrap: wrap;
-  min-width: 0; /* never wider than the page: the colour key hides instead (fitVolumeKey) */
+  min-width: 0; /* never wider than the page: colour keys fold away instead (fitVolumeKey) */
   align-items: center;
   gap: 8px 20px;
   padding: 10px 16px;
@@ -325,7 +325,7 @@ body {
 .preset button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .preset.is-active button:focus-visible { outline-color: var(--on-accent); outline-offset: -2px; }
 
-.bar__tools { display: flex; align-items: center; gap: 16px; margin-left: auto; min-width: 0; }
+.bar__tools { display: flex; align-items: center; gap: 16px; margin-left: auto; }
 .tools { display: flex; align-items: center; gap: 16px; }
 
 
@@ -470,7 +470,8 @@ body {
   .preset.is-active .preset__short { display: inline; }
   .preset__step { width: 17px; font-size: 1.05rem; }
   .preset.is-active .preset__main { font-weight: 600; letter-spacing: -0.01em; }
-  .volume-key { order: 5; flex-basis: 100%; }
+  .volume-key { font-size: 0.8rem; }
+  .volume-key__ramp { width: 56px; }
   .button { min-height: 32px; padding: 4px 10px; }
   .tool { padding: 0 7px; }
   .stage { grid-template-columns: minmax(0, 1fr) 44px auto; }
@@ -550,9 +551,22 @@ body {
 .volume-key__sport { display: inline-flex; align-items: center; gap: 5px; }
 .volume-key__sport i { width: 12px; height: 10px; border-radius: 2px; }
 .volume-key__item + .volume-key__item { margin-left: 10px; }
-/* Only shown in full: when it does not fit in one line, app.js hides it (fitVolumeKey). */
-.volume-key { min-width: 0; overflow: hidden; }
-.volume-key.is-cramped { display: none; }
+/* Shares the top row with the tools and takes what is left of it: keys that do not fit are folded
+   away from the end (app.js, fitVolumeKey) and listed in a popover behind the small button. */
+.bar__tools { flex: 1 1 0; }
+.volume-key { flex: 1 1 0; width: 0; min-width: 44px; overflow: hidden; justify-content: flex-end; }
+.volume-key.is-measuring { justify-content: flex-start; }
+.volume-key__item.is-folded { display: none; }
+.volume-key__more { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 3px; height: 24px; margin-left: 4px; padding: 0 7px; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--text-secondary); font: inherit; font-size: 0.78rem; cursor: pointer; }
+.volume-key__more[hidden] { display: none; }
+.volume-key__more:hover, .volume-key__more[aria-expanded="true"] { color: var(--text-primary); border-color: var(--accent); }
+.volume-key__more:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.volume-key__more svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.volume-pop { width: auto; max-width: calc(100vw - 32px); grid-template-rows: auto minmax(0, 1fr); }
+.volume-pop__list { display: grid; grid-template-columns: auto auto minmax(48px, 96px) auto; align-items: center; gap: 10px 8px; overflow-y: auto; color: var(--text-secondary); font-size: 0.85rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.volume-pop__list .volume-key__item { display: contents; }
+.volume-pop__list .volume-key__name { color: var(--text-primary); }
+.volume-pop__list .volume-key__ramp { width: 100%; }
 
 .wheel-debug {
   position: fixed;
