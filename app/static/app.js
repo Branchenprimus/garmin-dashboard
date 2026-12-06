@@ -450,78 +450,7 @@
     sports.hidden = !tri;
     for (const chip of sports.querySelectorAll("[data-sport] i")) chip.style.background = theme.sport[chip.parentNode.dataset.sport];
     key.hidden = false;
-    fitVolumeKey();
   }
-
-  // The colour keys share the top row with the tools. Those that do not fit are folded away from the
-  // end and listed in a small popover ("Legende") behind the button that then shows. Measured in one go.
-  function fitVolumeKey() {
-    const key = document.getElementById("volume-key");
-    if (key.hidden) return;
-    const more = document.getElementById("volume-key-more");
-    const items = [...key.querySelectorAll(".volume-key__item")].filter((i) => !i.hidden);
-    const over = () => key.scrollWidth > key.clientWidth + 1;
-    key.classList.add("is-measuring"); // start-aligned, so scrollWidth sees the overflow
-    for (const i of items) i.classList.remove("is-folded");
-    more.hidden = true;
-    // The button's "+n" is part of the width, so it is set before each check.
-    const count = document.getElementById("volume-key-count");
-    let folded = 0;
-    if (over()) {
-      more.hidden = false;
-      do {
-        items[items.length - 1 - folded].classList.add("is-folded");
-        folded++;
-        count.textContent = folded === items.length ? "" : `+${folded}`;
-      } while (folded < items.length && over());
-    }
-    key.classList.remove("is-measuring");
-    more.hidden = folded === 0;
-    const label = folded === 1 ? "Weitere Legende anzeigen" : `${folded} weitere Legenden anzeigen`;
-    more.title = label;
-    more.setAttribute("aria-label", label);
-    if (folded === 0) hideVolumePop();
-    else if (!document.getElementById("volume-pop").hidden) showVolumePop();
-  }
-  // Refit when the bar or what sits left of the keys changes size (not on the tools' hover labels).
-  if (window.ResizeObserver) {
-    const ro = new ResizeObserver(fitVolumeKey);
-    for (const sel of [".bar", ".bar__title", ".source", "#sports", "#presets"]) ro.observe(document.querySelector(sel));
-  } else window.addEventListener("resize", fitVolumeKey);
-  if (document.fonts) document.fonts.ready.then(fitVolumeKey);
-
-  // Popover under the button: copies of the folded keys (kept current by fitVolumeKey).
-  function showVolumePop() {
-    const pop = document.getElementById("volume-pop");
-    const more = document.getElementById("volume-key-more");
-    const folded = document.querySelectorAll("#volume-key .volume-key__item.is-folded");
-    document.getElementById("volume-pop-list").replaceChildren(...[...folded].map((i) => {
-      const copy = i.cloneNode(true);
-      copy.classList.remove("is-folded");
-      return copy;
-    }));
-    pop.hidden = false;
-    more.setAttribute("aria-expanded", "true");
-    const box = more.getBoundingClientRect();
-    pop.style.left = `${Math.max(16, Math.min(window.innerWidth - pop.offsetWidth - 16, box.right - pop.offsetWidth))}px`;
-    pop.style.top = `${box.bottom + 8}px`;
-  }
-  function hideVolumePop() {
-    document.getElementById("volume-pop").hidden = true;
-    document.getElementById("volume-key-more").setAttribute("aria-expanded", "false");
-  }
-  document.getElementById("volume-key-more").addEventListener("click", () => {
-    if (document.getElementById("volume-pop").hidden) showVolumePop();
-    else hideVolumePop();
-  });
-  document.getElementById("volume-pop-close").addEventListener("click", () => { hideVolumePop(); document.getElementById("volume-key-more").focus(); });
-  document.addEventListener("pointerdown", (e) => {
-    const pop = document.getElementById("volume-pop");
-    if (!pop.hidden && !pop.contains(e.target) && !document.getElementById("volume-key-more").contains(e.target)) hideVolumePop();
-  }, true);
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !document.getElementById("volume-pop").hidden) { hideVolumePop(); document.getElementById("volume-key-more").focus(); }
-  });
 
   // "6,5 h · 5 Einheiten" plus the hours per sport (triathlon), else "42,0 km · 5 Läufe".
   function volLine(b, split) {
@@ -2615,6 +2544,8 @@
       renderCompareToggle();
       applyView(true);
       for (const fn of viewListeners) fn();
+      // Switched on: "Entwicklung" slides in (last width, the first time a third of the window).
+      if (state.compareOn && window.Panel && !Panel.isOpen("insights")) Panel.open("insights");
     });
   }
 
@@ -2622,12 +2553,23 @@
 
   let plotHover = null; // t under the pointer
 
+  // The period under the pointer: the same bins as the sparklines in "Entwicklung" (weeks, or
+  // several weeks per point in long windows). Outside the window: no period, the line only.
+  let binsCache = { key: "", bins: [] };
+  function binAt(t) {
+    const input = LaufApp.trendInput();
+    if (!input) return null;
+    const key = `${state.sport}|${input.window[0]}|${input.window[1]}|${state.runs.length}`;
+    if (key !== binsCache.key) binsCache = { key, bins: Trends.binsFor({ runs: input.runs, window: input.window }) };
+    return binsCache.bins.find(([a, b]) => t >= a && t < b) || null;
+  }
+
   function onPlotHover(t) {
     if (t === plotHover) return;
     plotHover = t;
     for (const fn of chartHoverListeners) fn(t);
     if (t == null) { if (!marked || marked.fromPlot) markTime(null); return; }
-    markTime({ t, fromPlot: true });
+    markTime({ t, bin: binAt(t), fromPlot: true });
   }
 
   function bindPlotHover() {
@@ -2675,11 +2617,13 @@
     if (!r) { cursor.hidden = true; return; }
     const { top, bottom } = r;
     const x = (t) => chart.convertToPixel({ xAxisIndex: 0 }, t);
+    // From the plot: the pointer's period as band (if inside the window), the line at the pointer.
     const plot = !Array.isArray(marked);
-    const [a, b] = plot ? [marked.t, marked.t] : marked;
+    const bin = plot ? marked.bin : marked;
+    const [a, b] = bin || [marked.t, marked.t];
     const xa = Math.max(top.x, x(a));
     const xb = Math.min(top.x + top.width, x(b));
-    const xm = (x(a) + x(b)) / 2;
+    const xm = plot ? x(marked.t) : (x(a) + x(b)) / 2;
     if (!Number.isFinite(xm) || xm < top.x || xm > top.x + top.width) { cursor.hidden = true; return; }
     cursor.hidden = false;
     cursor.style.left = `${top.x}px`;
@@ -2687,11 +2631,11 @@
     cursor.style.width = `${top.width}px`;
     cursor.style.height = `${bottom.y + bottom.height - top.y}px`;
     const [band, line, label] = cursor.children;
-    band.hidden = plot;
+    band.hidden = !bin;
     band.style.left = `${xa - top.x}px`;
     band.style.width = `${Math.max(0, xb - xa)}px`;
     line.style.left = `${xm - top.x}px`;
-    label.textContent = plot ? shortDate.format(marked.t) : Calc.binText(marked);
+    label.textContent = bin ? Calc.binText(bin) : shortDate.format(marked.t);
     // The date over the line, kept inside the plot.
     const w = label.offsetWidth;
     label.style.left = `${Math.max(0, Math.min(top.width - w, xm - top.x - w / 2))}px`;

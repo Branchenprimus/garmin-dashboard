@@ -598,30 +598,21 @@ body {
 .popover__close:focus-visible, .popover__list a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .tt__hint { margin-top: 2px; color: var(--text-muted) !important; font-size: 0.8rem; }
 
-.volume-key { display: flex; align-items: center; gap: 6px; color: var(--text-secondary); font-size: 0.85rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Legend of the strips, in the settings: one row per unit (name, 0, ramp, full colour from). */
+.volume-key { display: grid; grid-template-columns: auto auto minmax(48px, 140px) auto; justify-content: start; align-items: center; gap: 10px 8px; color: var(--text-secondary); font-size: 0.85rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.volume-key .volume-key__item { display: contents; }
+.volume-key .volume-key__name { color: var(--text-primary); }
+.volume-key .volume-key__ramp { width: 100%; }
+.volume-key__sports .volume-key__sport { grid-column: span 1; }
 .volume-key[hidden] { display: none; }
 .volume-key__ramp { width: 96px; height: 10px; border-radius: 3px; }
 .volume-key__item { display: inline-flex; align-items: center; gap: 6px; }
 .volume-key__item[hidden] { display: none; }
 .volume-key__sport { display: inline-flex; align-items: center; gap: 5px; }
 .volume-key__sport i { width: 12px; height: 10px; border-radius: 2px; }
-.volume-key__item + .volume-key__item { margin-left: 10px; }
 /* Shares the top row with the tools and takes what is left of it: keys that do not fit are folded
    away from the end (app.js, fitVolumeKey) and listed in a popover behind the small button. */
 .bar__tools { flex: 1 1 0; }
-.volume-key { flex: 1 1 0; width: 0; min-width: 44px; overflow: hidden; justify-content: flex-end; }
-.volume-key.is-measuring { justify-content: flex-start; }
-.volume-key__item.is-folded { display: none; }
-.volume-key__more { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 3px; height: 24px; margin-left: 4px; padding: 0 7px; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--text-secondary); font: inherit; font-size: 0.78rem; cursor: pointer; }
-.volume-key__more[hidden] { display: none; }
-.volume-key__more:hover, .volume-key__more[aria-expanded="true"] { color: var(--text-primary); border-color: var(--accent); }
-.volume-key__more:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.volume-key__more svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
-.volume-pop { width: auto; max-width: calc(100vw - 32px); grid-template-rows: auto minmax(0, 1fr); }
-.volume-pop__list { display: grid; grid-template-columns: auto auto minmax(48px, 96px) auto; align-items: center; gap: 10px 8px; overflow-y: auto; color: var(--text-secondary); font-size: 0.85rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.volume-pop__list .volume-key__item { display: contents; }
-.volume-pop__list .volume-key__name { color: var(--text-primary); }
-.volume-pop__list .volume-key__ramp { width: 100%; }
 
 .wheel-debug {
   position: fixed;
