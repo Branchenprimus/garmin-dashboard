@@ -9,7 +9,7 @@
   <link rel="icon" href="/static/favicon-32.png" type="image/png" sizes="32x32">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
   <script src="/static/theme.js?v=1"></script>
-  <link rel="stylesheet" href="/static/app.css?v=52">
+  <link rel="stylesheet" href="/static/app.css?v=53">
 </head>
 <body>
   <header class="bar">
@@ -31,6 +31,7 @@
         <span class="preset" data-unit="quarter"><button type="button" class="preset__step" data-step="-1" aria-label="Ein Quartal zurück" title="Ein Quartal zurück" hidden>‹</button><button type="button" class="preset__main" aria-pressed="false"><span class="preset__text">Quartal</span></button><button type="button" class="preset__step" data-step="1" aria-label="Ein Quartal vor" title="Ein Quartal vor" hidden>›</button></span>
         <span class="preset" data-unit="month"><button type="button" class="preset__step" data-step="-1" aria-label="Einen Monat zurück" title="Einen Monat zurück" hidden>‹</button><button type="button" class="preset__main" aria-pressed="false"><span class="preset__text">Monat</span></button><button type="button" class="preset__step" data-step="1" aria-label="Einen Monat vor" title="Einen Monat vor" hidden>›</button></span>
         <span class="preset" data-unit="week"><button type="button" class="preset__step" data-step="-1" aria-label="Eine Woche zurück" title="Eine Woche zurück" hidden>‹</button><button type="button" class="preset__main" aria-pressed="false"><span class="preset__text">Woche</span></button><button type="button" class="preset__step" data-step="1" aria-label="Eine Woche vor" title="Eine Woche vor" hidden>›</button></span>
+        <button type="button" class="compare-toggle" id="compare-toggle" role="switch" aria-checked="false"><span class="compare-toggle__switch" aria-hidden="true"></span><span class="compare-toggle__text">Vergleich</span></button>
       </div>
     </div>
     <div class="bar__tools">
@@ -66,6 +67,17 @@
   <main class="stage">
     <section class="chart-wrap" aria-label="Punktdiagramm: Pace oder Tempo je Aktivität, Farbe zeigt die Herzfrequenz">
       <div id="chart" class="chart" role="img" aria-label="Aktivitäten nach Datum und Pace, gefärbt nach durchschnittlicher Herzfrequenz"></div>
+      <div class="chart-ranges" id="chart-ranges" aria-hidden="true" hidden><span class="chart-ranges__win"><span class="chart-ranges__label">Zeitfenster</span></span><span class="chart-ranges__cmp"><span class="chart-ranges__label">Vergleich</span></span></div>
+      <div class="time-slider" id="time-slider" hidden>
+        <svg class="time-slider__ticks" id="time-slider-ticks" preserveAspectRatio="none" aria-hidden="true"></svg>
+        <div class="time-slider__band time-slider__band--cmp" id="time-slider-cmp" tabindex="0" role="group" aria-label="Vergleichszeitraum: ziehen zum Verschieben, Kanten ziehen für die Länge; Pfeiltasten verschieben um eine Woche, mit Umschalt ändern sie die Länge" hidden>
+          <span class="time-slider__edge time-slider__edge--a" data-edge="a"></span><span class="time-slider__edge time-slider__edge--b" data-edge="b"></span>
+        </div>
+        <div class="time-slider__band time-slider__band--win" id="time-slider-win" tabindex="0" role="group" aria-label="Zeitfenster: ziehen zum Verschieben, Kanten ziehen für die Länge; Pfeiltasten verschieben um eine Woche, mit Umschalt ändern sie die Länge">
+          <span class="time-slider__edge time-slider__edge--a" data-edge="a"></span><span class="time-slider__edge time-slider__edge--b" data-edge="b"></span>
+        </div>
+        <span class="time-slider__tip" id="time-slider-tip" hidden></span>
+      </div>
       <div class="chart-cursor" id="chart-cursor" aria-hidden="true" hidden><span class="chart-cursor__band"></span><span class="chart-cursor__line"></span><span class="chart-cursor__label"></span></div>
       <div class="strip-grip" id="strip-grip" role="separator" aria-orientation="horizontal" aria-label="Höhe der km-Leisten" aria-valuemin="60" aria-valuemax="250" aria-valuenow="100" tabindex="0" title="Ziehen: Höhe der km-Leisten ändern · Doppelklick: Standard" hidden></div>
       <p class="empty" id="empty" aria-live="polite">Lade Aktivitäten …</p>
@@ -364,12 +376,12 @@
   <script src="/static/view.js?v=3"></script>
   <script src="/static/local.js?v=11"></script>
   <script src="/static/datastore.js?v=1"></script>
-  <script src="/static/trends.js?v=13"></script>
-  <script src="/static/calc.js?v=6"></script>
-  <script src="/static/app.js?v=47"></script>
+  <script src="/static/trends.js?v=14"></script>
+  <script src="/static/calc.js?v=7"></script>
+  <script src="/static/app.js?v=48"></script>
   <script src="/static/panel.js?v=1"></script>
   <script src="/static/settings.js?v=9"></script>
   <script src="/static/export.js?v=3"></script>
-  <script src="/static/insights.js?v=27"></script>
+  <script src="/static/insights.js?v=28"></script>
 </body>
 </html>

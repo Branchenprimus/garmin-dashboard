@@ -446,6 +446,30 @@
     return out;
   }
 
+  // What the main chart shows: the window (and the comparison, when it is on) with `pad` of
+  // their span on each side, inside the axis [lo, hi]. -> [a, b]
+  function viewRange(win, cmp, axis, pad = 0.05) {
+    let a = win[0];
+    let b = win[1];
+    if (cmp) { a = Math.min(a, cmp[0]); b = Math.max(b, cmp[1]); }
+    const p = (b - a) * pad;
+    return [Math.max(axis[0], a - p), Math.min(axis[1], b + p)];
+  }
+
+  // The chart's time axis: the data's range with `pad` of it on each side, so the padded view of
+  // a window at the data's edge still fits.
+  function axisRange(t, pad = 0.05) {
+    const p = (t[1] - t[0]) * pad;
+    return [t[0] - p, t[1] + p];
+  }
+
+  // The plot moved by hand from view `from` to `to` (drag or pinch on the plot): the window
+  // follows the same move and zoom. -> new window [a, b]
+  function followView(win, from, to) {
+    const k = (to[1] - to[0]) / (from[1] - from[0]);
+    return [to[0] + (win[0] - from[0]) * k, to[0] + (win[1] - from[0]) * k];
+  }
+
   // "26.05.–26.08.26": the year once when both ends share it (short enough for two pills on a
   // phone), else "20.11.25–26.11.26".
   function rangeText(a, b) {
@@ -478,7 +502,7 @@
     DAY, MONTHS, fmtPace, windowValues, pctOf, quantile, stripRef, yearRef, computeBounds, rebaseWindow,
     pickPace, optionalNumber, parseRuns, stripRows, symbolSize, hexToRgb, rampAt, hueRamp, volumeColor,
     shiftUnit, blockRange, presetEnd, canStep, quarterName, blockLabel, blockLabelShort,
-    show, changeText, binText, hoverText, lanes, sportHours, hoursText, monthTicks, pillLayout, rangeText,
+    show, changeText, binText, hoverText, lanes, sportHours, hoursText, monthTicks, pillLayout, rangeText, viewRange, axisRange, followView,
   };
   if (typeof module === "object" && module.exports) {
     module.exports = api;
