@@ -196,14 +196,38 @@
       yZoom: { left: narrow ? 4 : 8, width: narrow ? 22 : 26, top, bottom: 72 + stripBelow() },
       // Time slider (HTML): a lane for window and comparison over the frame of the visible part.
       xZoom: { left: narrow ? 48 : 76, right: narrow ? 12 : 20, bottom: 12, height: 72 },
-      visualMap: { right: narrow ? 40 : 56, top: 14, itemHeight: narrow ? 150 : 260 },
-      // Phones show only the zone name; its bpm range is in the tooltip.
+      // HR zones right-aligned like the triathlon's "HF-Zone" key, the Ø HF slider left of them.
+      // Phones: the zones in a row of their own, names only (the bpm range is in the tooltip).
+      visualMap: { right: narrow ? 40 : 20 + zoneKeyWidth() + 40, top: 14, itemHeight: narrow ? 150 : 260 },
       legend: narrow
-        ? { left: 8, width: el.chart.clientWidth - 16, top: 54, formatter: (name) => name.split(" ")[0] }
-        : { left: 76, width: Math.max(160, el.chart.clientWidth - 76 - 440), top: 16, formatter: "{name}" },
+        ? { right: 8, left: "auto", top: 56, formatter: (name) => name.split(" ")[0] }
+        : { right: 20, left: "auto", top: 18, formatter: "{name}" },
+      zoneLabel: narrow ? { right: 8 + zoneKeyWidth(true) + 6, top: 60 } : { right: 20 + zoneKeyWidth() - 62 + 8, top: 22 },
       // On phones the slider sits where the axis title would be.
       yName: narrow ? "" : sp().axis,
     };
+  }
+
+  // Width of the zone key (legend + "HF-Zone" label), measured with the chart's font.
+  let measureCtx = null;
+  function textWidth(text) {
+    if (!measureCtx) measureCtx = document.createElement("canvas").getContext("2d");
+    measureCtx.font = `13px ${FONT}`;
+    return measureCtx.measureText(text).width;
+  }
+  function zoneKeyWidth(short = false) {
+    const names = (state.legend || []).map((n) => (short ? String(n).split(" ")[0] : String(n)));
+    const items = names.reduce((w, n) => w + 14 + 5 + textWidth(n) + 10, 0);
+    return Math.ceil(items + (short ? 0 : 62)); // 62: "HF-Zone" and its gap
+  }
+
+  // "HF-Zone" in front of the legend, as in the triathlon key.
+  function zoneLabelGraphic(l) {
+    if (isTri() || !(state.legend || []).length) return [{ id: "zone-label", type: "text", invisible: true, style: { text: "" } }];
+    return [{
+      id: "zone-label", type: "text", invisible: false, right: l.zoneLabel.right, top: l.zoneLabel.top,
+      style: { text: "HF-Zone", fill: theme.text2, font: `13px ${FONT}` }, silent: true,
+    }];
   }
 
   // Triathlon: the plot area split into three lanes (swim, bike, run) with the grid's left/right.
@@ -247,10 +271,10 @@
   const STRIP_SCALE = [0.6, 2.5]; // grip range, 1 = the heights below
   const ROW_GAP = 3;
   const STRIPS = [
-    { unit: "week", id: "weeks", h: 24, ramp: "volume", ref: "volumeRef", name: "Wochen-km" },
-    { unit: "month", id: "months", h: 14, ramp: "volume2", ref: "monthRef", name: "Monats-km" },
-    { unit: "quarter", id: "quarters", h: 11, ramp: "volume4", ref: "quarterRef", name: "Quartals-km" },
-    { unit: "year", id: "years", h: 9, ramp: "volume3", ref: "yearRef", name: "Jahres-km" },
+    { unit: "week", id: "weeks", h: 16, ramp: "volume", ref: "volumeRef", name: "Wochen-km" },
+    { unit: "month", id: "months", h: 16, ramp: "volume2", ref: "monthRef", name: "Monats-km" },
+    { unit: "quarter", id: "quarters", h: 16, ramp: "volume4", ref: "quarterRef", name: "Quartals-km" },
+    { unit: "year", id: "years", h: 16, ramp: "volume3", ref: "yearRef", name: "Jahres-km" },
   ];
   const STRIP_BY_ID = Object.fromEntries(STRIPS.map((x) => [x.id, x]));
 
@@ -662,6 +686,7 @@
     year: { name: "Jahr", abbr: "Jahr", last: "die letzten 12 Monate", back: "ein Jahr" },
   };
   const STRIP_OF = Object.fromEntries(STRIPS.map((x) => [x.unit, x.id]));
+  const BLOCK_MARGIN = { year: 30, quarter: 7, month: 3, week: 1 }; // days of plot on each side
 
   const shiftUnit = Calc.shiftUnit;
   const blockRange = Calc.blockRange;
@@ -1017,7 +1042,7 @@
         top: narrow ? 12 : 18,
         dimension: 5,
         seriesIndex: triScatterIndices(),
-        pieces: ZONE_NAMES.map((label, i) => ({ value: i, label, color: zoneColor(i) })),
+        pieces: ZONE_NAMES.map((label, i) => ({ value: i, label: triZoneLabel(i, label), color: zoneColor(i) })),
         selected: zoneSelected(),
         selectedMode: "multiple",
         itemWidth: 14,
@@ -1025,6 +1050,7 @@
         itemGap: narrow ? 6 : 10,
         itemSymbol: "roundRect",
         text: ["", "HF-Zone"],
+        showLabel: true,
         textGap: 8,
         textStyle: { color: theme.text2, fontSize: 13 },
         inactiveColor: theme.border,
@@ -1035,6 +1061,15 @@
       tooltip: tooltipOption(),
       series: triSeriesDefs(),
     };
+  }
+
+  // Zone name with its bpm range when the three sports share it (else the name; the ranges per
+  // sport are in the tooltip of each point).
+  function triZoneLabel(i, name) {
+    const bands = LANES.map((k) => (state.laneBands[k] || [])[i]);
+    if (bands.some((b) => !b)) return name;
+    const same = bands.every((b) => b.lo === bands[0].lo && b.hi === bands[0].hi);
+    return same ? bandName(bands[0]) : name;
   }
 
   // Bounds of the lanes: time over the three sports, HR over all, a y extent per sport.
@@ -1214,14 +1249,15 @@
         data: [],
         icon: "roundRect",
         itemWidth: 14,
-        itemHeight: 4,
-        itemGap: 14,
+        itemHeight: 10,
+        itemGap: 10,
         textStyle: { color: theme.text2, fontSize: 13 },
         inactiveColor: theme.muted,
         pageTextStyle: { color: theme.text2 },
         pageIconColor: theme.text2,
         pageIconInactiveColor: theme.border,
       }, l.legend),
+      graphic: zoneLabelGraphic(l),
       tooltip: tooltipOption(),
       series: seriesDefs(),
     };
@@ -1299,7 +1335,8 @@
     });
     state.series = series;
     state.legend = legend;
-    chart.setOption({ series, legend: { data: legend, selected: legendSelected() } }, { silent: true });
+    const l = layout();
+    chart.setOption({ series, legend: { data: legend, selected: legendSelected() }, visualMap: { right: l.visualMap.right }, graphic: zoneLabelGraphic(l) }, { silent: true });
     anaKey = "";
     updateAnalysis();
     fitY();
@@ -2106,9 +2143,11 @@
           dataZoom: [Object.assign({ id: "dzX" }, l.xZoom)],
           visualMap: Object.assign({ range: hrRange().slice() }, l.visualMap),
           legend: l.legend,
+          graphic: zoneLabelGraphic(l),
         });
       } else {
-        chart.setOption({ legend: layout().legend });
+        const l = layout();
+        if (!isTri()) chart.setOption({ legend: l.legend, visualMap: { right: l.visualMap.right }, graphic: zoneLabelGraphic(l) });
       }
     }).observe(el.chart);
 
@@ -2198,7 +2237,9 @@
       chart.setOption({
         xAxis: { min: axisT()[0], max: axisT()[1] },
         yAxis: Object.assign({ name: layout().yName }, yAxisSport()),
-        visualMap: { min: bounds.hr[0], max: bounds.hr[1], range: hrRange().slice() },
+        visualMap: { min: bounds.hr[0], max: bounds.hr[1], range: hrRange().slice(), right: layout().visualMap.right },
+        legend: layout().legend,
+        graphic: zoneLabelGraphic(layout()),
         dataZoom: [
           { id: "dzX", startValue: targetView()[0], endValue: targetView()[1] },
         ],
@@ -2273,6 +2314,13 @@
   function targetView() {
     if (viewManual) return viewManual;
     const w = windowT();
+    // Header preset or strip block: the period with a fixed margin (Jahr ±1 Monat … Woche ±1 Tag).
+    if (state.block && BLOCK_MARGIN[state.block.unit]) {
+      const m = BLOCK_MARGIN[state.block.unit] * DAY;
+      const c = state.cmpRange;
+      const ax = axisT();
+      return [Math.max(ax[0], Math.min(w[0], c ? c[0] : w[0]) - m), Math.min(ax[1], Math.max(w[1], c ? c[1] : w[1]) + m)];
+    }
     const fw = itemOf("forecast") ? [w[0], Math.max(w[1], Math.min(w[1], Date.now()) + FORECAST_DAYS * DAY)] : w;
     return Calc.viewRange(fw, state.cmpRange, axisT());
   }
@@ -2409,149 +2457,39 @@
     rangesEl.classList.toggle("is-compare", Boolean(state.cmpRange));
   }
 
-  // ---- Analysis lines (buttons under the cluster levels; global, saved) ----
-  // Each button opens a small menu of variants (icons drawn here) plus "Aus".
-  // Trend: per HR band through the window: straight (Theil-Sen), parabola, or saturation.
-  // Glätten: rolling median per band over all data (weich 6, mittel 4, hart 2 weeks).
-  // Forecast: the window's trend carried on past its end (median slope or its quartiles).
+  // ---- Analysis: one "Trend" button under the cluster levels (global, saved) ----
+  // A straight line per HR band through the window (Theil-Sen, robust), carried on past the
+  // window's end by FORECAST_DAYS (dashed), labelled with its change per month.
 
-  const ANA = {
-    trend: {
-      label: "Trend",
-      items: [
-        { v: "linear", label: "Gerade", hint: "robuste lineare Regression (Theil-Sen)", icon: '<circle cx="5" cy="16" r="1.5"/><circle cx="10" cy="13" r="1.5"/><circle cx="15" cy="11" r="1.5"/><path class="stroke" d="M3 18 21 6"/>' },
-        { v: "quad", label: "Kurve", hint: "Parabel: Verbesserung, die schneller oder langsamer wird", icon: '<path class="stroke" d="M3 19Q14 17 21 4"/>' },
-        { v: "log", label: "Sättigung", hint: "schnelle Veränderung, die dann abflacht", icon: '<path class="stroke" d="M3 19C6 9 11 7 21 6"/>' },
-      ],
-    },
-    smooth: {
-      label: "Glätten",
-      items: [
-        { v: "soft", label: "Weich", hint: "gleitender Median über 6 Wochen", half: 21, icon: '<path class="stroke" d="M3 14C8 10 15 10 21 12"/>' },
-        { v: "mid", label: "Mittel", hint: "gleitender Median über 4 Wochen", half: 14, icon: '<path class="stroke" d="M3 15c3-6 5-6 8-1s5 5 10-4"/>' },
-        { v: "hard", label: "Hart", hint: "gleitender Median über 2 Wochen", half: 7, icon: '<path class="stroke" d="M3 15 6 9l3 5 3-7 3 6 3-5 3 4"/>' },
-      ],
-    },
-    forecast: {
-      label: "Forecast",
-      items: [
-        { v: "opt", label: "Optimistisch", hint: "mit der besseren Spanne der Steigungen im Zeitfenster", icon: '<path class="stroke" d="M3 16 12 13"/><path class="stroke dash" d="M12 13 21 5"/>' },
-        { v: "real", label: "Realistisch", hint: "mit der mittleren Steigung im Zeitfenster", icon: '<path class="stroke" d="M3 16 12 13"/><path class="stroke dash" d="M12 13 21 10"/>' },
-        { v: "pess", label: "Pessimistisch", hint: "mit der schlechteren Spanne der Steigungen im Zeitfenster", icon: '<path class="stroke" d="M3 16 12 13"/><path class="stroke dash" d="M12 13 21 16"/>' },
-      ],
-    },
-  };
-  const OFF_ICON = '<circle class="stroke" cx="12" cy="12" r="7"/><path class="stroke" d="M7 17 17 7"/>';
   const FORECAST_DAYS = 91;
-
-  const analysis = (() => {
-    const saved = Local.load("analysis") || {};
-    const pick = (k, dflt) => {
-      const v = saved[k];
-      if (v === true) return dflt; // before the variants
-      return ANA[k].items.some((i) => i.v === v) ? v : false;
-    };
-    return { trend: pick("trend", "linear"), smooth: pick("smooth", "mid"), forecast: pick("forecast", "real") };
-  })();
+  const analysis = { trend: Boolean((Local.load("analysis") || {}).trend) };
   const anaButtons = [...document.querySelectorAll("#analysis [data-ana]")];
-  const anaMenu = document.createElement("div");
-  anaMenu.className = "ana-menu";
-  anaMenu.setAttribute("role", "menu");
-  anaMenu.hidden = true;
-  document.body.append(anaMenu);
-  let anaMenuFor = null;
   let anaIds = new Set();
   let anaKey = "";
 
   function itemOf(k) {
-    return ANA[k].items.find((i) => i.v === analysis[k]) || null;
+    return k === "trend" && analysis.trend ? { v: "linear" } : k === "forecast" && analysis.trend ? { v: "real" } : null;
   }
 
   function renderAnalysisButtons() {
     for (const b of anaButtons) {
-      const k = b.dataset.ana;
-      const item = itemOf(k);
-      b.setAttribute("aria-pressed", String(Boolean(item)));
-      b.setAttribute("aria-expanded", String(anaMenuFor === k));
-      const sub = b.querySelector(".analysis__variant");
-      if (sub) sub.textContent = item ? item.label : "";
-      b.title = `${ANA[k].label}: ${item ? `${item.label} (${item.hint})` : "aus"}. Klick öffnet die Auswahl`;
+      b.setAttribute("aria-pressed", String(analysis.trend));
+      b.title = analysis.trend
+        ? "Trend an: gerade Linie je HF-Zone durchs Zeitfenster, gestrichelt 3 Monate fortgeführt. Klick: aus"
+        : "Trend: gerade Linie je HF-Zone durchs Zeitfenster (robuste Regression), 3 Monate fortgeführt";
     }
-  }
-
-  function closeAnaMenu() {
-    if (!anaMenuFor) return;
-    const btn = anaButtons.find((b) => b.dataset.ana === anaMenuFor);
-    anaMenuFor = null;
-    anaMenu.classList.remove("is-open");
-    anaMenu.hidden = true;
-    renderAnalysisButtons();
-    if (btn && anaMenu.contains(document.activeElement)) btn.focus();
-  }
-
-  function openAnaMenu(btn) {
-    const k = btn.dataset.ana;
-    anaMenuFor = k;
-    const opt = (v, label, hint, icon) => {
-      const it = document.createElement("button");
-      it.type = "button";
-      it.className = "ana-menu__item";
-      it.setAttribute("role", "menuitemradio");
-      it.setAttribute("aria-checked", String(analysis[k] === v));
-      it.title = hint;
-      it.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">${icon}</svg><span>${label}</span>`;
-      it.addEventListener("click", () => {
-        analysis[k] = v;
-        Local.save("analysis", analysis);
-        closeAnaMenu();
-        anaChanged(k);
-      });
-      return it;
-    };
-    const head = document.createElement("div");
-    head.className = "ana-menu__head";
-    head.textContent = ANA[k].label;
-    anaMenu.replaceChildren(head, ...ANA[k].items.map((i) => opt(i.v, i.label, i.hint, i.icon)), opt(false, "Aus", `${ANA[k].label} ausblenden`, OFF_ICON));
-    anaMenu.hidden = false;
-    const r = btn.getBoundingClientRect();
-    const w = anaMenu.offsetWidth;
-    const h = anaMenu.offsetHeight;
-    anaMenu.style.left = `${Math.max(8, r.left - w - 8)}px`;
-    anaMenu.style.top = `${Math.max(8, Math.min(window.innerHeight - h - 8, r.top + r.height / 2 - h / 2))}px`;
-    requestAnimationFrame(() => anaMenu.classList.add("is-open"));
-    renderAnalysisButtons();
-    const cur = anaMenu.querySelector('[aria-checked="true"]') || anaMenu.querySelector(".ana-menu__item");
-    if (cur) cur.focus({ preventScroll: true });
-  }
-
-  function anaChanged(k) {
-    renderAnalysisButtons();
-    anaKey = "";
-    if (k === "forecast") applyAxis();
-    updateAnalysis();
   }
 
   for (const b of anaButtons) {
-    b.addEventListener("click", (e) => {
-      e.stopPropagation();
-      if (anaMenuFor === b.dataset.ana) closeAnaMenu();
-      else openAnaMenu(b);
+    b.addEventListener("click", () => {
+      analysis.trend = !analysis.trend;
+      Local.save("analysis", analysis);
+      renderAnalysisButtons();
+      anaKey = "";
+      applyAxis();
+      updateAnalysis();
     });
   }
-  document.addEventListener("pointerdown", (e) => {
-    if (anaMenuFor && !anaMenu.contains(e.target) && !e.target.closest("#analysis [data-ana]")) closeAnaMenu();
-  });
-  anaMenu.addEventListener("keydown", (e) => {
-    const items = [...anaMenu.querySelectorAll(".ana-menu__item")];
-    const i = items.indexOf(document.activeElement);
-    if (e.key === "Escape") { e.preventDefault(); closeAnaMenu(); }
-    else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      e.preventDefault();
-      const n = items.length;
-      items[(i + (e.key === "ArrowDown" ? 1 : -1) + n) % n].focus();
-    }
-  });
-  window.addEventListener("resize", closeAnaMenu);
 
   // Forecast on: the time axis reaches past the data by the forecast; the view follows.
   function forecastEnd() {
@@ -2611,8 +2549,19 @@
   let fitLast = 0;
   const reducedMotion = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : { matches: false };
 
+  // Grid step from the target range (not the gliding one): lines slide along instead of
+  // re-spacing every frame. Pace in 5/10/15/30 s and whole minutes, speeds in round km/h.
+  const PACE_STEPS = [1 / 12, 1 / 6, 0.25, 0.5, 1, 2, 5];
+  const NUM_STEPS = [0.5, 1, 2, 2.5, 5, 10, 20, 50];
+  function yStep(range, info) {
+    const list = info.axisFmt === fmtPace ? PACE_STEPS : NUM_STEPS;
+    const span = range[1] - range[0];
+    return list.find((c) => span / c <= 6) || list[list.length - 1];
+  }
+
   function setYAxes(ranges) {
-    chart.setOption({ yAxis: ranges.map((r) => ({ min: r[0], max: r[1] })) }, { silent: true, lazyUpdate: false });
+    const infos = isTri() ? LANES.map((k) => SPORTS[k]) : [sp()];
+    chart.setOption({ yAxis: ranges.map((r, i) => ({ min: r[0], max: r[1], interval: yStep(fitTarget ? fitTarget[i] : r, infos[i]) })) }, { silent: true, lazyUpdate: false });
     if (!isTri()) state.yPct = [Calc.pctOf(ranges[0][0], state.bounds.pace), Calc.pctOf(ranges[0][1], state.bounds.pace)];
     spreadTrendLabels();
     drawRanges();
@@ -2621,7 +2570,7 @@
   function fitStep(now) {
     const dt = Math.min(64, now - (fitLast || now - 16));
     fitLast = now;
-    const k = 1 - Math.exp(-dt / 70);
+    const k = 1 - Math.exp(-dt / 110); // ~300 ms to settle; a moving target is followed smoothly
     let done = true;
     fitCur = fitCur.map((r, i) => {
       const t = fitTarget[i];
@@ -2683,80 +2632,35 @@
   function updateAnalysis() {
     if (!chart || !state.bounds) return;
     const w = windowT();
-    const trend = itemOf("trend");
-    const smooth = itemOf("smooth");
-    const fc = itemOf("forecast");
-    const key = [state.sport, state.filtered.length, state.group, w.map(Math.round), JSON.stringify(analysis), [...state.hiddenBands], [...state.zonesOff], theme.bg].join("|");
+    const key = [state.sport, state.filtered.length, state.group, w.map(Math.round), analysis.trend, [...state.hiddenBands], [...state.zonesOff], theme.bg].join("|");
     if (key === anaKey) return;
     anaKey = key;
     const series = [];
     const ids = new Set();
     const winEnd = Math.min(w[1], Date.now());
+    const end = winEnd + FORECAST_DAYS * DAY;
     trendLabels = [];
-    const label = (text, color) => ({ show: true, formatter: text, color, fontSize: 11, fontWeight: 600, backgroundColor: theme.surface, borderRadius: 4, padding: [2, 5], align: "right", verticalAlign: "bottom", offset: [-4, -6] });
-    for (const b of analysisBands()) {
+    for (const b of analysis.trend ? analysisBands() : []) {
       const axes = { xAxisIndex: b.axis, yAxisIndex: b.axis };
-      const pts = b.runs.map((r) => [r.t, r.pace]);
-      const inWin = pts.filter((p) => p[0] >= w[0] && p[0] <= winEnd);
+      const inWin = b.runs.map((r) => [r.t, r.pace]).filter((p) => p[0] >= w[0] && p[0] <= winEnd);
       const enough = inWin.length >= 6 && inWin[inWin.length - 1][0] - inWin[0][0] >= 21 * DAY;
-      if (trend && enough) {
-        const line = Calc.fitTrend(inWin, trend.v);
-        if (line) {
-          const id = `ana-trend-${b.key}`;
-          ids.add(id);
-          const slope = Calc.slopeText(line.slopeAt(winEnd), b.inverse, b.unit);
-          const text = trend.v === "linear" ? slope : `aktuell ${slope}`;
-          trendLabels.push({ id, axis: b.axis, y: line.at(winEnd) });
-          // Curves: sampled weekly through the window.
-          const n = trend.v === "linear" ? 1 : Math.max(8, Math.ceil((winEnd - w[0]) / (7 * DAY)));
-          const data = Array.from({ length: n + 1 }, (_, i) => { const t = w[0] + ((winEnd - w[0]) * i) / n; return [t, line.at(t)]; });
-          series.push(Object.assign({
-            id, type: "line", data, z: 4, silent: true, symbol: "none", smooth: trend.v !== "linear",
-            lineStyle: { color: b.color, width: 2.5, type: [7, 4] }, emphasis: { disabled: true }, animation: false,
-            endLabel: label(text, b.color),
-          }, axes));
-        }
-      }
-      if (fc && enough) {
-        const f = Calc.forecast(inWin, winEnd, b.inverse);
-        if (f) {
-          const id = `ana-fc-${b.key}`;
-          ids.add(id);
-          const end = winEnd + FORECAST_DAYS * DAY;
-          const y = (k) => f.start[1] + f.slope[k] * (end - winEnd);
-          trendLabels.push({ id, axis: b.axis, y: y(fc.v) });
-          // The chosen line, over a faint fan between optimistic and pessimistic.
-          series.push(Object.assign({
-            id, type: "line", z: 4, silent: true, symbol: "none",
-            data: [f.start, [end, y(fc.v)]],
-            lineStyle: { color: b.color, width: 2.5, type: [2, 4], cap: "round" }, emphasis: { disabled: true }, animation: false,
-            endLabel: label(`→ ${b.fmt(y(fc.v))}`, b.color),
-          }, axes));
-          // The span: optimistic and pessimistic as thin lines around the chosen one.
-          for (const k of ["opt", "pess"]) {
-            if (k === fc.v) continue;
-            const fanId = `ana-fan-${k}-${b.key}`;
-            ids.add(fanId);
-            series.push(Object.assign({
-              id: fanId, type: "line", z: 3, silent: true, symbol: "none", data: [f.start, [end, y(k)]],
-              lineStyle: { color: b.color, width: 1, opacity: 0.45, type: [2, 3] }, emphasis: { disabled: true }, animation: false,
-            }, axes));
-          }
-        }
-      }
-      if (smooth) {
-        const curve = Calc.rollingMedian(pts, smooth.half * DAY);
-        if (curve.length > 1) {
-          const id = `ana-smooth-${b.key}`;
-          ids.add(id);
-          series.push(Object.assign({
-            id, type: "line", data: curve, z: 4, silent: true, symbol: "none", smooth: 0.3, connectNulls: false,
-            lineStyle: { color: b.color, width: 4, opacity: 0.9, cap: "round" }, emphasis: { disabled: true }, animation: false,
-          }, axes));
-        }
-      }
-      // Smoothed: the raw band lines step back.
-      series.push({ id: b.lineId, lineStyle: { opacity: smooth ? 0.22 : 0.9 } });
+      const line = enough ? Calc.theilSen(inWin) : null;
+      if (!line) continue;
+      const id = `ana-trend-${b.key}`;
+      const fid = `ana-fc-${b.key}`;
+      ids.add(id);
+      ids.add(fid);
+      trendLabels.push({ id: fid, axis: b.axis, y: line.at(end) });
+      series.push(Object.assign({
+        id, type: "line", data: [[w[0], line.at(w[0])], [winEnd, line.at(winEnd)]], z: 4, silent: true, symbol: "none",
+        lineStyle: { color: b.color, width: 2.5, type: [7, 4] }, emphasis: { disabled: true }, animation: false,
+      }, axes));
+      // Carried on: finer dashes, the label at its end (inside the plot, see spreadTrendLabels).
+      series.push(Object.assign({
+        id: fid, type: "line", data: [[winEnd, line.at(winEnd)], [end, line.at(end)]], z: 4, silent: true, symbol: "none",
+        lineStyle: { color: b.color, width: 2, opacity: 0.8, type: [2, 4], cap: "round" }, emphasis: { disabled: true }, animation: false,
+        endLabel: { show: true, formatter: Calc.slopeText(line.slope, b.inverse, b.unit), color: b.color, fontSize: 11, fontWeight: 600, backgroundColor: theme.surface, borderRadius: 4, padding: [2, 5], align: "right", verticalAlign: "bottom", offset: [-4, -6] },
+      }, axes));
     }
     for (const id of anaIds) {
       if (!ids.has(id)) series.push({ id, type: "line", data: [], endLabel: { show: false } });
@@ -2770,8 +2674,8 @@
   // pushed apart vertically, per lane, at least one label height.
   let trendLabels = [];
   function spreadTrendLabels() {
-    if (!trendLabels.length) return;
-    const GAP = 19;
+    if (!trendLabels.length || !chart) return;
+    const GAP = 19; // label height + 1
     const series = [];
     const byAxis = new Map();
     for (const l of trendLabels) {
@@ -2780,17 +2684,23 @@
       if (!byAxis.has(l.axis)) byAxis.set(l.axis, []);
       byAxis.get(l.axis).push({ id: l.id, py });
     }
-    for (const list of byAxis.values()) {
+    for (const [axis, list] of byAxis) {
+      // "at" is the line end the label sits on (label: 24 px above it to 6 px above it). Kept in
+      // the plot, below the window / comparison tags of the top plot, and apart from each other.
+      const g = chart.getModel().getComponent("grid", axis);
+      const r = g && g.coordinateSystem && g.coordinateSystem.getRect();
+      const minAt = r ? r.y + (axis === 0 ? 22 : 4) + 24 : -Infinity;
+      const maxAt = r ? r.y + r.height + 4 : Infinity;
       list.sort((a, b) => a.py - b.py);
-      let last = -Infinity;
-      for (const l of list) {
-        const at = Math.max(l.py, last + GAP);
-        last = at;
-        series.push({ id: l.id, endLabel: { offset: [-4, -6 + (at - l.py)] } });
-      }
+      let prev = -Infinity;
+      for (const l of list) { l.at = Math.max(l.py, prev + GAP, minAt); prev = l.at; }
+      let next = Infinity;
+      for (let i = list.length - 1; i >= 0; i--) { const l = list[i]; l.at = Math.min(l.at, next - GAP, maxAt); next = l.at; }
+      for (const l of list) series.push({ id: l.id, endLabel: { offset: [-4, -6 + (l.at - l.py)] } });
     }
     chart.setOption({ series }, { silent: true });
   }
+
 
   // ---- Time slider below the plot: the whole axis, window band, comparison band ----
 
