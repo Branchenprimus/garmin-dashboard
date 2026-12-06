@@ -379,3 +379,26 @@ test("fitRange pads 5 % at the visual top and 10 % at the bottom", () => {
   const one = C.fitRange([5], true, null, 1);
   assert.ok(one[0] < 5 && one[1] > 5);
 });
+
+test("fitTrend: linear, parabola and saturation fit their own shapes", () => {
+  const D = 864e5;
+  const xs = Array.from({ length: 20 }, (_, i) => i * 7 * D);
+  const lin = C.fitTrend(xs.map((t) => [t, 6 - t / (100 * D)]), "linear");
+  assert.ok(Math.abs(lin.at(70 * D) - 5.3) < 1e-9);
+  const span = xs[xs.length - 1];
+  const quad = C.fitTrend(xs.map((t) => [t, 5 + 2 * (t / span) ** 2]), "quad");
+  assert.ok(Math.abs(quad.at(span / 2) - 5.5) < 1e-6);
+  assert.ok(quad.slopeAt(span) > quad.slopeAt(0));
+  const log = C.fitTrend(xs.map((t) => [t, 6 - 0.3 * Math.log(1 + t / (30 * D))]), "log");
+  assert.ok(Math.abs(log.at(50 * D) - (6 - 0.3 * Math.log(1 + 50 / 30))) < 1e-6);
+  assert.ok(Math.abs(log.slopeAt(0)) > Math.abs(log.slopeAt(span))); // flattens
+});
+
+test("forecast: optimistic is the better slope (smaller on an inverse axis)", () => {
+  const D = 864e5;
+  const pts = Array.from({ length: 30 }, (_, i) => [i * 3 * D, 6 - i * 0.01 + (i % 3 ? 0.05 : -0.05)]);
+  const f = C.forecast(pts, 90 * D, true);
+  assert.ok(f.slope.opt <= f.slope.real && f.slope.real <= f.slope.pess);
+  const g = C.forecast(pts, 90 * D, false);
+  assert.ok(g.slope.opt >= g.slope.real && g.slope.real >= g.slope.pess);
+});
