@@ -196,9 +196,10 @@
   --hr-5: #82071e;
 }
 
-/* Sport colours (triathlon lanes and hour strips): away from the HR ramp's blue-amber-red. */
-:root, [data-theme] { --sport-swim: #2ec4b6; --sport-bike: #a78bfa; --sport-run: #7bd389; }
-[data-theme="solarized-light"], [data-theme="github-light"] { --sport-swim: #0f8f84; --sport-bike: #6d4fd8; --sport-run: #2f9e48; }
+/* Sport colours (triathlon lanes, their tint and hour strips): three hues a third of the wheel
+   apart - swim cyan, bike fuchsia, run lime - so no two are alike; darker on light themes. */
+:root, [data-theme] { --sport-swim: #22c7ee; --sport-bike: #e27bf5; --sport-run: #a6e03a; }
+[data-theme="solarized-light"], [data-theme="github-light"] { --sport-swim: #07729a; --sport-bike: #a52fb8; --sport-run: #4f7d0c; }
 
 :root { color-scheme: dark; }
 :root[data-theme="solarized-light"], :root[data-theme="github-light"] { color-scheme: light; }

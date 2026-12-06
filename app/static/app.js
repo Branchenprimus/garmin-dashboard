@@ -197,9 +197,16 @@
   }
 
   // Triathlon: the plot area split into three lanes (swim, bike, run) with the grid's left/right.
+  // Each lane's background lightly tinted in its sport's colour (a bit stronger on light themes,
+  // where a faint tint vanishes on white).
   function laneGrids(l, height = el.chart.clientHeight) {
+    const alpha = theme.light ? 0.07 : 0.06;
     return Calc.lanes(l.grid.top, l.grid.bottom, height, LANES.length, LANE_GAP)
-      .map((g) => ({ left: l.grid.left, right: l.grid.right, top: g.top, height: g.height }));
+      .map((g, i) => ({
+        left: l.grid.left, right: l.grid.right, top: g.top, height: g.height,
+        show: true, borderWidth: 0,
+        backgroundColor: `rgba(${hexToRgb(theme.sport[LANES[i]]).join(", ")}, ${alpha})`,
+      }));
   }
 
   // Lane titles in each lane's top left corner, in the sport's colour (also on phones, where the
