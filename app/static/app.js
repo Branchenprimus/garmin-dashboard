@@ -139,7 +139,13 @@
     outliers: 0, // runs slower than the pace extent
     xPct: [0, 100], // the time window, in percent of bounds.t (the plot shows it with a margin)
     yPct: [0, 100],
-    compareOn: Local.load("compareOn") === true, // header toggle "Vergleich": global, off by default
+    // "Vergleich" in Entwicklung, per sport ({run: true, ...}); off by default. An old global
+    // true (one switch for all) becomes on for every sport.
+    compareBySport: (() => {
+      const raw = Local.load("compareOn");
+      if (raw === true) return { run: true, bike: true, swim: true, tri: true };
+      return raw && typeof raw === "object" ? Object.fromEntries(Object.entries(raw).filter(([, v]) => v === true)) : {};
+    })(),
     cmpRange: null, // the comparison period shown in the plot and slider (null: off or none)
     hrRange: null, // selected HR filter [lo, hi]; null = everything
     weeks: [], // weekly volume of all runs
@@ -680,6 +686,7 @@
   }
 
   function zoomBlock(next) {
+    viewManual = null; // the view fits the new window
     const prev = state.block;
     // The start point stays until it is restored or the window is moved by hand.
     state.block = Object.assign({ n: 0, restore: prev ? prev.restore : state.xPct.slice(), opened: prev ? prev.opened : false }, next);
@@ -687,6 +694,7 @@
   }
 
   function restoreBlock() {
+    viewManual = null;
     const { restore, opened } = state.block;
     state.block = null;
     animateWindow(restore);
@@ -1064,6 +1072,8 @@
     state.series = series;
     state.legend = [];
     chart.setOption({ series }, { silent: true });
+    anaKey = "";
+    updateAnalysis();
   }
 
   function scatterIndices() {
@@ -1309,6 +1319,8 @@
     state.series = series;
     state.legend = legend;
     chart.setOption({ series, legend: { data: legend, selected: legendSelected() } }, { silent: true });
+    anaKey = "";
+    updateAnalysis();
     updateStats();
   }
 
@@ -1359,6 +1371,7 @@
   }
 
   function resetView() {
+    viewManual = null;
     state.xPct = [0, 100];
     state.yPct = [0, 100];
     state.group = 1;
@@ -1571,12 +1584,11 @@
     wheel.frame = 0;
     const g = gridRect();
     const b = state.bounds;
-    let x = state.xPct;
     let y = state.yPct;
     // Content follows like a scrolled page: positive dx -> later dates, positive dy -> slower pace (y is inverted).
-    // The plot shows more than the window (margin, comparison): pan by what is on screen.
-    const shown = view ? ((view[1] - view[0]) / (b.t[1] - b.t[0])) * 100 : x[1] - x[0];
-    if (wheel.dx) x = RunView.panWindow(x, (wheel.dx / g.width) * shown);
+    // Time: scroll and pinch move the visible part (the window keeps its place, see the slider).
+    let v = view ? view.slice() : null;
+    if (wheel.dx && v) { const d = (wheel.dx / g.width) * (v[1] - v[0]); v = [v[0] + d, v[1] + d]; }
     if (isTri()) { wheel.dy = 0; if (wheel.zoomPace) wheel.zoom = 0; } // lanes: no y window
     // A non-inverted axis (bike speed) has its larger values on top: scrolling down lowers them.
     const ySign = sp().inverse ? 1 : -1;
@@ -1587,12 +1599,12 @@
       // Same minimum spans as the dataZoom minValueSpan, so state matches the real window.
       const yAnchor = sp().inverse ? wheel.anchor[1] : 1 - wheel.anchor[1];
       if (wheel.zoomPace) y = RunView.zoomWindow(y, factor, yAnchor, (sp().minSpan / (b.pace[1] - b.pace[0])) * 100);
-      else x = RunView.zoomWindow(x, factor, wheel.anchor[0], ((7 * DAY) / (b.t[1] - b.t[0])) * 100);
+      else if (v) { const at = v[0] + wheel.anchor[0] * (v[1] - v[0]); v = [at - (at - v[0]) * factor, at + (v[1] - at) * factor]; }
     }
     wheel.dx = 0;
     wheel.dy = 0;
     wheel.zoom = 0;
-    if (x[0] !== state.xPct[0] || x[1] !== state.xPct[1]) { movedByHand(); setWindowPct(x); }
+    if (v && view && (v[0] !== view[0] || v[1] !== view[1])) setViewManual(v);
     if (y[0] !== state.yPct[0] || y[1] !== state.yPct[1]) chart.dispatchAction({ type: "dataZoom", dataZoomId: "dzY", start: y[0], end: y[1] });
   }
 
@@ -2282,12 +2294,25 @@
     return windowValues(state.xPct, state.bounds.t);
   }
 
+  // The visible part: set by hand (frame in the time slider, drag / wheel on the plot) or, by
+  // default, the window (and comparison) with their margin.
+  let viewManual = null;
   function targetView() {
-    return Calc.viewRange(windowT(), state.cmpRange, axisT());
+    return viewManual || Calc.viewRange(windowT(), state.cmpRange, axisT());
+  }
+
+  // The window or comparison moved: a view set by hand follows just far enough to show them.
+  function keepInView() {
+    if (!viewManual) return;
+    viewManual = Calc.keepVisible(viewManual, Calc.viewRange(windowT(), state.cmpRange, axisT()), axisT());
+  }
+
+  function compareOn() {
+    return state.compareBySport[state.sport] === true;
   }
 
   function compareRange() {
-    if (!state.compareOn || !compareHook || !state.bounds || !state.runs.length) return null;
+    if (!compareOn() || !compareHook || !state.bounds || !state.runs.length) return null;
     return compareHook.range(LaufApp.trendInput());
   }
 
@@ -2298,6 +2323,8 @@
 
   function setWindowPct(pct) {
     state.xPct = pct;
+    state.cmpRange = compareRange();
+    keepInView();
     applyView();
     scheduleStats();
     scheduleSave();
@@ -2307,6 +2334,7 @@
   function applyView(animate = false) {
     if (!chart || !state.bounds) return;
     state.cmpRange = compareRange();
+    keepInView();
     const to = targetView();
     cancelAnimationFrame(viewAnim);
     viewAnim = 0;
@@ -2324,6 +2352,7 @@
       setView(to);
     }
     renderSlider();
+    updateAnalysis();
   }
 
   function setView(v) {
@@ -2338,24 +2367,26 @@
     if (marked) drawMark();
   }
 
-  // Drag or pinch on the plot moved the view: the window takes the same move and zoom.
+  // Drag or pinch on the plot: the visible part moves, the window stays (it has its own band).
   function viewMovedByHand() {
     const dz = (chart.getOption().dataZoom || []).find((z) => z.id === "dzX");
-    if (!dz || dz.startValue == null || !view) return;
-    const to = [dz.startValue, dz.endValue];
-    const [lo, hi] = state.bounds.t;
-    let [a, b] = Calc.followView(windowT(), view, to);
-    const span = Math.min(hi - lo, Math.max(7 * DAY, b - a));
-    a = Math.max(lo, Math.min(hi - span, a));
-    view = to;
-    movedByHand();
-    state.xPct = [((a - lo) / (hi - lo)) * 100, ((a + span - lo) / (hi - lo)) * 100];
-    state.cmpRange = compareRange();
+    if (!dz || dz.startValue == null) return;
+    view = [dz.startValue, dz.endValue];
+    viewManual = view.slice();
     drawRanges();
     renderSlider();
-    // The comparison may have moved along (or not, custom): the view settles after the drag.
-    clearTimeout(viewMovedByHand.timer);
-    viewMovedByHand.timer = setTimeout(() => applyView(true), 250);
+    if (marked) drawMark();
+  }
+
+  // Sets the visible part by hand (frame in the slider, wheel on the plot).
+  function setViewManual(v) {
+    const [lo, hi] = axisT();
+    const span = Math.min(hi - lo, Math.max(7 * DAY, v[1] - v[0]));
+    const a = Math.max(lo, Math.min(hi - span, v[0]));
+    viewManual = [a, a + span];
+    cancelAnimationFrame(viewAnim);
+    setView(viewManual);
+    renderSlider();
   }
 
   // ---- Window and comparison in the plot: tinted bands over the plot's height ----
@@ -2397,6 +2428,121 @@
     rangesEl.classList.toggle("is-compare", Boolean(state.cmpRange));
   }
 
+  // ---- Analysis lines (buttons under the cluster levels; global, saved) ----
+  // Trend: Theil-Sen line per HR band through the window, labelled with its change per month.
+  // Smooth: rolling 4-week median per band over all data (the raw band lines fade).
+  // Ghost: the comparison's activities per band, shifted onto the window (needs "Vergleich").
+
+  const analysis = Object.assign({ trend: false, smooth: false, ghost: false }, Local.load("analysis") || {});
+  const anaButtons = [...document.querySelectorAll("#analysis [data-ana]")];
+  let anaIds = new Set();
+  let anaKey = "";
+
+  function renderAnalysisButtons() {
+    for (const b of anaButtons) {
+      const k = b.dataset.ana;
+      b.setAttribute("aria-pressed", String(Boolean(analysis[k])));
+      if (k === "ghost") b.setAttribute("aria-disabled", String(!compareOn()));
+    }
+  }
+
+  for (const b of anaButtons) {
+    b.addEventListener("click", () => {
+      const k = b.dataset.ana;
+      analysis[k] = !analysis[k];
+      Local.save("analysis", analysis);
+      renderAnalysisButtons();
+      anaKey = "";
+      updateAnalysis();
+    });
+  }
+
+  // The bands of the chart: [{key, color, runs, axis, lineId}] (triathlon: per lane and zone).
+  function analysisBands() {
+    const out = [];
+    if (isTri()) {
+      LANES.forEach((k, li) => {
+        const bands = state.laneBands[k] || [];
+        const runs = state.filtered.filter((r) => r.sport === k);
+        bands.forEach((band, z) => {
+          if (state.zonesOff.has(z)) return;
+          const rs = runs.filter((r) => RunCluster.bandIndex(r.hr, bands) === z);
+          out.push({ key: `${k}-z${z}`, color: zoneColor(z), runs: rs, axis: li, lineId: `line-${k}-z${z}`, inverse: SPORTS[k].inverse, unit: SPORTS[k].unit });
+        });
+      });
+      return out;
+    }
+    state.bands.forEach((band, i) => {
+      if (state.hiddenBands.has(band.key)) return;
+      const rs = state.filtered.filter((r) => RunCluster.bandIndex(r.hr, state.bands) === i);
+      out.push({ key: band.key, color: bandColor(band), runs: rs, axis: 0, lineId: `line-${band.key}`, inverse: sp().inverse, unit: sp().unit });
+    });
+    return out;
+  }
+
+  function updateAnalysis() {
+    if (!chart || !state.bounds) return;
+    const w = windowT();
+    const cmp = analysis.ghost ? state.cmpRange : null;
+    const key = [state.sport, state.filtered.length, state.group, w.map(Math.round), cmp, JSON.stringify(analysis), [...state.hiddenBands], [...state.zonesOff], theme.bg].join("|");
+    if (key === anaKey) return;
+    anaKey = key;
+    const series = [];
+    const ids = new Set();
+    const now = Date.now();
+    const winEnd = Math.min(w[1], now);
+    for (const b of analysisBands()) {
+      const axes = { xAxisIndex: b.axis, yAxisIndex: b.axis };
+      const pts = b.runs.map((r) => [r.t, r.pace]);
+      if (analysis.trend) {
+        const inWin = pts.filter((p) => p[0] >= w[0] && p[0] <= winEnd);
+        const line = inWin.length >= 6 && inWin[inWin.length - 1][0] - inWin[0][0] >= 21 * 864e5 ? Calc.theilSen(inWin) : null;
+        if (line) {
+          const id = `ana-trend-${b.key}`;
+          ids.add(id);
+          const text = Calc.slopeText(line.slope, b.inverse, b.unit);
+          series.push(Object.assign({
+            id, type: "line", data: [[w[0], line.at(w[0])], [winEnd, line.at(winEnd)]], z: 4, silent: true, symbol: "none",
+            lineStyle: { color: b.color, width: 2.5, type: [7, 4] }, emphasis: { disabled: true }, animation: false,
+            endLabel: { show: true, formatter: text, color: b.color, fontSize: 11, fontWeight: 600, backgroundColor: theme.surface, borderRadius: 4, padding: [2, 5], align: "right", verticalAlign: "bottom", offset: [-4, -6] },
+          }, axes));
+        }
+      }
+      if (analysis.smooth) {
+        const curve = Calc.rollingMedian(pts);
+        if (curve.length > 1) {
+          const id = `ana-smooth-${b.key}`;
+          ids.add(id);
+          series.push(Object.assign({
+            id, type: "line", data: curve, z: 4, silent: true, symbol: "none", smooth: 0.3, connectNulls: false,
+            lineStyle: { color: b.color, width: 4, opacity: 0.9, cap: "round" }, emphasis: { disabled: true }, animation: false,
+          }, axes));
+        }
+      }
+      if (cmp) {
+        // Shifted so the comparison ends where the window ends (Vorjahr: one year, davor: one span).
+        const shift = winEnd - cmp[1];
+        const ghost = pts.filter((p) => p[0] >= cmp[0] && p[0] < cmp[1]).map((p) => [p[0] + shift, p[1]]).sort((x, y) => x[0] - y[0]);
+        if (ghost.length) {
+          const id = `ana-ghost-${b.key}`;
+          ids.add(id);
+          series.push(Object.assign({
+            id, type: "line", data: ghost, z: 1, silent: true, symbol: "circle", symbolSize: 4, showSymbol: true,
+            itemStyle: { color: b.color, opacity: 0.35 }, lineStyle: { color: b.color, width: 1.5, opacity: 0.3, type: [3, 3] },
+            emphasis: { disabled: true }, animation: false,
+          }, axes));
+        }
+      }
+      // Smoothed: the raw band lines step back.
+      series.push({ id: b.lineId, lineStyle: { opacity: analysis.smooth ? 0.22 : 0.9 } });
+    }
+    for (const id of anaIds) {
+      if (!ids.has(id)) series.push({ id, type: "line", data: [], endLabel: { show: false } });
+    }
+    anaIds = ids;
+    chart.setOption({ series }, { silent: true });
+  }
+
   // ---- Time slider below the plot: the whole axis, window band, comparison band ----
 
   const slider = {
@@ -2404,6 +2550,7 @@
     ticks: document.getElementById("time-slider-ticks"),
     win: document.getElementById("time-slider-win"),
     cmp: document.getElementById("time-slider-cmp"),
+    view: document.getElementById("time-slider-view"),
     tip: document.getElementById("time-slider-tip"),
     ticksKey: "",
     drag: null,
@@ -2451,6 +2598,8 @@
     const w = windowT();
     place(slider.win, w);
     place(slider.cmp, state.cmpRange);
+    if (view) place(slider.view, view);
+    if (view) slider.view.title = `Sichtbar ${Calc.rangeText(view[0], view[1])}: Rahmen ziehen verschiebt, Kanten zoomen. Das Zeitfenster bleibt, wo es ist`;
     slider.win.title = `Zeitfenster ${Calc.rangeText(w[0], w[1])}: ziehen zum Verschieben, Kanten für die Länge`;
     if (state.cmpRange) slider.cmp.title = `Vergleich ${Calc.rangeText(...state.cmpRange)}: ziehen zum Verschieben, Kanten für die Länge`;
     if (slider.drag) showSliderTip();
@@ -2459,13 +2608,17 @@
   // While dragging: the dates over the band.
   function showSliderTip() {
     const d = slider.drag;
-    const range = d.what === "cmp" ? state.cmpRange : windowT();
+    const range = rangeOf(d.what);
     if (!range) { slider.tip.hidden = true; return; }
     slider.tip.hidden = false;
     slider.tip.className = `time-slider__tip is-${d.what}`;
-    slider.tip.textContent = `${d.what === "cmp" ? "Vergleich" : "Zeitfenster"} ${Calc.rangeText(...range)}`;
+    slider.tip.textContent = `${{ cmp: "Vergleich", win: "Zeitfenster", view: "Sichtbar" }[d.what]} ${Calc.rangeText(...range)}`;
     const center = (sliderPct(range[0]) + sliderPct(range[1])) / 2;
     slider.tip.style.left = `${Math.max(0, Math.min(100, center))}%`;
+  }
+
+  function rangeOf(what) {
+    return what === "cmp" ? state.cmpRange : what === "view" ? view : windowT();
   }
 
   function bindSlider() {
@@ -2473,11 +2626,11 @@
     const MIN = 7 * DAY;
     const start = (what) => (e) => {
       if (e.button !== 0 || !state.bounds) return;
-      const range = what === "cmp" ? state.cmpRange : windowT();
+      const range = rangeOf(what);
       if (!range) return;
       e.preventDefault();
       e.stopPropagation();
-      const node = what === "cmp" ? slider.cmp : slider.win;
+      const node = slider[what];
       node.setPointerCapture(e.pointerId);
       const edge = e.target.dataset && e.target.dataset.edge;
       const [lo, hi] = axisT();
@@ -2509,6 +2662,7 @@
       node.addEventListener("pointercancel", up);
     };
     function apply(what, [a, b], final, resize) {
+      if (what === "view") { setViewManual([a, b]); return; }
       if (what === "cmp") {
         if (compareHook) compareHook.setCustom([a, b], final);
         return;
@@ -2517,10 +2671,11 @@
     }
     slider.win.addEventListener("pointerdown", start("win"));
     slider.cmp.addEventListener("pointerdown", start("cmp"));
+    slider.view.addEventListener("pointerdown", start("view"));
     // Keys like the bands in "Entwicklung": arrows a week, Shift the length.
     const keys = (what) => (e) => {
       if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-      const range = what === "cmp" ? state.cmpRange : windowT();
+      const range = rangeOf(what);
       if (!range) return;
       e.preventDefault();
       const step = e.key === "ArrowLeft" ? -7 * DAY : 7 * DAY;
@@ -2530,17 +2685,19 @@
     };
     slider.win.addEventListener("keydown", keys("win"));
     slider.cmp.addEventListener("keydown", keys("cmp"));
+    slider.view.addEventListener("keydown", keys("view"));
   }
   bindSlider();
 
-  // ---- "Vergleich" toggle in the header (global, saved) ----
+  // ---- "Vergleich" switch in the head of Entwicklung (per sport, saved) ----
 
   const compareToggle = document.getElementById("compare-toggle");
 
   function renderCompareToggle() {
+    renderAnalysisButtons();
     if (!compareToggle) return;
-    compareToggle.setAttribute("aria-checked", String(state.compareOn));
-    compareToggle.title = state.compareOn
+    compareToggle.setAttribute("aria-checked", String(compareOn()));
+    compareToggle.title = compareOn()
       ? "Vergleichszeitraum an: im Diagramm grau neben dem Zeitfenster. Klick: aus"
       : "Vergleichszeitraum aus. Klick: an, das Diagramm zeigt ihn dann neben dem Zeitfenster";
   }
@@ -2548,13 +2705,13 @@
   if (compareToggle) {
     renderCompareToggle();
     compareToggle.addEventListener("click", () => {
-      state.compareOn = !state.compareOn;
-      Local.save("compareOn", state.compareOn);
+      if (compareOn()) delete state.compareBySport[state.sport];
+      else state.compareBySport[state.sport] = true;
+      Local.save("compareOn", state.compareBySport);
       renderCompareToggle();
+      viewManual = null; // the view fits window and comparison again
       applyView(true);
       for (const fn of viewListeners) fn();
-      // Switched on: "Entwicklung" slides in (last width, the first time a third of the window).
-      if (state.compareOn && window.Panel && !Panel.isOpen("insights")) Panel.open("insights");
     });
   }
 
@@ -2734,9 +2891,11 @@
     chart.dispatchAction({ type: "hideTip" });
     if (!isTri()) state.yWindows[state.sport] = RunView.encodeWindow(state.yPct, state.bounds.pace);
     state.block = null; // another axis: the block zoom ends where it is
+    viewManual = null;
     state.sport = sport;
     renderSports(state.all);
     showSport(true);
+    renderCompareToggle();
     saveView();
     for (const fn of listeners) fn(); // settings dialog shows this sport's zones
   }
@@ -2911,7 +3070,7 @@
     // Hover over the plot: fn(t) with the time under the pointer, null when it leaves.
     onChartHover: (fn) => chartHoverListeners.add(fn),
     // "Vergleich" in the header (global): with it the plot and the slider show the comparison.
-    get compareOn() { return state.compareOn; },
+    get compareOn() { return compareOn(); }, // for the current sport
     // From insights.js: range(input) -> the comparison [a, b] or null; setCustom([a, b], final)
     // when its band is dragged in the time slider.
     useCompare: (hook) => { compareHook = hook; applyView(); },
