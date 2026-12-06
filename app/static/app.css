@@ -196,9 +196,10 @@
   --hr-5: #82071e;
 }
 
-/* Sport colours (triathlon lanes and hour strips): away from the HR ramp's blue-amber-red. */
-:root, [data-theme] { --sport-swim: #2ec4b6; --sport-bike: #a78bfa; --sport-run: #7bd389; }
-[data-theme="solarized-light"], [data-theme="github-light"] { --sport-swim: #0f8f84; --sport-bike: #6d4fd8; --sport-run: #2f9e48; }
+/* Sport colours (triathlon lanes, their tint and hour strips): three hues a third of the wheel
+   apart - swim cyan, bike fuchsia, run lime - so no two are alike; darker on light themes. */
+:root, [data-theme] { --sport-swim: #22c7ee; --sport-bike: #e27bf5; --sport-run: #a6e03a; }
+[data-theme="solarized-light"], [data-theme="github-light"] { --sport-swim: #07729a; --sport-bike: #a52fb8; --sport-run: #4f7d0c; }
 
 :root { color-scheme: dark; }
 :root[data-theme="solarized-light"], :root[data-theme="github-light"] { color-scheme: light; }
@@ -411,6 +412,12 @@ body {
 .chart-ranges[hidden], .chart-ranges > [hidden] { display: none; }
 .chart-ranges__win, .chart-ranges__cmp { position: absolute; top: 0; bottom: 0; border-top: 3px solid; }
 .chart-ranges__win { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 5%, transparent); }
+/* The window fills in the sport's colour, like the plot background behind it; in triathlon only
+   its border, so the three lanes keep their own tint. */
+.chart-ranges[data-sport="swim"] .chart-ranges__win { background: color-mix(in srgb, var(--sport-swim) 6%, transparent); }
+.chart-ranges[data-sport="bike"] .chart-ranges__win { background: color-mix(in srgb, var(--sport-bike) 6%, transparent); }
+.chart-ranges[data-sport="run"] .chart-ranges__win { background: color-mix(in srgb, var(--sport-run) 6%, transparent); }
+.chart-ranges[data-sport="tri"] .chart-ranges__win { background: none; }
 .chart-ranges__cmp { border-color: var(--text-secondary); background: color-mix(in srgb, var(--text-secondary) 9%, transparent); }
 .chart-ranges__label { position: absolute; top: 3px; left: 6px; font-size: 0.7rem; font-weight: 600; white-space: nowrap; }
 .chart-ranges__win .chart-ranges__label { color: var(--accent); }
