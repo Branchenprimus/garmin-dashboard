@@ -335,10 +335,15 @@ body {
 .compare-toggle[aria-checked="true"] { color: var(--text-primary); }
 .compare-toggle[aria-checked="true"] .compare-toggle__switch { background: var(--accent); box-shadow: none; }
 .compare-toggle[aria-checked="true"] .compare-toggle__switch::after { transform: translateX(12px); background: var(--on-accent); }
+.compare-toggle--all { margin: 0; height: 34px; }
+.compare-toggle--all[hidden] { display: none; }
+.compare-toggle[aria-checked="mixed"] { color: var(--text-primary); }
+.compare-toggle[aria-checked="mixed"] .compare-toggle__switch { background: color-mix(in srgb, var(--accent) 45%, var(--surface-2)); box-shadow: none; }
+.compare-toggle[aria-checked="mixed"] .compare-toggle__switch::after { transform: translateX(6px); background: var(--on-accent); }
 @media (prefers-reduced-motion: reduce) { .compare-toggle__switch, .compare-toggle__switch::after { transition: none; } }
 
 .bar__tools { display: flex; align-items: center; gap: 16px; margin-left: auto; }
-.tools { display: flex; align-items: center; gap: 16px; }
+.tools { display: flex; align-items: center; gap: 16px; margin-left: auto; } /* right-aligned in the bar */
 
 
 .button {
@@ -426,27 +431,33 @@ body {
 
 /* Time slider under the plot (replaces ECharts' x slider): the whole axis with the activities as
    ticks, the window band and, with "Vergleich" on, the comparison band. */
-.time-slider { position: absolute; z-index: 1; border-radius: 6px; background: var(--surface-2); touch-action: none; user-select: none; }
+/* Two lanes: window and comparison bands on top (14 px), the frame of the visible part below.
+   The frame's handles have the size of the former pace slider's (16 x 39). */
+.time-slider { position: absolute; z-index: 1; touch-action: none; user-select: none; }
 .time-slider[hidden] { display: none; }
-.time-slider__ticks { position: absolute; inset: 7px 0; width: 100%; height: calc(100% - 14px); }
+.time-slider::before, .time-slider::after { content: ""; position: absolute; left: 0; right: 0; z-index: 0; background: var(--surface-2); pointer-events: none; }
+.time-slider::before { top: 0; height: 14px; border-radius: 5px; }
+.time-slider::after { top: 22px; bottom: 0; border-radius: 6px; }
+.time-slider__ticks { position: absolute; z-index: 1; left: 0; top: 27px; width: 100%; height: calc(100% - 32px); pointer-events: none; }
 .time-slider__ticks line { stroke: var(--text-muted); stroke-width: 1; vector-effect: non-scaling-stroke; opacity: 0.5; }
-.time-slider__band { position: absolute; z-index: 1; top: 6px; bottom: 6px; border: 2px solid; border-radius: 4px; cursor: grab; }
-/* The visible part of the plot: a big frame around the bands, with its own (larger) handles. */
-.time-slider__view { position: absolute; z-index: 0; top: -3px; bottom: -3px; border: 1.5px solid var(--text-muted); border-radius: 7px; background: color-mix(in srgb, var(--text-primary) 5%, transparent); cursor: grab; }
+.time-slider__band { position: absolute; z-index: 3; top: 0; height: 14px; box-sizing: border-box; border: 2px solid; border-radius: 4px; cursor: grab; }
+.time-slider__view { position: absolute; z-index: 2; top: 22px; bottom: 0; box-sizing: border-box; border: 2px solid var(--text-secondary); border-radius: 6px; background: color-mix(in srgb, var(--text-primary) 9%, transparent); cursor: grab; }
 .time-slider__view:active { cursor: grabbing; }
 .time-slider__view:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.time-slider__edge--view { top: -4px; bottom: -4px; z-index: 3; }
-.time-slider__edge--view::after { top: 0; bottom: 0; width: 10px; left: 4px; border-radius: 5px; background: var(--text-secondary); }
 .time-slider__band[hidden] { display: none; }
 .time-slider__band:active { cursor: grabbing; }
 .time-slider__band:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.time-slider__band--win { z-index: 2; border-color: var(--accent); background: color-mix(in srgb, var(--accent) 28%, transparent); }
-.time-slider__band--cmp { border-color: var(--text-secondary); background: color-mix(in srgb, var(--text-secondary) 20%, transparent); }
-.time-slider__edge { position: absolute; top: -7px; bottom: -7px; width: 18px; z-index: 2; cursor: ew-resize; }
-.time-slider__edge::after { content: ""; position: absolute; top: 3px; bottom: 3px; left: 5px; width: 8px; border: 1.5px solid var(--surface-1); border-radius: 4px; background: var(--text-primary); box-shadow: 0 1px 3px var(--shadow); }
-.time-slider__edge:hover::after, .time-slider__band:focus-visible .time-slider__edge::after { background: var(--accent); }
+.time-slider__band--win { z-index: 4; border-color: var(--accent); background: color-mix(in srgb, var(--accent) 35%, transparent); }
+.time-slider__band--cmp { border-color: var(--text-secondary); background: color-mix(in srgb, var(--text-secondary) 25%, transparent); }
+.time-slider__edge { position: absolute; top: -5px; bottom: -5px; width: 18px; z-index: 2; cursor: ew-resize; }
+.time-slider__edge::after { content: ""; position: absolute; top: 2px; bottom: 2px; left: 5px; width: 8px; border: 1.5px solid var(--surface-1); border-radius: 4px; background: var(--text-primary); box-shadow: 0 1px 3px var(--shadow); }
+.time-slider__edge:hover::after, .time-slider__band:focus-visible .time-slider__edge::after, .time-slider__view:focus-visible .time-slider__edge::after { background: var(--accent); }
 .time-slider__edge--a { left: -10px; }
 .time-slider__edge--b { right: -10px; }
+.time-slider__edge--view { top: 50%; bottom: auto; height: 39px; width: 24px; margin-top: -19.5px; }
+.time-slider__edge--view::after { top: 0; bottom: 0; left: 4px; width: 16px; border-radius: 4px; }
+.time-slider__edge--view.time-slider__edge--a { left: -12px; }
+.time-slider__edge--view.time-slider__edge--b { right: -12px; }
 .time-slider__tip { position: absolute; bottom: calc(100% + 6px); transform: translateX(-50%); padding: 2px 8px; border-radius: 6px; font-size: 0.75rem; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
 .time-slider__tip[hidden] { display: none; }
 .time-slider__tip.is-win { background: var(--accent); color: var(--on-accent); }
