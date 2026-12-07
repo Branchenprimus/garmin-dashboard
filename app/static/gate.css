@@ -1,0 +1,36 @@
+/* Invite gate (app/gate.html): one centred card on the app's own theme tokens. */
+body.gate {
+  display: grid;
+  place-items: center;
+  grid-template-rows: none;
+  padding: 24px;
+  overflow: auto;
+  background:
+    radial-gradient(circle at 50% 0%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 60%),
+    var(--surface-0);
+}
+.gate__card {
+  width: min(440px, 100%);
+  padding: 36px 32px 32px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface-1);
+  box-shadow: 0 18px 48px var(--shadow);
+  text-align: center;
+}
+.gate__logo { display: block; margin: 0 auto 18px; border-radius: 12px; box-shadow: 0 0 0 1px var(--border); }
+.gate h1 { margin: 0 0 14px; font-size: 1.35rem; font-weight: 650; }
+.gate__lock {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 18px;
+  padding: 4px 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  border-radius: 999px;
+  color: var(--accent);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.gate__lock svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.gate__text { margin: 0; color: var(--text-secondary); line-height: 1.6; }
