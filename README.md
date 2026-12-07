@@ -15,7 +15,26 @@ Läufe, Radfahrten oder Schwimmeinheiten (Datum × Pace bzw. Tempo, Farbe = Ø H
   Regler ohne Serverrundlauf in Echtzeit reagieren.
 - **Deployment:** AutoAppDeploy (`Branchenprimus/auto-app-deploy`): Tag `v*` →
   GitHub Actions → GHCR (arm64) → `apps/garmin-dashboard.yaml` → Argo CD → k3s
-  auf dem Pi, Namespace `apps`, hinter Cloudflare Access.
+  auf dem Pi, Namespace `apps`, öffentlich erreichbar, aber nur mit Einladungs-Link (siehe „Zugang“).
+
+## Zugang (Einladungen)
+
+Die App ist öffentlich, kommt aber nur mit persönlichem Einladungs-Link rein
+(`https://garmin.darwin-labs.org/?invite=<token>`). Der Server setzt dann ein HttpOnly-Cookie
+(400 Tage) und leitet ohne Token in der Adresse weiter. Ohne gültiges Cookie gibt es eine
+Hinweisseite (403), die API antwortet mit 403.
+
+- Einladungen liegen als `name:sha256(token)` im Secret `apps/garmin-dashboard-invites`
+  (eingehängt unter `INVITES_FILE`); der Token selbst wird nirgends gespeichert oder geloggt
+  (auch im Access-Log geschwärzt). Verwalten auf dem Pi:
+  `tools/invite.py add "Anna"` (Link wird einmal angezeigt), `tools/invite.py list`,
+  `tools/invite.py revoke "Anna"` (wirkt nach etwa einer Minute, ohne Neustart).
+- Ohne `INVITES_FILE` ist das Gate aus (lokal, Tests); fehlt die Datei, kommt niemand rein.
+- Rate Limits je Adresse (`CF-Connecting-IP`): 10 falsche Einladungs-Links je 15 Minuten,
+  60 Anfragen ohne Einladung je Minute; Garmin-Proxy 30 Aufrufe je Minute und Person.
+  Zusätzlich Traefik-Rate-Limit am Ingress (auto-app-deploy).
+- `robots.txt` verbietet alles, `X-Robots-Tag: noindex, nofollow` an jeder Antwort.
+- Jede Person trägt im Setup ihren eigenen Garmin-Schlüssel ein; Daten bleiben in ihrem Browser.
 
 ## Diagramm
 
