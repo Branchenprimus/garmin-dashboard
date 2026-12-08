@@ -226,7 +226,7 @@
     if (f.hint) tip.push(f.hint);
     if (cmp) {
       const [a, b] = cmp.range;
-      tip.push(`Vergleich: ${app.formatDate(a)} – ${app.formatDate(b)} (${cmp.label}, ${cmp.count} ${cmp.count === 1 ? all.one : all.many})`);
+      tip.push(`Vergleich: ${Calc.spanText(a, b)} (${cmp.label}, ${cmp.count} ${cmp.count === 1 ? all.one : all.many})`);
       tip.push("Ein Pfeil erscheint nur, wenn die Änderung größer ist als die übliche Schwankung.");
     }
     if (f.approx) tip.push("≈ ungefähr: Der Vergleich ist anders lang als das Fenster, dieser Wert hängt von der Länge ab.");
@@ -513,16 +513,14 @@
     $("insights").classList.toggle("is-solo", !app.compareOn);
     renderTimeline(input, res);
     setText(ui.sport, info.label);
-    const weeks = Math.round(res.weeks);
-    const d = app.formatDate;
     const [cmpLine, ...why] = compareLines(res, info);
     const count = (k) => `${k} ${k === 1 ? info.one : info.many}`;
-    const win = `Zeitfenster: ${d(res.current[0])} – ${d(res.current[1])}`;
+    const win = `Zeitfenster: ${Calc.spanText(...res.current)}`;
     setPills(
-      { label: `Zeitfenster · ${count(res.count)}`, dates: Calc.rangeText(...res.current) },
-      cmp ? { label: `Vergleich · ${count(cmp.count)}`, dates: Calc.rangeText(...cmp.range) }
+      { label: `Zeitfenster · ${count(res.count)}`, dates: Calc.spanText(...res.current) },
+      cmp ? { label: `Vergleich · ${count(cmp.count)}`, dates: Calc.spanText(...cmp.range) }
         : app.compareOn ? { label: "Vergleich", dates: "keiner" } : null,
-      [`${win} · ${weeks} ${weeks === 1 ? "Woche" : "Wochen"} · ${count(res.count)}`, cmpLine, ...why].join("\n"),
+      [`${win} · ${count(res.count)}`, cmpLine, ...why].join("\n"),
     );
     renderGroups(res.groups, info, cmp, res);
     hoverCtx = { info, cmp, bins: res.bins };
@@ -710,7 +708,6 @@
   // What is compared · how it was chosen · why / notes (the first line is shown, all in the tooltip).
   function compareLines(res, info) {
     const cmp = res.comparison;
-    const d = app.formatDate;
     if (!app.compareOn) return ["Vergleich aus", "Oben mit „Vergleich“ einschalten (gilt für diese Sportart)"];
     if (!cmp) {
       return res.weeks > 52
@@ -718,7 +715,7 @@
         : [`Vergleich: keiner (unter 3 ${info.many})`, `Davor/Vorjahr unter 3 ${info.many}`, "Oben lässt sich ein Zeitraum wählen"];
     }
     const n = `${cmp.count} ${cmp.count === 1 ? info.one : info.many}`;
-    const first = `Vergleich: ${d(cmp.range[0])} – ${d(cmp.range[1])} · ${n}`;
+    const first = `Vergleich: ${Calc.spanText(...cmp.range)} · ${n}`;
     const second = cmp.mode === "auto" ? `Auto: ${cmp.label}`
       : cmp.mode === "custom" ? "Custom: bleibt beim Verschieben fest"
       : `${cmp.label} (gewählt)`;
@@ -759,7 +756,7 @@
     ui.view.hidden = !v || !full;
     if (!v || !full) return;
     place(ui.view, v[0], v[1], full);
-    ui.view.title = `Sichtbar ${app.formatDate(v[0])} – ${app.formatDate(v[1])}: Rahmen ziehen verschiebt, Kanten zoomen`;
+    ui.view.title = `Sichtbar ${Calc.spanText(v[0], v[1])}: Rahmen ziehen verschiebt, Kanten zoomen`;
   }
   app.onViewFrame(() => {
     if (!full) return;
@@ -820,14 +817,14 @@
     }
     place(ui.win, input.window[0], input.window[1]); // as in the chart, also past today
     placeView();
-    ui.win.title = `Zeitfenster ${app.formatDate(res.current[0])} – ${app.formatDate(res.current[1])}: verschieben oder an den Kanten ziehen (wie im Diagramm)`;
+    ui.win.title = `Zeitfenster ${Calc.spanText(...res.current)}: verschieben oder an den Kanten ziehen (wie im Diagramm)`;
     ui.band.hidden = !cmp;
     if (cmp) {
       place(ui.band, cmp.range[0], cmp.range[1]);
       ui.band.classList.toggle("is-thin", Boolean(cmp.thin));
       // Touching the window: its left handle moves both (the comparison follows the window).
       ui.band.classList.toggle("is-joined", Math.abs(cmp.range[1] - input.window[0]) < DAY);
-      ui.band.title = `Vergleich ${app.formatDate(cmp.range[0])} – ${app.formatDate(cmp.range[1])}: verschieben oder an den Kanten ziehen`;
+      ui.band.title = `Vergleich ${Calc.spanText(...cmp.range)}: verschieben oder an den Kanten ziehen`;
     }
     const mode = choiceFor(input.sport).mode;
     for (const chip of ui.chips.querySelectorAll("[data-mode]")) {

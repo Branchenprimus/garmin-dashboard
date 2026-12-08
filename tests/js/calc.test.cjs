@@ -330,6 +330,13 @@ test("range text: the year once when both ends share it", () => {
   assert.equal(C.rangeText(d(2025, 11, 20), d(2026, 1, 6)), "20.11.25–06.01.26");
 });
 
+test("span text: range plus its length in weeks", () => {
+  assert.equal(C.spanText(d(2026, 4, 21), d(2026, 12, 8)), "21.04.–08.12.26 (33 Wochen)");
+  assert.equal(C.weeksText(d(2026, 12, 1), d(2026, 12, 8)), "1 Woche");
+  assert.equal(C.weeksText(d(2026, 12, 5), d(2026, 12, 8)), "3 Tage");
+  assert.equal(C.weeksText(d(2026, 12, 7), d(2026, 12, 8)), "1 Tag");
+});
+
 test("main chart view: window (and comparison) plus 5 % each side, inside the axis", () => {
   assert.deepEqual(C.viewRange([100, 200], null, [0, 1000]), [95, 205]);
   assert.deepEqual(C.viewRange([100, 200], [0, 100], [-50, 1000]), [-10, 210]);

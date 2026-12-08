@@ -563,6 +563,19 @@
     return `${sameYear ? dayMonth.format(a) : shortDate.format(a)}–${shortDate.format(b)}`;
   }
 
+  // Length of a range in whole weeks: "33 Wochen", "1 Woche"; under a week in days ("3 Tage").
+  function weeksText(a, b) {
+    const days = Math.round((b - a) / DAY);
+    if (days < 7) return `${days} ${days === 1 ? "Tag" : "Tage"}`;
+    const weeks = Math.round(days / 7);
+    return `${weeks} ${weeks === 1 ? "Woche" : "Wochen"}`;
+  }
+
+  // Every shown time range with its length: "21.04.–08.12.26 (33 Wochen)".
+  function spanText(a, b) {
+    return `${rangeText(a, b)} (${weeksText(a, b)})`;
+  }
+
   // Pills above the timeline, each centred over its band as far as it can be: kept inside
   // [0, width] and apart by `gap`, pushed apart evenly when they meet. items: [{center, w}] in
   // their left-to-right order. -> lefts, or null when they don't fit side by side.
@@ -673,7 +686,7 @@
     DAY, MONTHS, fmtPace, windowValues, pctOf, quantile, stripRef, yearRef, computeBounds, rebaseWindow,
     pickPace, optionalNumber, parseRuns, stripRows, symbolSize, hexToRgb, rampAt, hueRamp, volumeColor,
     shiftUnit, blockRange, presetEnd, canStep, quarterName, blockLabel, blockLabelShort,
-    show, changeText, binText, hoverText, lanes, sportHours, hoursText, monthTicks, pillLayout, rangeText, viewRange, axisRange, followView, keepVisible, theilSen, rollingMedian, slopeText, median, fitRange, fitTrend, forecast,
+    show, changeText, binText, hoverText, lanes, sportHours, hoursText, monthTicks, pillLayout, rangeText, weeksText, spanText, viewRange, axisRange, followView, keepVisible, theilSen, rollingMedian, slopeText, median, fitRange, fitTrend, forecast,
   };
   if (typeof module === "object" && module.exports) {
     module.exports = api;
