@@ -1,25 +1,22 @@
 name: garmin-dashboard
-
 image:
   repository: ghcr.io/branchenprimus/garmin-dashboard
   pullSecrets:
     - name: ghcr-pull
-
 container:
   port: 8000
-
 route:
   host: garmin.darwin-labs.org
   path: /
-
 homepage:
   name: Laufanalyse
-  description: Private Auswertung der Garmin-Trainingsdaten
-
-# Health data: keep behind Cloudflare Access.
+  description: Auswertung der Garmin-Trainingsdaten (nur mit Einladung)
+  # Jan's personal invite link, substituted by Homepage from the Secret apps/homepage-links.
+  href: "{{HOMEPAGE_VAR_GARMIN_INVITE_URL}}"
+# Public: no Cloudflare Access. The app itself only lets in people with a personal
+# invite link (see env/extraSecretMounts below), plus a Traefik rate limit per visitor.
 access:
-  enabled: true
-
+  enabled: false
 resources:
   requests:
     cpu: 25m
@@ -27,6 +24,18 @@ resources:
   limits:
     cpu: 500m
     memory: 256Mi
-
-# No env, secrets or volumes: the server is a stateless proxy to Garmin.
-# The Garmin key, runs and settings live only in each user's browser.
+# The server is a stateless proxy to Garmin: the Garmin key, runs and settings live only in
+# each user's browser. Access: personal invite links (garmin-dashboard tools/invite.py keeps
+# name:sha256 lines in the Secret garmin-dashboard-invites; the app re-reads it on change).
+env:
+  - name: INVITES_FILE
+    value: /run/invites/invites
+extraSecretMounts:
+  - name: invites
+    secretName: garmin-dashboard-invites
+    mountPath: /run/invites
+rateLimit:
+  enabled: true
+  average: 120
+  period: 1m
+  burst: 60
