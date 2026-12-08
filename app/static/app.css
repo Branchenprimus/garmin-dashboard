@@ -4,9 +4,9 @@
 
 /* Colour themes (picked in the settings, see theme.js). The selectors also match the small
    previews in the theme picker, which carry data-theme themselves.
-   --hr-1..5: heart-rate ramp low -> high, cold to hot in every theme: two blues at the bottom,
-   yellow in the middle, orange above, a dark red at the top (on dark themes still bright enough to
-   read on the background, on light ones the darkest colour). */
+   --hr-1..5: heart-rate zones Z1..Z5 in Garmin's colours (Z1 grey, Z2 blue, Z3 green, Z4 orange,
+   Z5 red), --hr-0 below Z1 a faint grey; brighter on dark themes, darker on light ones so every
+   zone stays readable on the background. Used everywhere a zone shows (charts, keys, tables). */
 :root, [data-theme="forest"] {
   --surface-0: #0d110f;
   --surface-1: #141a17;
@@ -27,11 +27,12 @@
   --week-line: #2b3631;
   --shadow: rgba(0, 0, 0, 0.5);
   --backdrop: var(--backdrop);
-  --hr-1: #3358ff;
-  --hr-2: #4cb8ff;
-  --hr-3: #ffd83a;
-  --hr-4: #ff5f1f;
-  --hr-5: #d61c2c;
+  --hr-0: #5f656b;
+  --hr-1: #a7acb2;
+  --hr-2: #2f9bff;
+  --hr-3: #4cc35a;
+  --hr-4: #ff9a1f;
+  --hr-5: #ff3b4a;
 }
 
 [data-theme="one-dark"] {
@@ -54,11 +55,12 @@
   --week-line: #323843;
   --shadow: rgba(0, 0, 0, 0.5);
   --backdrop: rgba(10, 12, 15, 0.62);
-  --hr-1: #4870ff;
-  --hr-2: #56c2ff;
-  --hr-3: #f7d65a;
-  --hr-4: #ff6a3d;
-  --hr-5: #d9283a;
+  --hr-0: #5f656b;
+  --hr-1: #a7acb2;
+  --hr-2: #2f9bff;
+  --hr-3: #4cc35a;
+  --hr-4: #ff9a1f;
+  --hr-5: #ff3b4a;
 }
 
 [data-theme="dracula"] {
@@ -81,11 +83,12 @@
   --week-line: #363948;
   --shadow: var(--shadow);
   --backdrop: rgba(12, 12, 18, 0.62);
-  --hr-1: #5865ff;
-  --hr-2: #6ccfff;
-  --hr-3: #f8e05a;
-  --hr-4: #ff6e3d;
-  --hr-5: #e0263f;
+  --hr-0: #5f656b;
+  --hr-1: #a7acb2;
+  --hr-2: #2f9bff;
+  --hr-3: #4cc35a;
+  --hr-4: #ff9a1f;
+  --hr-5: #ff3b4a;
 }
 
 [data-theme="nord"] {
@@ -108,11 +111,12 @@
   --week-line: #3f4756;
   --shadow: var(--shadow);
   --backdrop: rgba(20, 23, 29, 0.62);
-  --hr-1: #5577f0;
-  --hr-2: #6cc4e8;
-  --hr-3: #ebd26a;
-  --hr-4: #f0703d;
-  --hr-5: #d23a46;
+  --hr-0: #5f656b;
+  --hr-1: #a7acb2;
+  --hr-2: #2f9bff;
+  --hr-3: #4cc35a;
+  --hr-4: #ff9a1f;
+  --hr-5: #ff3b4a;
 }
 
 [data-theme="monokai"] {
@@ -135,11 +139,12 @@
   --week-line: #35362f;
   --shadow: var(--shadow);
   --backdrop: rgba(10, 10, 8, 0.62);
-  --hr-1: #4f6bff;
-  --hr-2: #4fd0ff;
-  --hr-3: #f2dc3a;
-  --hr-4: #ff6a1f;
-  --hr-5: #e0182f;
+  --hr-0: #5f656b;
+  --hr-1: #a7acb2;
+  --hr-2: #2f9bff;
+  --hr-3: #4cc35a;
+  --hr-4: #ff9a1f;
+  --hr-5: #ff3b4a;
 }
 
 [data-theme="solarized-light"] {
@@ -162,11 +167,12 @@
   --week-line: #e6dec7;
   --shadow: rgba(88, 110, 117, 0.3);
   --backdrop: rgba(7, 54, 66, 0.35);
-  --hr-1: #6cb8ff;
-  --hr-2: #2f7fd6;
-  --hr-3: #d6ae00;
-  --hr-4: #d4441a;
-  --hr-5: #8f1010;
+  --hr-0: #c3c7cc;
+  --hr-1: #7f868d;
+  --hr-2: #1a73d1;
+  --hr-3: #2e9b3e;
+  --hr-4: #e07800;
+  --hr-5: #d1202f;
 }
 
 [data-theme="github-light"] {
@@ -189,11 +195,12 @@
   --week-line: #e8ebef;
   --shadow: rgba(31, 35, 40, 0.2);
   --backdrop: rgba(31, 35, 40, 0.35);
-  --hr-1: #54aeff;
-  --hr-2: #2f6fd8;
-  --hr-3: #d1a800;
-  --hr-4: #cf3a1c;
-  --hr-5: #82071e;
+  --hr-0: #c3c7cc;
+  --hr-1: #7f868d;
+  --hr-2: #1a73d1;
+  --hr-3: #2e9b3e;
+  --hr-4: #e07800;
+  --hr-5: #d1202f;
 }
 
 /* Sport colours (triathlon lanes, their tint and hour strips): three hues a third of the wheel
@@ -590,6 +597,7 @@ body {
 .tt strong { font-weight: 650; }
 .tt span { color: var(--text-secondary); }
 .tt b { color: var(--text-primary); font-weight: 650; }
+.tt__zone { display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 2px; vertical-align: -0.5px; }
 
 
 .popover {

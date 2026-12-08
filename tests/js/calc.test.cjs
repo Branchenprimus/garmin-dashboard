@@ -402,3 +402,11 @@ test("forecast: optimistic is the better slope (smaller on an inverse axis)", ()
   const g = C.forecast(pts, 90 * D, false);
   assert.ok(g.slope.opt >= g.slope.real && g.slope.real >= g.slope.pess);
 });
+
+test("hueRamp: a grey stop (Garmin Z1) only gains colour towards its neighbour", () => {
+  const r = C.hueRamp(["#a7acb2", "#2f9bff"], 4);
+  for (const c of r.slice(1, -1)) {
+    const [cr, cg, cb] = C.hexToRgb(c);
+    assert.ok(cb >= cg && cg >= cr, c); // on the way to blue, never over red/magenta
+  }
+});
