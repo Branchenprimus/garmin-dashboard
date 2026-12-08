@@ -814,17 +814,27 @@ body {
 
 .wizard { width: min(680px, calc(100vw - 32px)); }
 .wizard__steps { display: flex; gap: 8px; margin: 0; padding: 18px 32px 0; list-style: none; counter-reset: step; }
+/* Goal-gradient: the Garmin account (step 0) is already done when the wizard opens, so the bar
+   starts partly filled. Done steps are full accent with a check, the current one half filled. */
 .wizard__steps li {
+  --fill: 0%;
   flex: 1 1 0;
-  padding-top: 8px;
-  border-top: 3px solid var(--border);
+  padding-top: 11px;
+  background:
+    linear-gradient(var(--accent), var(--accent)) top left / var(--fill) 3px no-repeat,
+    linear-gradient(var(--border), var(--border)) top left / 100% 3px no-repeat;
   color: var(--text-muted);
   font-size: 0.88rem;
   counter-increment: step;
+  transition: background-size 0.4s ease;
 }
 .wizard__steps li::before { content: counter(step) ". "; }
-.wizard__steps li.is-done { border-color: color-mix(in srgb, var(--accent) 55%, transparent); color: var(--text-secondary); }
-.wizard__steps li.is-current { border-color: var(--accent); color: var(--text-primary); font-weight: 600; }
+.wizard__steps li.is-done { --fill: 100%; color: var(--text-secondary); }
+.wizard__steps li.is-done::before { content: "✓ "; color: var(--accent); font-weight: 700; }
+.wizard__steps li.is-current { --fill: 50%; color: var(--text-primary); font-weight: 600; }
+.wizard__steps li.is-current:last-child { --fill: 100%; } /* "Fertig" is reached, not in progress */
+.wizard__steps li span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (prefers-reduced-motion: reduce) { .wizard__steps li { transition: none; } }
 .wizard__panel { display: grid; gap: 16px; padding: 24px 32px 30px; line-height: 1.55; }
 .wizard__panel[hidden] { display: none; }
 .wizard__panel p { margin: 0; }
