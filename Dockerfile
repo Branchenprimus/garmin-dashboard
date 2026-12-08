@@ -1,5 +1,5 @@
-# syntax=docker/dockerfile:1
-ARG PYTHON_IMAGE=python:3.12-slim
+# syntax=docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
+ARG PYTHON_IMAGE=python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 ARG PYTHON_VERSION=3.12
 
 # Dependencies are resolved on the build machine's own platform (no QEMU emulation):
