@@ -101,7 +101,9 @@
       accent3: token("--accent-3"),
       accent4: token("--accent-4"),
       weekLine: token("--week-line"),
-      // The five stops, filled in along the hue (blue -> yellow over green, not grey).
+      // HR zones in Garmin's colours: [below Z1, Z1 .. Z5].
+      zones: ["--hr-0", "--hr-1", "--hr-2", "--hr-3", "--hr-4", "--hr-5"].map(token),
+      // Ramp over the five zone colours, filled in along the hue (only without personal zones).
       ramp: Calc.hueRamp(["--hr-1", "--hr-2", "--hr-3", "--hr-4", "--hr-5"].map(token)),
       sport: { swim: token("--sport-swim"), bike: token("--sport-bike"), run: token("--sport-run") },
     });
@@ -562,7 +564,8 @@
     const c = state.clusters[params.value[4]];
     if (!c) return "";
     const bands = c.sport ? state.laneBands[c.sport] : state.bands;
-    const zone = bands[c.band] ? `<span>${escapeHtml(bandName(bands[c.band]))}</span>` : "";
+    const band = bands[c.band];
+    const zone = band ? `<span><i class="tt__zone" style="background:${bandColor(band)}"></i>${escapeHtml(bandName(band))}</span>` : "";
     const s = SPORTS[c.sport || state.sport];
     if (c.n === 1) {
       const r = c.members[0];
@@ -857,7 +860,10 @@
     return `rgb(${Calc.rampAt(theme.ramp, (hr - lo) / (hi - lo)).join(",")})`;
   }
 
+  // Zone bands (z0..z5) in the zone's Garmin colour; fixed 10-bpm bands on the ramp.
   function bandColor(band) {
+    const z = /^z([0-5])$/.exec(band.key);
+    if (z) return zoneColor(Number(z[1]));
     const [lo, hi] = state.bounds.hr;
     const a = Math.max(lo, band.lo);
     const b = Math.min(hi, band.hi);
@@ -926,11 +932,10 @@
 
   // ---- Triathlon: one lane per sport, points coloured and filtered by HR zone ----
 
-  // <Z1 .. Z5 on the HR ramp: the stops (blue, light blue, yellow, orange, red), Z2 the green
-  // between light blue and yellow, so Z3 is exactly the yellow middle.
-  const ZONE_AT = [0, 0.25, 0.375, 0.5, 0.75, 1];
+  // <Z1 .. Z5 in Garmin's zone colours (faint grey, grey, blue, green, orange, red), the same
+  // everywhere a zone shows.
   function zoneColor(i) {
-    return `rgb(${Calc.rampAt(theme.ramp, ZONE_AT[i]).join(",")})`;
+    return theme.zones[i];
   }
 
   // The zone filter's state as the piecewise visualMap wants it (keys: piece index).
@@ -1118,8 +1123,15 @@
     fitY();
   }
 
+  // Points the visualMap colours along the HR ramp: only with fixed 10-bpm bands. With zones every
+  // point keeps its zone's colour (series colour), as in the triathlon and the zone table.
   function scatterIndices() {
+    if (zoneBands()) return [];
     return state.bands.map((_, i) => 1 + i * 2);
+  }
+
+  function zoneBands() {
+    return state.bands.length > 0 && state.bands.every((b) => /^z[0-5]$/.test(b.key));
   }
 
   // The sport-dependent part of the y axis: faster is always on top.

@@ -221,6 +221,10 @@
     for (let i = 0; i < stops.length - 1; i++) {
       const a = rgbToHsl(hexToRgb(stops[i]));
       const b = rgbToHsl(hexToRgb(stops[i + 1]));
+      // A grey stop (Garmin's Z1) has no hue of its own: take its neighbour's, so grey -> blue
+      // only gains colour instead of running round the wheel over magenta.
+      if (a[1] < 0.12) a[0] = b[0];
+      if (b[1] < 0.12) b[0] = a[0];
       let dh = b[0] - a[0];
       if (dh > 180) dh -= 360;
       if (dh < -180) dh += 360;
