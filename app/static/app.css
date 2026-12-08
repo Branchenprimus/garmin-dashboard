@@ -326,6 +326,8 @@ body {
 /* Fixed width while skipping: the widest label of each kind fits. */
 .preset.is-active .preset__text { display: inline-block; min-width: 9.2em; }
 .preset.is-active[data-unit="year"] .preset__text { min-width: 11.6em; }
+.preset--all.is-active .preset__main { padding: 0 11px; }
+.preset--all.is-active .preset__text { min-width: 0; }
 .preset__short { display: none; }
 .preset__step { width: 24px; padding: 0; border-radius: 9px; font-size: 1.2rem; line-height: 1; }
 .preset__step:hover:not(:disabled) { background: color-mix(in srgb, var(--on-accent) 18%, transparent); }
