@@ -773,6 +773,25 @@
     zoomBlock({ key: null, unit, anchor: [shiftUnit(end, unit, -1), end], calendar: false, n: 0 });
   }
 
+  // "Gesamt": the window becomes the whole history; again (while it still shows all): back.
+  let allRestore = null;
+  function isAll() {
+    return !state.block && state.xPct[0] <= 0.01 && state.xPct[1] >= 99.99;
+  }
+  function allClick() {
+    if (!chart || !state.bounds) return;
+    viewManual = null;
+    if (isAll()) {
+      if (allRestore) animateWindow(allRestore);
+      allRestore = null;
+    } else {
+      allRestore = state.block ? state.block.restore : state.xPct.slice();
+      state.block = null;
+      animateWindow([0, 100]);
+    }
+    renderPresets();
+  }
+
   function presetStep(dir) {
     const b = state.block;
     if (!b || !canStep(b, dir)) return;
@@ -787,8 +806,19 @@
     if (!el.presets) return;
     el.presets.hidden = !(chart && state.bounds && state.runs.length);
     const b = state.block;
+    const all = isAll();
+    // Moved away from "Gesamt" by hand (not by its own glide): nothing to go back to.
+    if (!all && allRestore && performance.now() > zoomUntil) allRestore = null;
     for (const box of el.presets.querySelectorAll(".preset")) {
       const unit = box.dataset.unit;
+      if (unit === "all") {
+        box.classList.toggle("is-active", all);
+        const main = box.querySelector(".preset__main");
+        main.setAttribute("aria-pressed", String(all));
+        const tip = all ? (allRestore ? "Gesamt: zurück zur vorherigen Ansicht" : "Zeigt die komplette Historie") : "Auf die komplette Historie zoomen";
+        if (main.title !== tip) main.title = tip;
+        continue;
+      }
       const active = Boolean(b && b.unit === unit);
       box.hidden = !unitOn(unit);
       box.classList.toggle("is-active", active);
@@ -3427,7 +3457,11 @@
   el.presets.addEventListener("click", (e) => {
     const step = e.target.closest("[data-step]");
     if (step) presetStep(Number(step.dataset.step));
-    else if (e.target.closest(".preset__main")) presetClick(e.target.closest(".preset").dataset.unit);
+    else if (e.target.closest(".preset__main")) {
+      const unit = e.target.closest(".preset").dataset.unit;
+      if (unit === "all") allClick();
+      else presetClick(unit);
+    }
   });
   el.sourceAlias.addEventListener("input", () => { el.sourceAlias.style.width = `${Math.max(10, el.sourceAlias.value.length + 2)}ch`; });
   el.sourceAlias.addEventListener("keydown", (e) => {
