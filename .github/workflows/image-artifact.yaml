@@ -23,7 +23,7 @@ jobs:
 
       - name: Read image name
         id: app
-        uses: mikefarah/yq@v4.44.3
+        uses: mikefarah/yq@f2944b823f84906a127dbd29e4c2a3e60c4e550e # v4.54.3
         with:
           cmd: echo "image=$(yq '.image.repository' app.yaml)" >> "$GITHUB_OUTPUT"
 

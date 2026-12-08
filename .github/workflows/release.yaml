@@ -28,7 +28,7 @@ jobs:
 
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: "3.15"
           cache: pip
           cache-dependency-path: pyproject.toml
 
@@ -61,7 +61,7 @@ jobs:
 
       - name: Read app metadata
         id: app
-        uses: mikefarah/yq@v4.44.3
+        uses: mikefarah/yq@f2944b823f84906a127dbd29e4c2a3e60c4e550e # v4.54.3
         with:
           cmd: |
             echo "name=$(yq '.name' app.yaml)" >> "$GITHUB_OUTPUT"
@@ -112,7 +112,7 @@ jobs:
 
       - name: Update app values
         if: env.HAS_GITOPS_TOKEN == 'true'
-        uses: mikefarah/yq@v4.44.3
+        uses: mikefarah/yq@f2944b823f84906a127dbd29e4c2a3e60c4e550e # v4.54.3
         with:
           cmd: |
             mkdir -p gitops/apps
