@@ -2861,9 +2861,9 @@
     place(slider.win, w);
     place(slider.cmp, state.cmpRange);
     if (view) place(slider.view, view, axisT());
-    if (view) slider.view.title = `Sichtbar ${Calc.rangeText(view[0], view[1])}: Rahmen ziehen verschiebt, Kanten zoomen. Das Zeitfenster bleibt, wo es ist`;
-    slider.win.title = `Zeitfenster ${Calc.rangeText(w[0], w[1])}: ziehen zum Verschieben, Kanten für die Länge`;
-    if (state.cmpRange) slider.cmp.title = `Vergleich ${Calc.rangeText(...state.cmpRange)}: ziehen zum Verschieben, Kanten für die Länge`;
+    if (view) slider.view.title = `Sichtbar ${Calc.spanText(view[0], view[1])}: Rahmen ziehen verschiebt, Kanten zoomen. Das Zeitfenster bleibt, wo es ist`;
+    slider.win.title = `Zeitfenster ${Calc.spanText(w[0], w[1])}: ziehen zum Verschieben, Kanten für die Länge`;
+    if (state.cmpRange) slider.cmp.title = `Vergleich ${Calc.spanText(...state.cmpRange)}: ziehen zum Verschieben, Kanten für die Länge`;
     if (slider.drag) showSliderTip();
   }
 
@@ -2874,7 +2874,7 @@
     if (!range) { slider.tip.hidden = true; return; }
     slider.tip.hidden = false;
     slider.tip.className = `time-slider__tip is-${d.what}`;
-    slider.tip.textContent = `${{ cmp: "Vergleich", win: "Zeitfenster", view: "Sichtbar" }[d.what]} ${Calc.rangeText(...range)}`;
+    slider.tip.textContent = `${{ cmp: "Vergleich", win: "Zeitfenster", view: "Sichtbar" }[d.what]} ${Calc.spanText(...range)}`;
     const sc = d.what === "view" ? axisT() : laneScale();
     const center = (sliderPct(range[0], sc) + sliderPct(range[1], sc)) / 2;
     slider.tip.style.left = `${Math.max(0, Math.min(100, center))}%`;
