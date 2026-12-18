@@ -43,6 +43,9 @@
 
   // weight: how a cluster of several activities averages the value ("time": weighted by
   // duration, "mean": plain mean per activity). inverse: smaller is better and goes on top.
+  // trend: how the trend label writes the change per month (default: the metric's unit, one
+  // decimal, with the relative change): unit, scale (unit conversion), rel: false = no percent
+  // (values around zero or on an interval scale like °C).
   const DEFS = {
     hr: {
       label: "Herzfrequenz", short: "HF", metric: "Ø HF", unit: "bpm", axis: "Ø Herzfrequenz (bpm)",
@@ -53,6 +56,7 @@
       label: "Schrittlänge", short: "Schritt", metric: "Schrittlänge", unit: "m", axis: "Schrittlänge (m)",
       get: (r) => positive(r.stride), fmt: f2, axisFmt: f2, inverse: false, weight: "time",
       step: 0.05, pad: 0.02, slowPad: 0.15, minSpan: 0.06,
+      trend: { unit: "cm", scale: 100 },
     },
     cadence: {
       label: "Kadenz", short: "Kadenz", metric: "Kadenz",
@@ -70,6 +74,7 @@
       title: "Relative Leistung: Garmins Leistungszustand, Ø über den Lauf (−20 … +20 gegenüber deinem VO2max-Niveau)",
       get: (r) => finite(r.pc), fmt: signed(f1), axisFmt: signed(f0), inverse: false, weight: "time",
       step: 1, pad: 0.5, slowPad: 3, minSpan: 2,
+      trend: { unit: "Pkt.", rel: false },
     },
     gct: {
       label: "Bodenkontaktzeit", short: "Kontakt", metric: "Bodenkontakt", unit: "ms", axis: "Bodenkontaktzeit (ms)",
@@ -81,6 +86,7 @@
       title: "SWOLF (Swim Golf): Züge plus Sekunden je Bahn, kleiner ist besser",
       get: (r) => positive(r.swolf), fmt: f0, axisFmt: f0, inverse: true, weight: "time",
       step: 1, pad: 1, slowPad: 6, minSpan: 3,
+      trend: { unit: "Pkt." },
     },
     distance: {
       label: "Distanz", short: "Distanz", metric: "Distanz", unit: "km", axis: "Distanz (km)",
@@ -91,6 +97,7 @@
       label: "Dauer", short: "Dauer", metric: "Dauer", unit: "h", axis: "Dauer (h:mm)",
       get: (r) => positive(r.duration), fmt: fmtDuration, axisFmt: fmtDuration, inverse: false, weight: "mean",
       steps: [5, 10, 15, 30, 60, 120, 240], step: 5, pad: 2, slowPad: 20, minSpan: 10,
+      trend: { unit: "min" },
     },
     elevation: {
       label: "Höhenmeter", short: "Höhe", metric: "Höhenmeter", unit: "m", axis: "Höhenmeter (m)",
@@ -102,11 +109,13 @@
       title: "Temperatur: Mittel aus Min und Max des Uhrsensors (am Handgelenk oft etwas zu warm)",
       get: (r) => finite(r.temp), fmt: f1, axisFmt: f0, inverse: false, weight: "mean",
       step: 1, pad: 1, slowPad: 5, minSpan: 3,
+      trend: { rel: false },
     },
     load: {
       label: "Trainingsbelastung", short: "Last", metric: "Belastung", unit: "", axis: "Trainingsbelastung",
       get: (r) => positive(r.load), fmt: f0, axisFmt: f0, inverse: false, weight: "mean",
       step: 5, pad: 3, slowPad: 40, minSpan: 10,
+      trend: { unit: "Pkt." },
     },
   };
 
@@ -134,6 +143,7 @@
       fmt: d.fmt, axisFmt: d.axisFmt, inverse: d.inverse,
       step: d.step, pad: d.pad, slowPad: d.slowPad, minSpan: d.minSpan, steps: d.steps || null,
       metricKey: key,
+      trend: Object.assign({ unit: d.unitBy ? d.unitBy[sport] || "" : d.unit, scale: 1, rel: true }, d.trend || {}),
     });
   }
 

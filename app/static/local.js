@@ -27,7 +27,12 @@
   // v1: runs only. v2: runs, rides and swims ({sport}), zones per sport ({run, bike, swim}).
   // v3: plus Garmin's VO2max, training effect, training load and elevation per activity.
   // v4: plus Garmin's seconds per HR zone (zone_s) for the intensity distribution.
-  const DATA_VERSION = 6; // 5: calories, max HR, cadence, stride, power, SWOLF; 6: multisport race parts (one full re-sync)
+  // 5: calories, max HR, cadence, stride, power, SWOLF; 6: multisport race parts (one full re-sync);
+  // 7: ground contact time and temperature (one full re-sync, see normalizeData).
+  const DATA_VERSION = 7;
+  // Data of these versions stays (runs, Leistungszustand) but is marked incomplete: the next sync
+  // is a full one and fills in the values added since (an incremental one only sees recent runs).
+  const RESYNC_FROM = [6];
 
   function validMaxHr(value) {
     const n = Math.round(Number(value));
@@ -109,7 +114,9 @@
   }
 
   function normalizeData(raw) {
-    if (!raw || typeof raw !== "object" || raw.v !== DATA_VERSION) return emptyData();
+    if (!raw || typeof raw !== "object") return emptyData();
+    if (RESYNC_FROM.includes(raw.v)) raw = Object.assign({}, raw, { v: DATA_VERSION, complete: false });
+    if (raw.v !== DATA_VERSION) return emptyData();
     const runs = Array.isArray(raw.runs) ? raw.runs.filter((r) => isRun(r) && SPORTS.includes(r.sport)) : [];
     const zones = raw.zones && typeof raw.zones === "object" && !Array.isArray(raw.zones.floors) ? raw.zones : null;
     const device = typeof raw.device === "string" && raw.device ? raw.device.slice(0, 60) : null;

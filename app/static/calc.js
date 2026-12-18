@@ -559,15 +559,27 @@
 
   // Trend per month (30 days) as text: pace-like units in seconds ("−4 s/km pro Monat"), speeds
   // with one decimal ("+0,3 km/h pro Monat"). slope: y per ms; unit: the sport's axis unit.
-  function slopeText(slope, inverse, unit) {
+  // Trend label: change per month, absolute in the metric's unit and, given `base` (the trend's
+  // value at the window end), relative in percent: "−4 s/km · −1,2 % pro Monat". Decimals follow
+  // the size (12 / 3,4 / 0,04), so a slow trend does not read as ±0.
+  // opts: base, scale (unit conversion for the absolute part, e.g. m -> cm).
+  function slopeText(slope, inverse, unit, opts = {}) {
     const perMonth = slope * 30 * DAY;
+    const num = (v) => {
+      const a = Math.abs(v);
+      const d = a >= 10 ? 0 : a >= 1 ? 1 : 2;
+      const text = new Intl.NumberFormat("de-DE", { minimumFractionDigits: d, maximumFractionDigits: d }).format(a);
+      return `${/[1-9]/.test(text) ? (v > 0 ? "+" : "−") : "±"}${text}`;
+    };
+    let abs;
     if (inverse && /^min\//.test(unit)) { // paces in seconds; other "smaller is better" values as they are
       const sec = Math.round(perMonth * 60);
-      const per = unit.replace(/^min\//, "");
-      return `${sec > 0 ? "+" : sec < 0 ? "−" : "±"}${Math.abs(sec)} s/${per} pro Monat`;
+      abs = `${sec > 0 ? "+" : sec < 0 ? "−" : "±"}${Math.abs(sec)} s/${unit.replace(/^min\//, "")}`;
+    } else {
+      abs = `${num(perMonth * (opts.scale || 1))}${unit ? ` ${unit}` : ""}`;
     }
-    const v = n1.format(Math.abs(perMonth));
-    return `${perMonth > 0 && v !== "0,0" ? "+" : perMonth < 0 && v !== "0,0" ? "−" : "±"}${v}${unit ? ` ${unit}` : ""} pro Monat`;
+    const rel = Number.isFinite(opts.base) && Math.abs(opts.base) > 1e-9 ? ` · ${num((perMonth / Math.abs(opts.base)) * 100)} %` : "";
+    return `${abs}${rel} pro Monat`;
   }
 
   // A view set by hand that must show `need` [a, b]: moved just far enough (and widened only if

@@ -371,10 +371,18 @@ test("analysis: Theil-Sen ignores an outlier, rolling median, slope texts", () =
   assert.equal(curve[curve.length - 1][1], 5.25);
   // -4 s/km per month for pace, +0,3 km/h for speed.
   assert.equal(C.slopeText(-4 / 60 / (30 * DAY), true, "min/km"), "−4 s/km pro Monat");
-  assert.equal(C.slopeText(0.3 / (30 * DAY), false, "km/h"), "+0,3 km/h pro Monat");
+  assert.equal(C.slopeText(0.3 / (30 * DAY), false, "km/h"), "+0,30 km/h pro Monat");
   assert.equal(C.slopeText(0, true, "min/100 m"), "±0 s/100 m pro Monat");
   assert.equal(C.slopeText(-3 / (30 * DAY), true, "ms"), "−3,0 ms pro Monat"); // smaller is better, not a pace
   assert.equal(C.slopeText(1 / (30 * DAY), false, ""), "+1,0 pro Monat");
+  assert.equal(C.slopeText(0.04 / (30 * DAY), false, "bpm", { base: 140 }), "+0,04 bpm · +0,03 % pro Monat");
+  assert.equal(C.slopeText(12 / (30 * DAY), false, "m"), "+12 m pro Monat");
+  // With the trend's level: relative change too; scale converts the unit of the absolute part.
+  assert.equal(C.slopeText(-4 / 60 / (30 * DAY), true, "min/km", { base: 5 }), "−4 s/km · −1,3 % pro Monat");
+  assert.equal(C.slopeText(-3 / (30 * DAY), true, "ms", { base: 250 }), "−3,0 ms · −1,2 % pro Monat");
+  assert.equal(C.slopeText(0.004 / (30 * DAY), false, "cm", { base: 1.1, scale: 100 }), "+0,40 cm · +0,36 % pro Monat");
+  assert.equal(C.slopeText(0.00001 / (30 * DAY), false, "W", { base: 250 }), "±0,00 W · ±0,00 % pro Monat");
+  assert.equal(C.slopeText(1 / (30 * DAY), false, "Pkt.", { base: 0 }), "+1,0 Pkt. pro Monat"); // no level: no percent
 });
 
 test("fitRange pads 5 % at the visual top and 10 % at the bottom", () => {

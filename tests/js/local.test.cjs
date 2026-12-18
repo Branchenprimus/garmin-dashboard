@@ -54,15 +54,20 @@ test("stored data is validated", () => {
   assert.deepEqual(L.normalizeData({ v: 3, runs: [{ id: "1", start: "x", sport: "run" }] }), L.emptyData()); // without zone times
   assert.deepEqual(L.normalizeData({ v: 4, runs: [{ id: "1", start: "x", sport: "run" }] }), L.emptyData()); // without calories, cadence ...
   const d = L.normalizeData({
-    v: 6,
+    v: 7,
     runs: [{ id: "1", start: "x", sport: "run" }, { id: "3", start: "x", sport: "bike" }, { id: "4", start: "x" }, null, { id: 2 }],
     zones: { run: { floors: [1, 2, 3, 4, 5] } },
     complete: true,
   });
   assert.deepEqual(d.runs.map((r) => r.id), ["1", "3"]);
   assert.deepEqual(d.zones.run.floors, [1, 2, 3, 4, 5]);
-  assert.equal(L.normalizeData({ v: 6, zones: { floors: [1, 2, 3, 4, 5] } }).zones, null); // flat zones
+  assert.equal(L.normalizeData({ v: 7, zones: { floors: [1, 2, 3, 4, 5] } }).zones, null); // flat zones
   assert.equal(d.complete, true);
+  // v6 (before ground contact time): runs and Leistungszustand stay, the next sync is a full one.
+  const old = L.normalizeData({ v: 6, runs: [{ id: "1", start: "x", sport: "run", pc: 2.5 }], complete: true });
+  assert.equal(old.v, 7);
+  assert.equal(old.complete, false);
+  assert.equal(old.runs[0].pc, 2.5);
   assert.equal(L.keyHint(" abcdef123456 "), "…3456");
 });
 

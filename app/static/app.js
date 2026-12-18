@@ -7,7 +7,7 @@
   const STORAGE_KEY = "laufanalyse.view";
   const SAVE_DELAY_MS = 300;
   const WHEEL_ZOOM_RATE = 0.01; // zoom factor = exp(delta * rate)
-  const WHEEL_ZOOM_MAX = 40; // per frame: one mouse-wheel notch (~100) zooms at most ~1.5x
+  const WHEEL_ZOOM_MAX = 12; // per frame: one mouse-wheel notch (~100) zooms at most ~1.13x
   const GARMIN_ACTIVITY_URL = "https://connect.garmin.com/app/activity/";
   const OPEN_ALL_WITHOUT_ASKING = 10;
   const SYNC_CHECK_MS = 60 * 1000; // how often the page checks whether an auto-sync is due
@@ -2905,7 +2905,7 @@
         bands.forEach((band, z) => {
           if (state.zonesOff.has(z)) return;
           const rs = runs.filter((r) => RunCluster.bandIndex(r.hr, bands) === z);
-          out.push({ key: `${k}-z${z}`, color: zoneColor(z), runs: rs, axis: li, lineId: `line-${k}-z${z}`, inverse: lane.info.inverse, unit: lane.info.unit, fmt: lane.info.fmt });
+          out.push({ key: `${k}-z${z}`, color: zoneColor(z), runs: rs, axis: li, lineId: `line-${k}-z${z}`, inverse: lane.info.inverse, unit: lane.info.unit, fmt: lane.info.fmt, trend: trendOpts(lane.info) });
         });
       });
       return out;
@@ -2913,9 +2913,19 @@
     state.bands.forEach((band, i) => {
       if (state.hiddenBands.has(band.key)) return;
       const rs = state.filtered.filter((r) => RunCluster.bandIndex(r.hr, state.bands) === i);
-      out.push({ key: band.key, color: bandColor(band), runs: rs, axis: 0, lineId: `line-${band.key}`, inverse: sp().inverse, unit: sp().unit, fmt: sp().fmt });
+      out.push({ key: band.key, color: bandColor(band), runs: rs, axis: 0, lineId: `line-${band.key}`, inverse: sp().inverse, unit: sp().unit, fmt: sp().fmt, trend: trendOpts(sp()) });
     });
     return out;
+  }
+
+  // How a metric's trend label is written (Metrics.info sets it; the sport's own speed: its unit).
+  function trendOpts(info) {
+    return info.trend || { unit: info.unit, scale: 1, rel: true };
+  }
+
+  function trendText(line, b, at) {
+    const t = b.trend;
+    return Calc.slopeText(line.slope, b.inverse, t.unit, { scale: t.scale, base: t.rel ? line.at(at) : null });
   }
 
   function updateAnalysis() {
@@ -2948,7 +2958,7 @@
       series.push(Object.assign({
         id: fid, type: "line", data: [[winEnd, line.at(winEnd)], [end, line.at(end)]], z: 4, silent: true, symbol: "none",
         lineStyle: { color: b.color, width: 2, opacity: 0.8, type: [2, 4], cap: "round" }, emphasis: { disabled: true }, animation: false,
-        endLabel: { show: true, formatter: Calc.slopeText(line.slope, b.inverse, b.unit), color: b.color, fontSize: 11, fontWeight: 600, backgroundColor: theme.surface, borderRadius: 4, padding: [2, 5], align: "right", verticalAlign: "bottom", offset: [-4, -6] },
+        endLabel: { show: true, formatter: trendText(line, b, winEnd), color: b.color, fontSize: 11, fontWeight: 600, backgroundColor: theme.surface, borderRadius: 4, padding: [2, 5], align: "right", verticalAlign: "bottom", offset: [-4, -6] },
       }, axes));
     }
     for (const id of anaIds) {
@@ -2969,13 +2979,26 @@
     if (offs.size) chart.setOption({ series: [...offs].map(([id, dy]) => ({ id, endLabel: { offset: [-4, dy] } })) }, { silent: true, lazyUpdate: true });
   }
 
+  // Pixel of a label's line end. From the y range just fitted (fitCur): the axes are set with
+  // lazyUpdate, so convertToPixel would still see the previous range (another metric's values
+  // put the labels far outside the plot, where they are clipped).
+  function trendLabelY(l) {
+    const range = fitCur && fitCur[l.axis];
+    const g = chart.getModel().getComponent("grid", l.axis);
+    const r = g && g.coordinateSystem && g.coordinateSystem.getRect();
+    if (!range || !r || !(range[1] > range[0])) return chart.convertToPixel({ yAxisIndex: l.axis }, l.y);
+    const inverse = isLanes() ? state.lanes[l.axis] && state.lanes[l.axis].info.inverse : sp().inverse;
+    const f = (l.y - range[0]) / (range[1] - range[0]);
+    return r.y + (inverse ? f : 1 - f) * r.height;
+  }
+
   function trendLabelOffsets() {
     const out = new Map();
     if (!trendLabels.length || !chart) return out;
     const GAP = 19; // label height + 1
     const byAxis = new Map();
     for (const l of trendLabels) {
-      const py = chart.convertToPixel({ yAxisIndex: l.axis }, l.y);
+      const py = trendLabelY(l);
       if (!Number.isFinite(py)) continue;
       if (!byAxis.has(l.axis)) byAxis.set(l.axis, []);
       byAxis.get(l.axis).push({ id: l.id, py });

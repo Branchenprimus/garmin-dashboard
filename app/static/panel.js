@@ -26,8 +26,10 @@
   let maxCache = 0; // during a drag: measured once at its start
   function maxWidth() {
     if (maxCache) return maxCache;
-    const cluster = stage.children[1] ? stage.children[1].getBoundingClientRect().width : 52;
-    return Math.max(MIN_W, stage.getBoundingClientRect().width - cluster - MIN_CHART_W);
+    // The fixed columns beside the chart (metrics bar on the left, cluster bar on the right).
+    let fixed = 0;
+    for (const side of stage.querySelectorAll(":scope > .metrics, :scope > .cluster")) fixed += side.getBoundingClientRect().width;
+    return Math.max(MIN_W, stage.getBoundingClientRect().width - fixed - MIN_CHART_W);
   }
 
   let width = DEFAULT_W;
