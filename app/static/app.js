@@ -2310,7 +2310,13 @@
 
     buildLevels();
     document.addEventListener("keydown", onLevelKey);
-    el.reset.addEventListener("click", resetView);
+    // Reset also reloads the page (Jan's wish): the reset view is saved first, so the page comes
+    // back in it, with fresh scripts and data.
+    el.reset.addEventListener("click", () => {
+      resetView();
+      saveView();
+      location.reload();
+    });
     for (const button of el.sports.querySelectorAll("[data-sport]")) {
       button.addEventListener("click", () => setSport(button.dataset.sport));
     }
@@ -2604,8 +2610,16 @@
   }
 
   // The window or comparison moved: a view set by hand follows just far enough to show them.
+  // Dragging the active window by hand pins the view (Jan: the lower handle stays put): the plot
+  // and its frame don't follow the window; presets, blocks, sport and reset release it.
+  let pinnedView = null;
+  function pinView() {
+    if (!viewManual && view) viewManual = view.slice();
+    pinnedView = viewManual;
+  }
+
   function keepInView() {
-    if (!viewManual) return;
+    if (!viewManual || viewManual === pinnedView) return;
     viewManual = Calc.keepVisible(viewManual, Calc.viewRange(windowT(), state.cmpRange, axisT()), axisT());
   }
 
@@ -3737,6 +3751,7 @@
       const start = Math.max(lo, Math.min(hi - span, a));
       const pct = (t) => ((t - lo) / (hi - lo)) * 100;
       movedByHand();
+      pinView();
       setWindowPct([pct(start), pct(start + span)]);
       return [start, start + span];
     },
