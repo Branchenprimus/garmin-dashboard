@@ -434,9 +434,11 @@
 
   // The metrics of the plot's left bar -> their figures here, shown on top as "Im Diagramm".
   const METRIC_FIGURES = {
-    speed: ["paceAvg"], hr: ["hrAvg"], stride: ["stride"], cadence: ["cadence"], power: ["power"], pc: ["pc"],
+    speed: ["paceAvg", "weightAvg"], hr: ["hrAvg"], stride: ["stride"], cadence: ["cadence"], power: ["power"], pc: ["pc"],
     gct: ["gct"], swolf: ["swolf"], distance: ["kmAvg"], duration: ["durationAvg"], elevation: ["climbPerKm"],
     temp: ["temp"], load: ["load"],
+    // Körper: "speed" is the weight (paceAvg does not exist there).
+    bodyFat: ["bodyFatAvg"], kcal: ["kcalAvg"], protein: ["proteinAvg"], carbs: ["carbsAvg"], fat: ["fatAvg"],
   };
   let plotMetrics = [];
 

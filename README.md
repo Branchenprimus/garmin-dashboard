@@ -36,12 +36,28 @@ Hinweisseite (403), die API antwortet mit 403.
 - `robots.txt` verbietet alles, `X-Robots-Tag: noindex, nofollow` an jeder Antwort.
 - Jede Person trägt im Setup ihren eigenen Garmin-Schlüssel ein; Daten bleiben in ihrem Browser.
 
+## Körperdaten
+
+Die Daten kommen nicht von Garmin, sondern vom eigenen Health-Empfänger (z. B. auf dem Pi:
+Waage per Bluetooth, Kalorien und Makros per iOS-Kurzbefehl). In den Einstellungen unter
+„Körperdaten“ Adresse und **Lese-Token** eintragen; beides bleibt nur im Browser, der Browser
+holt die Daten direkt (`GET`, `Authorization: Bearer <token>`), dieser Server sieht sie nie.
+
+- Antwort: `{"days": [{"date": "2026-12-18", "weight_kg": 92.4, "body_fat_pct": 20.1,
+  "kcal": 2450, "protein_g": 160, "carbs_g": 260, "fat_g": 75}]}`; fehlende Werte weglassen.
+- Der Empfänger muss CORS für die App-Adresse erlauben (`Access-Control-Allow-Origin`,
+  `Access-Control-Allow-Headers: Authorization`).
+- Die Content Security Policy lässt nur Quellen aus `BODY_SOURCE_ORIGINS` zu
+  (Leerzeichen- oder Komma-getrennt, z. B. `https://health.example.org`); ohne die Variable
+  kann der Browser keine Körperdaten laden.
+
 ## Diagramm
 
 | Bedienelement | Wirkung |
 | --- | --- |
 | Lauf / Rad / Schwimmen (oben, neben dem Status) | schaltet die Sportart um. Alle Sportarten sind schon geladen, das Umschalten zeichnet nur neu. Zeitfenster, HF-Filter, Cluster-Stufe und ausgeblendete Zonen gelten für alle; den Achsenbereich (Pace/Tempo) merkt sich jede Sportart selbst |
 | Triathlon (vierter Knopf, ab zwei Sportarten mit Aktivitäten) | Gesamtbild: Schwimmen, Rad und Laufen als drei Bahnen untereinander, jede mit eigener y-Achse, gemeinsame Zeitachse, Zoom und Voreinstellungen. Farbe = HF-Zone, jede Sportart nach ihren eigenen Garmin-Zonen (ohne Garmin-Zonen aus der max. HF); die Zonen oben rechts sind zugleich Filter (Klick blendet eine Zone in allen Bahnen aus). Die Leisten unter dem Diagramm zeigen **Stunden** statt km, jeder Block nach Sportart geteilt (Farben in der Legende oben). Ohne y-Zoom; Wettkämpfe, die als eine Multisport-Aktivität aufgezeichnet sind, erscheinen als ihre Schwimm-, Rad- und Laufteile (Wechsel fallen weg) |
+| Körper (fünfter Knopf, Waage) | Gewicht und Ernährung, eine Zeile je Tag: Punkte = Gewicht, linke Leiste Gewicht, Körperfett, Kalorien, Protein, Kohlenhydrate (KH), Fett (Umschalt+Klick stapelt sie wie bei den Sportarten). Leisten unter dem Diagramm: Ø kcal je erfasstem Tag der Woche, des Monats usw. Cluster = Mittel über n Tage, Trend, Voreinstellungen und „Entwicklung“ (Ø Gewicht, Ø Körperfett, Tage gewogen, Ø Kalorien und Makros, Tage erfasst) wie überall. Tastatur: K. Der Knopf erscheint nur, wenn Körperdaten da sind (eigene Quelle, sonst bei den Demodaten Beispieltage) |
 | Ziehen im Diagramm | verschiebt Datum und Pace 1:1 mit der Maus (wie Trading-Charts) |
 | Touchpad zwei Finger / Mausrad | hoch/runter verschiebt die Pace-Achse, links/rechts (bzw. Shift+Mausrad) die Zeitachse |
 | Touchpad-Pinch / Strg+Mausrad / Cmd+Mausrad | ändert die Größe des Zeitfensters um den Cursor; mit Shift die Pace-Achse (Touchscreen-Pinch zoomt wie bisher beide Achsen). Safari-Gesten werden ebenfalls ausgewertet; `#debug-wheel` an der URL zeigt die rohen Wheel-Events zur Fehlersuche |

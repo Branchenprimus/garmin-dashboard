@@ -96,7 +96,7 @@
   }
 
   const PRESET_KEYS = { g: "all", j: "year", q: "quarter", m: "month", w: "week" };
-  const SPORT_KEYS = { l: "run", r: "bike", s: "swim", t: "tri" };
+  const SPORT_KEYS = { l: "run", r: "bike", s: "swim", t: "tri", k: "body" };
   const PANEL_KEYS = { e: "open-insights", x: "open-export", ",": "open-settings" };
 
   function presetStep(dir) {

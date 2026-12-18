@@ -253,6 +253,7 @@
       ],
     }] : [];
     if (sport === "tri") return triDefinitions(tri, weeks, total, perWeek, intensityGroup);
+    if (sport === "body") return bodyDefinitions();
     const groups = [
       { key: "efficiency", title: "Effizienz", figures: efficiency },
       {
@@ -412,6 +413,48 @@
           },
           ...sessionsPer,
           ...breakPer,
+        ],
+      },
+    ];
+  }
+
+  // Körper tab: rows are days (weight from the scale, kcal and macros from the food log). Means
+  // over the days that have the value; the scatter is the day-to-day scatter.
+  function bodyDefinitions() {
+    const vals = (k) => (rs) => rs.map((r) => r[k]).filter(has);
+    const avg = (key, label, k, format, unit, better, hint) => ({
+      key, label, hint: hint || null, format, unit, better, delta: "abs", zero: false, needs: k,
+      value: (rs) => mean(vals(k)(rs)), samples: vals(k),
+    });
+    // Share of the period's days (up to now) with a value: how complete the log is.
+    const share = (k) => (rs, a, b) => {
+      const days = Math.max(1, Math.round((Math.min(b, Date.now()) - a) / DAY));
+      return Math.min(100, (100 * rs.filter((r) => has(r[k])).length) / days);
+    };
+    const weekShares = (k) => (rs, a, b) => {
+      const out = [];
+      for (let w = a; w + WEEK / 2 <= b; w += WEEK) out.push(share(k)(rs.filter((r) => r.t >= w && r.t < w + WEEK), w, Math.min(b, w + WEEK)));
+      return out;
+    };
+    return [
+      {
+        key: "body",
+        title: "Körper",
+        figures: [
+          avg("weightAvg", "Ø Gewicht", "weight", "num1", "kg", "down"),
+          avg("bodyFatAvg", "Ø Körperfett", "bodyFat", "num1", "%", "down", "Körperfett laut Waage bzw. Health"),
+          { key: "weighDays", label: "Tage gewogen", format: "pct", better: "up", delta: "abs", zero: true, needs: "weight", value: share("weight"), samples: weekShares("weight") },
+        ],
+      },
+      {
+        key: "food",
+        title: "Ernährung",
+        figures: [
+          avg("kcalAvg", "Ø Kalorien je Tag", "kcal", "num0", "kcal", "none", "gegessen laut Ernährungstagebuch, Mittel der erfassten Tage"),
+          avg("proteinAvg", "Ø Protein je Tag", "protein", "num0", "g", "none"),
+          avg("carbsAvg", "Ø Kohlenhydrate je Tag", "carbs", "num0", "g", "none"),
+          avg("fatAvg", "Ø Fett je Tag", "fat", "num0", "g", "none"),
+          { key: "logDays", label: "Tage erfasst", format: "pct", better: "up", delta: "abs", zero: true, needs: "kcal", value: share("kcal"), samples: weekShares("kcal") },
         ],
       },
     ];
@@ -683,7 +726,7 @@
 
     // The card: split per bin (same bins as the sparklines), window, comparison, and how many
     // activities in the window have zone times (older devices or swims may lack them).
-    let intensityCard = { hidden: !garminZones ? "own-zones" : "no-data" };
+    let intensityCard = sport === "body" ? null : { hidden: !garminZones ? "own-zones" : "no-data" };
     if (withIntensity) {
       intensityCard = {
         hidden: null,
