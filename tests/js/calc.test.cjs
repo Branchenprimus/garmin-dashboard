@@ -417,3 +417,25 @@ test("hueRamp: a grey stop (Garmin Z1) only gains colour towards its neighbour",
     assert.ok(cb >= cg && cg >= cr, c); // on the way to blue, never over red/magenta
   }
 });
+
+test("bar double click: half around the clicked day, again = back; moved = old length at the middle", () => {
+  const B = [0, 1000 * DAY];
+  const z = C.zoomBar([100 * DAY, 500 * DAY], 200 * DAY, null, B, 7 * DAY);
+  closeAll(z.range, [150 * DAY, 350 * DAY]); // 200 stays at a quarter of the bar
+  closeAll(C.zoomBar(z.range, 0, z.memo, B, 7 * DAY).range, [100 * DAY, 500 * DAY]);
+  const moved = C.shiftBar(z.range, 700 * DAY, B); // length kept, stops at the end
+  closeAll(moved, [800 * DAY, 1000 * DAY]);
+  const out = C.zoomBar(moved, 0, z.memo, B, 7 * DAY);
+  closeAll(out.range, [600 * DAY, 1000 * DAY]);
+  assert.equal(out.memo, null);
+  // Resized since: zooms in again; at the minimum nothing happens.
+  const again = C.zoomBar([0, 100 * DAY], 50 * DAY, z.memo, B, 7 * DAY);
+  closeAll(again.range, [25 * DAY, 75 * DAY]);
+  closeAll(C.zoomBar([0, 7 * DAY], 3 * DAY, null, B, 7 * DAY).range, [0, 7 * DAY]);
+  closeAll(C.zoomBar([0, 10 * DAY], 0, null, B, 7 * DAY).range, [0, 7 * DAY]);
+});
+
+test("bar wheel: a bar as long as the lane stays put", () => {
+  closeAll(C.shiftBar([0, 10], 5, [0, 10]), [0, 10]);
+  closeAll(C.shiftBar([2, 4], -5, [0, 10]), [0, 2]);
+});

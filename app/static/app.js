@@ -2785,6 +2785,74 @@
   }
 
 
+  // ---- Bars in the time lanes (here and in "Entwicklung"): double click zooms, wheel moves ----
+  // bar: { node, track (the lane's element, for its width), current() -> [a, b] | null,
+  // scale() -> the lane's [lo, hi], bounds() -> [lo, hi], min, apply([a, b], final, resize) }.
+  // Double click: half the length around the clicked day, again = back (Calc.zoomBar).
+  // -> { shift(px) }: the wheel over the lane moves the bar (px as on the lane).
+  const BAR_GLIDE_MS = 220;
+  function bindBar(bar) {
+    let memo = null;
+    let anim = 0;
+    let px = 0;
+    let frame = 0;
+    const glide = (from, to) => {
+      cancelAnimationFrame(anim);
+      if (reduceMotion()) { bar.apply(to, true, true); return; }
+      const t0 = performance.now();
+      const step = (now) => {
+        const f = Math.min(1, (now - t0) / BAR_GLIDE_MS);
+        const e = 1 - (1 - f) ** 3;
+        bar.apply([from[0] + (to[0] - from[0]) * e, from[1] + (to[1] - from[1]) * e], f === 1, true);
+        anim = f < 1 ? requestAnimationFrame(step) : 0;
+      };
+      anim = requestAnimationFrame(step);
+    };
+    bar.node.addEventListener("dblclick", (e) => {
+      const range = bar.current();
+      if (!range) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const box = bar.track.getBoundingClientRect();
+      const sc = bar.scale();
+      const at = sc[0] + ((e.clientX - box.left) / Math.max(1, box.width)) * (sc[1] - sc[0]);
+      const z = Calc.zoomBar(range, at, memo, bar.bounds(), bar.min);
+      memo = z.memo;
+      if (z.range[0] !== range[0] || z.range[1] !== range[1]) glide(range, z.range);
+    });
+    const flush = () => {
+      frame = 0;
+      const range = bar.current();
+      const width = bar.track.clientWidth;
+      if (!range || !width || !px) { px = 0; return; }
+      const sc = bar.scale();
+      const to = Calc.shiftBar(range, (px * (sc[1] - sc[0])) / width, bar.bounds());
+      px = 0;
+      if (to[0] !== range[0]) bar.apply(to, true, false);
+    };
+    return {
+      shift(d) {
+        cancelAnimationFrame(anim);
+        px += d;
+        if (!frame) frame = requestAnimationFrame(flush);
+      },
+    };
+  }
+
+  // Wheel over a lane: horizontal or vertical scroll moves the bar the lane picks (pick(e) -> bar).
+  // Pinch (ctrl/meta) stays with onWheel, which keeps the browser from zooming the page.
+  function bindLaneWheel(lane, pick) {
+    lane.addEventListener("wheel", (e) => {
+      if (e.ctrlKey || e.metaKey) return;
+      const mode = e.deltaMode;
+      const bar = pick(e);
+      if (!bar) return;
+      e.preventDefault();
+      const unit = mode === 1 ? 16 : mode === 2 ? lane.clientWidth : 1;
+      bar.shift((e.deltaX || e.deltaY) * unit);
+    }, { passive: false });
+  }
+
   // ---- Time slider below the plot: the whole axis, window band, comparison band ----
 
   const slider = {
@@ -2861,9 +2929,9 @@
     place(slider.win, w);
     place(slider.cmp, state.cmpRange);
     if (view) place(slider.view, view, axisT());
-    if (view) slider.view.title = `Sichtbar ${Calc.spanText(view[0], view[1])}: Rahmen ziehen verschiebt, Kanten zoomen. Das Zeitfenster bleibt, wo es ist`;
-    slider.win.title = `Zeitfenster ${Calc.spanText(w[0], w[1])}: ziehen zum Verschieben, Kanten für die Länge`;
-    if (state.cmpRange) slider.cmp.title = `Vergleich ${Calc.spanText(...state.cmpRange)}: ziehen zum Verschieben, Kanten für die Länge`;
+    if (view) slider.view.title = `Sichtbar ${Calc.spanText(view[0], view[1])}: Rahmen ziehen verschiebt, Kanten zoomen. Doppelklick halbiert, nochmal zurück; Mausrad verschiebt. Das Zeitfenster bleibt, wo es ist`;
+    slider.win.title = `Zeitfenster ${Calc.spanText(w[0], w[1])}: ziehen zum Verschieben, Kanten für die Länge. Doppelklick halbiert, nochmal zurück; Mausrad verschiebt`;
+    if (state.cmpRange) slider.cmp.title = `Vergleich ${Calc.spanText(...state.cmpRange)}: ziehen zum Verschieben, Kanten für die Länge. Doppelklick halbiert, nochmal zurück; Mausrad verschiebt`;
     if (slider.drag) showSliderTip();
   }
 
@@ -2951,6 +3019,27 @@
     slider.win.addEventListener("keydown", keys("win"));
     slider.cmp.addEventListener("keydown", keys("cmp"));
     slider.view.addEventListener("keydown", keys("view"));
+    // Double click zooms the bar, the wheel over its lane moves it (upper lane: the window,
+    // over the comparison band: the comparison; lower lane: the visible part).
+    const bars = {};
+    for (const what of ["win", "cmp", "view"]) {
+      bars[what] = bindBar({
+        node: slider[what],
+        track: slider.root,
+        current: () => (state.bounds ? rangeOf(what) : null),
+        scale: () => (what === "view" ? axisT() : laneScale()),
+        bounds: () => (what === "view" ? axisT() : state.bounds.t),
+        min: MIN,
+        apply: (r, final, resize) => apply(what, r, final, resize),
+      });
+    }
+    const UPPER_LANE = 38; // px: the window lane is 34 high, the frame's lane starts at 42
+    bindLaneWheel(slider.root, (e) => {
+      if (!state.bounds || slider.drag) return null;
+      if (!slider.cmp.hidden && slider.cmp.contains(e.target)) return bars.cmp;
+      const y = e.clientY - slider.root.getBoundingClientRect().top;
+      return y < UPPER_LANE ? bars.win : view ? bars.view : null;
+    });
   }
   bindSlider();
 
@@ -3372,6 +3461,8 @@
     // The plot's visible part [a, b] (ms); setView moves it like the frame under the plot.
     get view() { return view ? view.slice() : null; },
     setView: (v) => { if (chart && state.bounds) setViewManual(v); },
+    // The lanes in "Entwicklung" zoom and move their bars like the slider under the plot.
+    bindBar, bindLaneWheel,
     onViewFrame: (fn) => viewFrameListeners.add(fn),
     // Input for the trends panel: the current sport's activities and time window.
     // Sets the time window by dates (from the trends timeline), clamped to the axis like the slider.
