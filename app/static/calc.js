@@ -700,11 +700,43 @@
     return [a, b];
   }
 
+  // --- Bars in the time lanes (view frame, window, comparison): double click and wheel ---
+
+  // Double click on a bar: in = half its length around the clicked time `at` (at least `min`);
+  // the same double click again (bar unchanged since, or only moved) = out to the length before.
+  // memo: what the last zoom-in left ({ from, to }) or null. -> { range, memo }
+  function zoomBar(range, at, memo, bounds, min, factor = 0.5) {
+    const [a, b] = range;
+    const len = b - a;
+    const tol = (x) => Math.max(DAY / 2, x * 0.02);
+    if (memo && Math.abs(len - (memo.to[1] - memo.to[0])) <= tol(len)) {
+      // Not moved: exactly back; moved: the old length around the current middle.
+      if (Math.abs(a - memo.to[0]) <= tol(len)) return { range: memo.from.slice(), memo: null };
+      const l = Math.min(memo.from[1] - memo.from[0], bounds[1] - bounds[0]);
+      const s = Math.min(bounds[1] - l, Math.max(bounds[0], (a + b) / 2 - l / 2));
+      return { range: [s, s + l], memo: null };
+    }
+    const l = Math.max(min, len * factor);
+    if (l >= len) return { range: range.slice(), memo: null };
+    const x = Math.min(b, Math.max(a, at));
+    const s = x - (x - a) * (l / len);
+    const out = [s, s + l];
+    return { range: out, memo: { from: range.slice(), to: out } };
+  }
+
+  // Wheel over a lane: the bar moves by dt (ms), length kept, inside bounds.
+  function shiftBar(range, dt, bounds) {
+    const len = range[1] - range[0];
+    if (len >= bounds[1] - bounds[0]) return range.slice();
+    const s = Math.min(bounds[1] - len, Math.max(bounds[0], range[0] + dt));
+    return [s, s + len];
+  }
+
   const api = {
     DAY, MONTHS, fmtPace, windowValues, pctOf, quantile, stripRef, yearRef, computeBounds, rebaseWindow,
     pickPace, optionalNumber, parseRuns, outliers, stripRows, symbolSize, hexToRgb, rampAt, hueRamp, volumeColor,
     shiftUnit, blockRange, presetEnd, canStep, quarterName, blockLabel, blockLabelShort,
-    show, changeText, binText, hoverText, lanes, sportHours, hoursText, monthTicks, pillLayout, rangeText, weeksText, spanText, viewRange, axisRange, followView, keepVisible, theilSen, rollingMedian, slopeText, median, fitRange, fitTrend, forecast,
+    show, changeText, binText, hoverText, lanes, sportHours, hoursText, monthTicks, pillLayout, rangeText, weeksText, spanText, viewRange, axisRange, followView, keepVisible, theilSen, rollingMedian, slopeText, median, fitRange, fitTrend, forecast, zoomBar, shiftBar,
   };
   if (typeof module === "object" && module.exports) {
     module.exports = api;
