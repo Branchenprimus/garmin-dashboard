@@ -7,7 +7,7 @@
   const STORAGE_KEY = "laufanalyse.view";
   const SAVE_DELAY_MS = 300;
   const WHEEL_ZOOM_RATE = 0.01; // zoom factor = exp(delta * rate)
-  const WHEEL_ZOOM_MAX = 40; // per frame: one mouse-wheel notch (~100) zooms at most ~1.5x
+  const WHEEL_ZOOM_MAX = 12; // per frame: one mouse-wheel notch (~100) zooms ~1.13x; pinch stays smooth
   const GARMIN_ACTIVITY_URL = "https://connect.garmin.com/app/activity/";
   const OPEN_ALL_WITHOUT_ASKING = 10;
   const SYNC_CHECK_MS = 60 * 1000; // how often the page checks whether an auto-sync is due
