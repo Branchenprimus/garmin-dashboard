@@ -42,6 +42,7 @@ class FakeGarmin:
     def __init__(self, activities: list[dict]):
         self.activities = sorted(activities, key=lambda a: a["startTimeLocal"], reverse=True)
         self.details: dict[str, dict] = {}
+        self.streams: dict[str, dict | int] = {}
         self.token_requests = 0
         self.search_params: list[dict] = []
         self.token_status = 200
@@ -77,6 +78,11 @@ class FakeGarmin:
             return httpx.Response(self.primary_status, json=self.primary if self.primary_status == 200 else {})
         if request.url.path == HR_ZONES_PATH:
             return httpx.Response(self.zones_status, json=self.zones if self.zones_status == 200 else {})
+        if request.url.path.startswith(ACTIVITY_PATH + "/") and request.url.path.endswith("/details"):
+            streams = self.streams.get(request.url.path.split("/")[-2])
+            if streams == 429:
+                return httpx.Response(429, json={})
+            return httpx.Response(200 if streams else 404, json=streams or {})
         if request.url.path.startswith(ACTIVITY_PATH + "/"):
             detail = self.details.get(request.url.path.rsplit("/", 1)[1])
             return httpx.Response(200 if detail else 404, json=detail or {})
@@ -413,3 +419,44 @@ def test_sport_of_garmin_type_keys():
     assert [sport_of_type(k) for k in ("running", "trail_running", "treadmill_running", "road_biking", "indoor_cycling",
                                          "lap_swimming", "open_water_swimming", "transition_v2", "strength_training", None)] == [
         "run", "run", "run", "bike", "bike", "swim", "swim", None, None, None]
+
+
+def streams(pc: list[float | None]) -> dict:
+    return {
+        "metricDescriptors": [{"metricsIndex": 0, "key": "directHeartRate"}, {"metricsIndex": 1, "key": "directPerformanceCondition"}],
+        "activityDetailMetrics": [{"metrics": [140.0, v]} for v in pc],
+    }
+
+
+def test_performance_condition_is_mean_and_end_of_the_stream():
+    from app.garmin import performance_condition
+
+    assert performance_condition(streams([None, None, 2.0, 1.0, -3.0])) == {"pc": 0.0, "pc_end": -3.0}
+    assert performance_condition(streams([None, None])) is None
+    assert performance_condition({"metricDescriptors": []}) is None
+    assert performance_condition(None) is None
+
+
+def test_details_endpoint_reads_performance_condition_per_run():
+    fake = FakeGarmin([])
+    fake.streams = {"1001": streams([None, 4.0, 2.0]), "1002": {"metricDescriptors": []}}
+    body = fake.app().post("/api/garmin/details", json={"key": API_KEY, "ids": ["1001", "1002", "1003", "x"]}).json()
+    assert body == {"values": {"1001": {"pc": 3.0, "pc_end": 2.0}, "1002": None, "1003": None, "x": None}, "partial": False}
+
+
+def test_details_endpoint_fails_when_no_activity_has_details_and_stops_on_rate_limit():
+    fake = FakeGarmin([])
+    client = fake.app()
+    assert client.post("/api/garmin/details", json={"key": API_KEY, "ids": ["1001"]}).status_code == 502
+    fake.streams = {"1001": streams([1.0]), "1002": 429}
+    body = client.post("/api/garmin/details", json={"key": API_KEY, "ids": ["1001", "1002", "1003"]}).json()
+    assert body == {"values": {"1001": {"pc": 1.0, "pc_end": 1.0}}, "partial": True}
+    assert client.post("/api/garmin/details", json={"key": API_KEY, "ids": [str(i) for i in range(11)]}).status_code == 422
+
+
+def test_temperature_and_ground_contact_are_kept_also_at_zero():
+    item = activity(10, "2026-11-10") | {"minTemperature": 0, "maxTemperature": -2.5, "avgGroundContactTime": 251.3}
+    out = activity_from_item(item, "run")
+    assert out["temp_min"] == 0.0 and out["temp_max"] == -2.5 and out["gct_ms"] == 251.3
+    swim = activity_from_item(activity(11, "2026-11-10", kind="lap_swimming") | {"minTemperature": True}, "swim")
+    assert "temp_min" not in swim and "gct_ms" not in swim

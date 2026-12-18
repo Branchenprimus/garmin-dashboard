@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import base64
 import json
+import math
 import logging
 import time
 from datetime import date
@@ -135,6 +136,11 @@ class GarminClient:
     def get_activity(self, activity_id: object) -> dict | None:
         """One activity's details (used for the parts of a multisport race)."""
         data = self._get_json(f"{ACTIVITY_PATH}/{activity_id}", {})
+        return data if isinstance(data, dict) else None
+
+    def get_activity_details(self, activity_id: object) -> dict | None:
+        """An activity's sampled streams (metricDescriptors + activityDetailMetrics)."""
+        data = self._get_json(f"{ACTIVITY_PATH}/{activity_id}/details", {"maxChartSize": 400, "maxPolylineSize": 0})
         return data if isinstance(data, dict) else None
 
     def verify(self) -> None:
@@ -355,10 +361,45 @@ GARMIN_EXTRAS = {
 
 # Sport-specific extras: output key -> (Garmin field, factor).
 SPORT_EXTRAS = {
-    "run": {"cadence": ("averageRunningCadenceInStepsPerMinute", 1), "stride_m": ("avgStrideLength", 0.01)},  # stride in cm
+    "run": {
+        "cadence": ("averageRunningCadenceInStepsPerMinute", 1),
+        "stride_m": ("avgStrideLength", 0.01),  # stride in cm
+        "gct_ms": ("avgGroundContactTime", 1),
+    },
     "bike": {"cadence": ("averageBikingCadenceInRevPerMinute", 1)},
     "swim": {"swolf": ("averageSwolf", 1)},
 }
+
+
+def stream(details: object, key: str) -> list[float]:
+    """The finite values of one stream (e.g. "directPerformanceCondition") in time order."""
+    if not isinstance(details, dict):
+        return []
+    index = None
+    for desc in details.get("metricDescriptors") or []:
+        if isinstance(desc, dict) and desc.get("key") == key and isinstance(desc.get("metricsIndex"), int):
+            index = desc["metricsIndex"]
+            break
+    if index is None:
+        return []
+    out = []
+    for row in details.get("activityDetailMetrics") or []:
+        metrics = row.get("metrics") if isinstance(row, dict) else None
+        if not isinstance(metrics, list) or index >= len(metrics):
+            continue
+        value = metrics[index]
+        if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value):
+            out.append(float(value))
+    return out
+
+
+def performance_condition(details: object) -> dict | None:
+    """Garmin's Leistungszustand (performance condition, -20..+20) of a run: mean over the run
+    and its value at the end. The watch reports it after the first minutes; None without it."""
+    values = [v for v in stream(details, "directPerformanceCondition") if -30 <= v <= 30]
+    if not values:
+        return None
+    return {"pc": round(sum(values) / len(values), 1), "pc_end": round(values[-1], 1)}
 
 
 def _zone_entry(entry: dict | None) -> dict | None:
@@ -454,6 +495,11 @@ def activity_from_item(item: dict, sport: str = "run") -> dict | None:
         value = _number(item.get(field))
         if value is not None:
             out[key] = round(value * factor, 2)
+    # Temperature from the watch's sensor (missing indoors); may be zero or below.
+    for key, field in (("temp_min", "minTemperature"), ("temp_max", "maxTemperature")):
+        value = item.get(field)
+        if isinstance(value, (int, float)) and not isinstance(value, bool) and -40 <= value <= 60:
+            out[key] = round(float(value), 1)
     zones = zone_seconds(item)
     if zones:
         out["zone_s"] = zones

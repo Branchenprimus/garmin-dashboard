@@ -22,23 +22,28 @@
     return inverse ? run.pace * run.distance : (run.distance / run.pace) * 60;
   }
 
-  function summarize(members, inverse) {
+  // weight (other metrics than the sport's speed): "time" = by duration, "mean" = plain mean.
+  function summarize(members, inverse, weight) {
     const n = members.length;
     let sumT = 0, sumPace = 0, sumHr = 0, sumDistance = 0;
     let wPace = 0, wPaceSum = 0, wHr = 0, wHrSum = 0;
     let hrMin = Infinity, hrMax = -Infinity, paceMin = Infinity, paceMax = -Infinity;
     for (const run of members) {
       sumT += run.t;
+      if (weight) {
+        const w = weight === "time" ? run.duration : 0;
+        if (w > 0) { wPace += w; wPaceSum += w * run.pace; }
+      }
       sumPace += run.pace;
       sumHr += run.hr;
       sumDistance += run.distance;
-      if (run.distance > 0) {
+      if (!weight && run.distance > 0) {
         // Pace weighted by distance; speed by time (= distance / speed).
         const w = inverse ? run.distance : run.distance / run.pace;
         wPace += w;
         wPaceSum += w * run.pace;
       }
-      const m = minutes(run, inverse);
+      const m = weight ? Math.max(0, run.duration || 0) : minutes(run, inverse);
       if (m > 0) {
         wHr += m;
         wHrSum += m * run.hr;
@@ -49,8 +54,8 @@
       if (run.pace > paceMax) paceMax = run.pace;
     }
     // Weights only if every member has one; otherwise a plain mean (no silent half-weighting).
-    const allDist = members.every((r) => r.distance > 0);
-    const allTime = members.every((r) => minutes(r, inverse) > 0);
+    const allDist = weight === "time" ? members.every((r) => r.duration > 0) : !weight && members.every((r) => r.distance > 0);
+    const allTime = members.every((r) => (weight ? r.duration > 0 : minutes(r, inverse) > 0));
     return {
       n,
       t: sumT / n,
@@ -112,12 +117,13 @@
   function clusterByTime(runs, groupSize, opts) {
     const size = Math.max(1, Math.floor(Number(groupSize) || 1));
     const inverse = !opts || opts.inverse !== false;
+    const weight = (opts && opts.weight) || null;
     const sorted = runs.slice().sort((a, b) => a.t - b.t);
     const clusters = [];
     const segs = size === 1 ? [sorted] : segments(sorted, breakGap(sorted));
     segs.forEach((seg, k) => {
       blocks(seg.length, size).forEach(([a, b], i) => {
-        const c = summarize(seg.slice(a, b), inverse);
+        const c = summarize(seg.slice(a, b), inverse, weight);
         c.gapBefore = k > 0 && i === 0;
         clusters.push(c);
       });
@@ -161,6 +167,7 @@
   // Splits runs by HR band, then groups them in time within each band (clusterByTime).
   // Returns per-band cluster lists (each chronological; gapBefore marks the first after a break).
   // opts.inverse: the metric is a pace (lower = faster, default) rather than a speed.
+  // opts.weight: another metric than the sport's speed, averaged by "time" or as plain "mean".
   function clusterByBand(runs, bands, groupSize, opts) {
     const perBand = bands.map(() => []);
     for (const run of runs) {

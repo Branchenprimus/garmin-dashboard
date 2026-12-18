@@ -318,11 +318,14 @@
           ...(sport === "run" ? [
             { key: "cadence", label: "Ø Kadenz", format: "num0", unit: "spm", better: "none", delta: "abs", needs: "cadence", minChange: { abs: 2 }, value: (rs) => mean(rs.map((r) => r.cadence).filter(has)), samples: (rs) => rs.map((r) => r.cadence).filter(has) },
             { key: "stride", label: "Ø Schrittlänge", format: "num2", unit: "m", better: "up", delta: "abs", needs: "stride", minChange: { abs: 0.02 }, value: (rs) => mean(rs.map((r) => r.stride).filter(has)), samples: (rs) => rs.map((r) => r.stride).filter(has) },
+            { key: "gct", label: "Ø Bodenkontaktzeit", format: "num0", unit: "ms", better: "down", delta: "abs", needs: "gct", minChange: { abs: 5 }, value: (rs) => mean(rs.map((r) => r.gct).filter(has)), samples: (rs) => rs.map((r) => r.gct).filter(has) },
+            { key: "pc", label: "Ø Leistungszustand", hint: "Garmins relative Leistung (−20 … +20), Ø über jeden Lauf", format: "num1", better: "up", delta: "abs", needs: "pc", minChange: { abs: 1 }, value: (rs) => mean(rs.map((r) => r.pc).filter(has)), samples: (rs) => rs.map((r) => r.pc).filter(has) },
           ] : []),
           ...(sport === "bike" ? [{ key: "cadence", label: "Ø Trittfrequenz", format: "num0", unit: "rpm", better: "none", delta: "abs", needs: "cadence", minChange: { abs: 2 }, value: (rs) => mean(rs.map((r) => r.cadence).filter(has)), samples: (rs) => rs.map((r) => r.cadence).filter(has) }] : []),
           ...(sport === "swim" ? [{ key: "swolf", label: "Ø SWOLF", format: "num0", unit: "", better: "down", delta: "abs", needs: "swolf", hint: "Sekunden plus Züge je Bahn: kleiner ist effizienter", minChange: { abs: 1 }, value: (rs) => mean(rs.map((r) => r.swolf).filter(has)), samples: (rs) => rs.map((r) => r.swolf).filter(has) }] : []),
           // Running power or a power meter on the bike; only when Garmin has it.
           { key: "power", label: "Ø Leistung", format: "num0", unit: "W", better: "up", delta: "pct", needs: "power", minChange: { rel: 0.03 }, value: (rs) => mean(rs.map((r) => r.power).filter(has)), samples: (rs) => rs.map((r) => r.power).filter(has) },
+          { key: "temp", label: "Ø Temperatur", hint: "Uhrsensor, Mittel aus Min und Max (am Handgelenk oft etwas zu warm)", format: "num1", unit: "°C", better: "none", delta: "abs", needs: "temp", minChange: { abs: 1 }, value: (rs) => mean(rs.map((r) => r.temp).filter(has)), samples: (rs) => rs.map((r) => r.temp).filter(has) },
         ],
       },
     ];
