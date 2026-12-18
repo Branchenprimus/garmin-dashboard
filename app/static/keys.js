@@ -1,5 +1,9 @@
-// Keyboard shortcuts and Shift/Alt drag in the plot. "?" lists them all (#keys dialog).
+// Keyboard shortcuts and Shift / Ctrl (Mac: Cmd) drag in the plot. "?" lists them all (#keys dialog).
 // Keys act only while no text field has focus and no dialog is open (like the cluster keys 1–0).
+// Safe on Windows, macOS and Linux: single keys carry no modifier (browsers bind none of them),
+// the modifier is Ctrl on Windows/Linux and Cmd on the Mac, and Alt is never used (Alt+drag
+// moves windows on many Linux desktops, Alt+Shift switches the keyboard layout on Windows, Alt
+// alone opens the browser menu there; Ctrl+click on the Mac is a right click).
 (function () {
   "use strict";
 
@@ -10,6 +14,17 @@
   const MIN_SPAN = 7 * DAY;
   const PAN = 0.1; // ← / →: a tenth of the view; with Shift the whole width
   const ZOOM = 1.25; // + / −: per press, around the middle
+  const ua = navigator.userAgentData;
+  const MAC = /Mac|iPhone|iPad|iPod/i.test((ua && ua.platform) || navigator.platform || navigator.userAgent);
+  // The platform's command key: Cmd on the Mac, Ctrl elsewhere (the Super/Windows key never).
+  const primary = (e) => (MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey);
+  // Letter of the key: e.key on Latin layouts (QWERTZ: Z is Z), the physical key on others
+  // (e.g. Cyrillic), so the shortcuts work with every keyboard layout.
+  function keyOf(e) {
+    if (e.key.length === 1 && e.key.charCodeAt(0) < 128) return e.key.toLowerCase();
+    const m = /^Key([A-Z])$/.exec(e.code || "");
+    return m ? m[1].toLowerCase() : e.key;
+  }
 
   // ---- View history (Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z) ----
   // A view counts once it has rested for SETTLE_MS: a drag, glide or wheel burst is one step.
@@ -96,6 +111,11 @@
     if (help.open) help.close();
     else help.showModal();
   }
+  // The overview names the keys of this system: Cmd instead of Ctrl on the Mac.
+  if (MAC) {
+    document.querySelectorAll("[data-mod]").forEach((k) => { k.textContent = "⌘"; k.title = "Befehlstaste"; });
+    document.querySelectorAll("[data-os-hint]").forEach((n) => { n.textContent = n.dataset.osHint; });
+  }
   if (help) {
     help.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", () => help.close()));
     help.addEventListener("click", (e) => { if (e.target === help) help.close(); }); // backdrop
@@ -125,21 +145,24 @@
     }
     if (document.querySelector("dialog[open]")) return;
     const mod = e.ctrlKey || e.metaKey;
-    const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    const key = keyOf(e);
 
-    // Undo / redo of the view: Ctrl+Z (Windows, Linux) or Cmd+Z (Mac), Shift or Y redoes.
-    if (mod && !e.altKey && (key === "z" || key === "y")) {
+    // Undo / redo of the view: Ctrl+Z (Windows, Linux) or Cmd+Z (Mac), with Shift: redo.
+    // Outside text fields browsers bind neither.
+    if (primary(e) && !e.altKey && key === "z") {
       if (!app.hasChart) return;
       e.preventDefault();
-      step(key === "y" || e.shiftKey ? 1 : -1);
+      step(e.shiftKey ? 1 : -1);
       return;
     }
-    // "[" and "]" need AltGr / Option on German keyboards: those modifiers are allowed there.
-    if (!e.metaKey && (key === "[" || key === "]")) {
+    // "[" and "]" need AltGr (Windows: reported as Ctrl+Alt) or Option (Mac) on German keyboards:
+    // those are allowed. Ctrl/Cmd+[ alone is not (Cmd+[ is "Back" on the Mac).
+    const altGr = e.ctrlKey && e.altKey && !e.metaKey;
+    if ((key === "[" || key === "]") && (altGr || (!e.ctrlKey && !e.metaKey))) {
       if (presetStep(key === "[" ? -1 : 1)) e.preventDefault();
       return;
     }
-    if (key === "?" && !mod) {
+    if (e.key === "?" && !mod) {
       e.preventDefault();
       toggleHelp();
       return;
@@ -170,7 +193,7 @@
   }
   document.addEventListener("keydown", onKey);
 
-  // ---- Shift+drag: zoom to the marked period; Alt+drag: time window; Alt+Shift+drag: comparison ----
+  // ---- Shift+drag: zoom to the marked period; Ctrl/Cmd+drag: time window; with Shift: comparison ----
 
   const chartEl = $("chart");
   const mark = document.createElement("div");
@@ -191,8 +214,9 @@
   let swallowClick = false;
 
   function kindOf(e) {
-    if (e.altKey) return e.shiftKey ? "cmp" : "win";
-    return e.shiftKey ? "view" : null;
+    if (e.altKey || (MAC && e.ctrlKey)) return null; // Mac: Ctrl+click is the right click
+    if (primary(e)) return e.shiftKey ? "cmp" : "win";
+    return e.shiftKey && !e.ctrlKey && !e.metaKey ? "view" : null;
   }
 
   function localX(e) {
@@ -270,9 +294,9 @@
   }, true);
   chartEl.addEventListener("pointerdown", () => { swallowClick = false; });
 
-  // Holding Shift or Alt over the plot: a crosshair shows that dragging now marks a period.
+  // Holding Shift or Ctrl/Cmd over the plot: a crosshair shows that dragging now marks a period.
   function onModifier(e) {
-    chartEl.classList.toggle("is-marking", (e.shiftKey || e.altKey) && !typing(e.target));
+    chartEl.classList.toggle("is-marking", Boolean(kindOf(e)) && !typing(e.target));
   }
   document.addEventListener("keydown", onModifier);
   document.addEventListener("keyup", onModifier);
