@@ -2309,7 +2309,13 @@
 
     buildLevels();
     document.addEventListener("keydown", onLevelKey);
-    el.reset.addEventListener("click", resetView);
+    // Reset also reloads the page (Jan's wish): the reset view is saved first, so the page comes
+    // back in it, with fresh scripts and data.
+    el.reset.addEventListener("click", () => {
+      resetView();
+      saveView();
+      location.reload();
+    });
     for (const button of el.sports.querySelectorAll("[data-sport]")) {
       button.addEventListener("click", () => setSport(button.dataset.sport));
     }
