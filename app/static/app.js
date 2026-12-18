@@ -3687,6 +3687,18 @@
     // The lanes in "Entwicklung" zoom and move their bars like the slider under the plot.
     bindBar, bindLaneWheel,
     onViewFrame: (fn) => viewFrameListeners.add(fn),
+    // For the keyboard and Shift/Alt drag (keys.js): the plot area in px relative to #chart (all
+    // lanes in Triathlon), the time at an x of it, and the comparison set by dates.
+    plotBox: () => {
+      const r = chart && state.bounds && state.runs.length ? plotRects() : null;
+      return r ? { left: r.top.x, top: r.top.y, width: r.top.width, height: r.bottom.y + r.bottom.height - r.top.y } : null;
+    },
+    timeAt: (x) => (chart ? chart.convertFromPixel({ xAxisIndex: 0 }, x) : NaN),
+    setCompareRange: ([a, b]) => {
+      if (!chart || !state.bounds) return;
+      if (!compareOn()) { state.compareBySport[state.sport] = true; compareChanged(); }
+      if (compareHook) compareHook.setCustom([a, b], true);
+    },
     // Input for the trends panel: the current sport's activities and time window.
     // Sets the time window by dates (from the trends timeline), clamped to the axis like the slider.
     // Moves the chart's time window. resize: each end stops at the data's edge; otherwise the

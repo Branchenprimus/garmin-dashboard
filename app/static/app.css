@@ -1382,3 +1382,29 @@ body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-are
 .insights.is-solo .cmp__chips, .insights.is-solo .cmp__info, .insights.is-solo .cmp__band { display: none; }
 .insights.is-solo .tile:not(.is-hover) .tile__delta { visibility: hidden; }
 .insights.is-solo .intensity__row + .intensity__row { display: none; }
+
+/* ---- Shift/Alt drag in the plot (keys.js): the marked period ---- */
+.chart.is-marking { cursor: crosshair; }
+.chart.is-marking canvas, .chart.is-selecting canvas { cursor: crosshair !important; }
+.chart-select { position: absolute; z-index: 4; pointer-events: none; box-sizing: border-box; border: 2px solid var(--accent-2); border-radius: 3px; background: color-mix(in srgb, var(--accent-2) 14%, transparent); }
+.chart-select[hidden] { display: none; }
+.chart-select[data-kind="win"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.chart-select[data-kind="cmp"] { border-color: var(--text-secondary); background: color-mix(in srgb, var(--text-secondary) 16%, transparent); }
+.chart-select__label { position: absolute; top: 6px; left: 6px; padding: 2px 8px; border-radius: 6px; background: var(--surface-1); color: var(--text-primary); font-size: 0.8rem; font-weight: 600; white-space: nowrap; box-shadow: 0 2px 8px var(--shadow); }
+.chart-select__label.is-flipped { left: auto; right: 6px; }
+
+/* ---- Shortcut overview ("?") ---- */
+kbd { display: inline-block; min-width: 1.5em; padding: 1px 6px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 5px; background: var(--surface-2); color: var(--text-primary); font: 600 0.8em/1.4 var(--font, inherit); text-align: center; }
+.keys { width: min(900px, calc(100vw - 32px)); }
+.keys__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 0; }
+.keys__group { padding: 20px 32px; border-bottom: 1px solid var(--border); }
+.keys__group h3 { margin: 0 0 12px; color: var(--text-secondary); font-size: 0.85rem; font-weight: 650; letter-spacing: 0.07em; text-transform: uppercase; }
+.keys__group dl { display: grid; grid-template-columns: minmax(10.5em, auto) 1fr; gap: 8px 16px; margin: 0; align-items: baseline; }
+.keys__group dt { white-space: nowrap; color: var(--text-secondary); font-size: 0.9rem; }
+.keys__group dd { margin: 0; font-size: 0.95rem; }
+#open-keys kbd { margin-left: 6px; }
+@media (max-width: 640px) {
+  .keys__grid { grid-template-columns: 1fr; }
+  .keys__group { padding: 16px 20px; }
+  .keys__group dl { grid-template-columns: auto 1fr; }
+}
