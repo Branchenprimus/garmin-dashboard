@@ -9,7 +9,7 @@
   <link rel="icon" href="/static/favicon-32.png" type="image/png" sizes="32x32">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
   <script src="/static/theme.js?v=1"></script>
-  <link rel="stylesheet" href="/static/app.css?v=66">
+  <link rel="stylesheet" href="/static/app.css?v=67">
 </head>
 <body>
   <header class="bar">
@@ -58,6 +58,10 @@
   </header>
 
   <main class="stage">
+    <aside class="metrics" id="metrics" aria-label="Kennzahlen" hidden>
+      <span class="cluster__label" title="Klick: diese Kennzahl im Diagramm · Umschalt+Klick: mehrere untereinander">Kennzahl</span>
+      <div class="metrics__list" role="group" aria-label="Kennzahl im Diagramm"></div>
+    </aside>
     <section class="chart-wrap" aria-label="Punktdiagramm: Pace oder Tempo je Aktivität, Farbe zeigt die Herzfrequenz">
       <div id="chart" class="chart" role="img" aria-label="Aktivitäten nach Datum und Pace, gefärbt nach durchschnittlicher Herzfrequenz"></div>
       <div class="chart-ranges" id="chart-ranges" aria-hidden="true" hidden><span class="chart-ranges__win"><span class="chart-ranges__label">Zeitfenster</span></span><span class="chart-ranges__cmp"><span class="chart-ranges__label">Vergleich</span></span></div>
@@ -442,17 +446,18 @@
 
   <noscript><p class="noscript">Für die Diagramme wird JavaScript benötigt.</p></noscript>
   <script src="/static/vendor/echarts.min.js?v=5.6.0"></script>
-  <script src="/static/cluster.js?v=9"></script>
+  <script src="/static/cluster.js?v=10"></script>
   <script src="/static/view.js?v=3"></script>
-  <script src="/static/local.js?v=11"></script>
+  <script src="/static/local.js?v=12"></script>
   <script src="/static/datastore.js?v=1"></script>
-  <script src="/static/trends.js?v=15"></script>
-  <script src="/static/calc.js?v=16"></script>
-  <script src="/static/app.js?v=61"></script>
+  <script src="/static/trends.js?v=16"></script>
+  <script src="/static/calc.js?v=17"></script>
+  <script src="/static/metrics.js?v=1"></script>
+  <script src="/static/app.js?v=62"></script>
   <script src="/static/panel.js?v=5"></script>
   <script src="/static/settings.js?v=9"></script>
   <script src="/static/export.js?v=3"></script>
-  <script src="/static/insights.js?v=36"></script>
+  <script src="/static/insights.js?v=37"></script>
   <script src="/static/keys.js?v=1"></script>
 </body>
 </html>

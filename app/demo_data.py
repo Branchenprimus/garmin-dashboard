@@ -77,6 +77,26 @@ def _add_garmin_extras(items: list[dict], start: date, end: date, vo2: tuple[flo
         if item["sport"] != "swim":
             item["elevation_m"] = round(item["distance_km"] * rng.uniform(3, 14 if item["sport"] == "bike" else 9))
     _add_more_extras(items)
+    _add_metric_extras(items)
+
+
+def _add_metric_extras(items: list[dict]) -> None:
+    """Temperature (seasonal, outdoors only), running power and ground contact; own RNG."""
+    rng = random.Random(len(items) * 17 + 3)
+    for item in items:
+        sport = item["sport"]
+        intensity = max(0.0, (item["avg_hr"] - 120) / 50)
+        day = date.fromisoformat(item["start"][:10]).timetuple().tm_yday
+        season = 11 - 10 * math.cos(2 * math.pi * (day - 15) / 365)  # ~1 °C in January, ~21 °C in July
+        if sport != "swim" or rng.random() < 0.25:  # pool swims have no temperature
+            low = season + rng.gauss(0, 3) + (6 if sport == "swim" else 0)
+            item["temp_min"] = round(low, 1)
+            item["temp_max"] = round(low + rng.uniform(4, 11), 1)
+        if sport == "run":
+            item["power_w"] = round(250 + 70 * intensity + rng.gauss(0, 10))
+            item["gct_ms"] = round(265 - 30 * intensity + rng.gauss(0, 6))
+            item["pc"] = round(max(-20.0, min(20.0, rng.gauss(1.0, 3.0))), 1)
+            item["pc_end"] = round(item["pc"] - rng.uniform(0, 4), 1)
 
 
 def _add_more_extras(items: list[dict]) -> None:

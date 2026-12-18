@@ -65,11 +65,22 @@
     return r && typeof r === "object" && typeof r.id === "string" && typeof r.start === "string";
   }
 
+  // Fetched per activity after the sync (Leistungszustand; pc_none: Garmin has none).
+  const DETAIL_KEYS = ["pc", "pc_end", "pc_none"];
+
   // A full sync replaces everything (runs deleted in Garmin disappear); otherwise merge by id.
   function mergeRuns(existing, incoming, full) {
     const byId = new Map();
     if (!full) for (const r of existing || []) if (isRun(r)) byId.set(r.id, r);
-    for (const r of incoming || []) if (isRun(r)) byId.set(r.id, r);
+    // Values fetched per activity afterwards (Leistungszustand) stay when the activity comes again.
+    const kept = new Map();
+    for (const r of existing || []) if (isRun(r) && DETAIL_KEYS.some((k) => k in r)) kept.set(r.id, r);
+    for (const r of incoming || []) {
+      if (!isRun(r)) continue;
+      const old = kept.get(r.id);
+      if (old) for (const k of DETAIL_KEYS) if (k in old && !(k in r)) r[k] = old[k];
+      byId.set(r.id, r);
+    }
     return Array.from(byId.values()).sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0));
   }
 

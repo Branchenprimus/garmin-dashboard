@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 
 from app.config import Settings
 from app.demo_data import DEMO_HR_ZONES, generate_activities
-from app.garmin import GarminAuthError, GarminClient, GarminError, GarminRateLimited
+from app.garmin import GarminAuthError, GarminClient, GarminError, GarminRateLimited, performance_condition
 from app.invites import COOKIE, COOKIE_MAX_AGE, InviteStore, RateLimiter, store_from_env
 from app.proxy import fetch_runs
 
@@ -60,12 +60,19 @@ def demo_runs() -> tuple[dict, ...]:
 _LOGGER = logging.getLogger(__name__)
 
 
+DETAILS_BATCH = 10  # activities per details call (one Garmin request each)
+
+
 class KeyBody(BaseModel):
     key: str = Field(min_length=8, max_length=512)
 
 
 class SyncBody(KeyBody):
     since: date | None = None  # None: full history
+
+
+class DetailsBody(KeyBody):
+    ids: list[str] = Field(min_length=1, max_length=DETAILS_BATCH)
 
 
 def garmin_error(exc: GarminError) -> JSONResponse:
@@ -193,6 +200,37 @@ def create_app(
         def run() -> dict:
             with client(body.key) as c:
                 return fetch_runs(c, page_size=settings.page_size, since=body.since)
+
+        try:
+            result = await asyncio.to_thread(run)
+        except GarminError as exc:
+            return garmin_error(exc)
+        return JSONResponse(result)
+
+    @app.post("/api/garmin/details")
+    async def details(body: DetailsBody) -> JSONResponse:
+        """Leistungszustand per run, read from each activity's streams (not in the search list)."""
+
+        def run() -> dict:
+            values: dict[str, dict | None] = {}
+            failed: GarminError | None = None
+            with client(body.key) as c:
+                for activity_id in body.ids:
+                    if not activity_id.isdigit():
+                        values[activity_id] = None
+                        continue
+                    try:
+                        values[activity_id] = performance_condition(c.get_activity_details(activity_id))
+                    except (GarminAuthError, GarminRateLimited):
+                        if values:
+                            return {"values": values, "partial": True}
+                        raise
+                    except GarminError as exc:  # one activity without details: the others go on
+                        failed = exc
+                        values[activity_id] = None
+            if failed and all(v is None for v in values.values()):
+                raise failed
+            return {"values": values, "partial": False}
 
         try:
             result = await asyncio.to_thread(run)

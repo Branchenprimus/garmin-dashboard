@@ -432,14 +432,26 @@
   // the set of sections or figures changes, otherwise the tiles update in place.
   let layoutKey = "";
 
+  // The metrics of the plot's left bar -> their figures here, shown on top as "Im Diagramm".
+  const METRIC_FIGURES = {
+    speed: ["paceAvg"], hr: ["hrAvg"], stride: ["stride"], cadence: ["cadence"], power: ["power"], pc: ["pc"],
+    gct: ["gct"], swolf: ["swolf"], distance: ["kmAvg"], duration: ["durationAvg"], elevation: ["climbPerKm"],
+    temp: ["temp"], load: ["load"],
+  };
+  let plotMetrics = [];
+
   function sections(groups, intensity, mix) {
     const all = new Map(groups.flatMap((g) => g.figures.map((f) => [f.key, f])));
-    const favs = favorites.map((k) => all.get(k)).filter(Boolean);
-    const out = favs.length ? [{ key: "favorites", title: "Favoriten", figures: favs }] : [];
+    const shown = plotMetrics.length > 1 || (plotMetrics.length === 1 && plotMetrics[0] !== "speed")
+      ? [...new Set(plotMetrics.flatMap((m) => METRIC_FIGURES[m] || []))].filter((k) => all.has(k) && !hiddenKeys.includes(k))
+      : [];
+    const favs = favorites.filter((k) => !shown.includes(k)).map((k) => all.get(k)).filter(Boolean);
+    const out = shown.length ? [{ key: "plot", title: "Im Diagramm", figures: shown.map((k) => all.get(k)) }] : [];
+    if (favs.length) out.push({ key: "favorites", title: "Favoriten", figures: favs });
     if (mix) out.push({ key: "mix", title: "Sport-Mix", figures: [], mix: true });
     const cardShown = !!intensity && !intensity.hidden;
     const cardHidden = cardShown && hiddenKeys.includes(CARD_KEY);
-    const placed = (f) => favorites.includes(f.key) || hiddenKeys.includes(f.key);
+    const placed = (f) => favorites.includes(f.key) || hiddenKeys.includes(f.key) || shown.includes(f.key);
     // Intensity: card (or why there is none) even when its tiles are all favourites or hidden.
     const intensitySection = (figures) => {
       if (intensity && intensity.hidden) return { key: "intensity", title: "Intensität", figures, note: intensity.hidden };
@@ -467,7 +479,7 @@
     if (key !== layoutKey) {
       layoutKey = key;
       ui.groups.replaceChildren(...secs.map((g) => {
-        const extra = g.key === "favorites" ? " tiles-favorites" : g.key === "hidden" ? " tiles-hidden" : "";
+        const extra = g.key === "favorites" ? " tiles-favorites" : g.key === "plot" ? " tiles-plot" : g.key === "hidden" ? " tiles-hidden" : "";
         const sec = el("section", `dialog__section${extra}`);
         sec.append(el("h3", null, g.title));
         if (g.key === "hidden") sec.append(el("p", "setting__hint", "Mit dem Auge wieder einblenden."));
@@ -508,6 +520,7 @@
     }
     const { info } = input;
     sportInfo = input.sportInfo || null;
+    plotMetrics = input.metrics || [];
     const res = Trends.compute({ runs: input.runs, window: input.window, zones: input.zones, sport: input.sport, inverse: info.inverse, compare: choiceFor(input.sport), garminZones: input.garminZones !== false, units: input.units, laneZones: input.laneZones });
     const cmp = res.comparison;
     // "Vergleich" off: only the window; no chips, comparison band, changes or reference lines.

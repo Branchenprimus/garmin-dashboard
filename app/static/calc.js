@@ -150,6 +150,15 @@
           stride: optionalNumber(r.stride_m),
           power: optionalNumber(r.power_w),
           swolf: optionalNumber(r.swolf),
+          gct: optionalNumber(r.gct_ms),
+          // Watch sensor (warmed by the wrist); the mean of min and max stands for the activity.
+          tempMin: optionalNumber(r.temp_min),
+          tempMax: optionalNumber(r.temp_max),
+          temp: Number.isFinite(Number(r.temp_min)) && Number.isFinite(Number(r.temp_max)) && r.temp_min != null && r.temp_max != null
+            ? (Number(r.temp_min) + Number(r.temp_max)) / 2 : null,
+          // Garmin's Leistungszustand (runs; fetched per activity from its details).
+          pc: optionalNumber(r.pc),
+          pcEnd: optionalNumber(r.pc_end),
         };
       })
       .filter((r) => r.id != null && Number.isFinite(r.t) && r.hr > 0 && Number.isFinite(r.pace) && r.pace > 0);
@@ -552,13 +561,13 @@
   // with one decimal ("+0,3 km/h pro Monat"). slope: y per ms; unit: the sport's axis unit.
   function slopeText(slope, inverse, unit) {
     const perMonth = slope * 30 * DAY;
-    if (inverse) {
+    if (inverse && /^min\//.test(unit)) { // paces in seconds; other "smaller is better" values as they are
       const sec = Math.round(perMonth * 60);
       const per = unit.replace(/^min\//, "");
       return `${sec > 0 ? "+" : sec < 0 ? "−" : "±"}${Math.abs(sec)} s/${per} pro Monat`;
     }
     const v = n1.format(Math.abs(perMonth));
-    return `${perMonth > 0 && v !== "0,0" ? "+" : perMonth < 0 && v !== "0,0" ? "−" : "±"}${v} ${unit} pro Monat`;
+    return `${perMonth > 0 && v !== "0,0" ? "+" : perMonth < 0 && v !== "0,0" ? "−" : "±"}${v}${unit ? ` ${unit}` : ""} pro Monat`;
   }
 
   // A view set by hand that must show `need` [a, b]: moved just far enough (and widened only if

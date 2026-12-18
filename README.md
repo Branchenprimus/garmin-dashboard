@@ -49,6 +49,7 @@ Hinweisseite (403), die API antwortet mit 403.
 | Farbbalken oben | Farbskala der Ø Herzfrequenz und zugleich HF-Filter (zwei Griffe) |
 | km-Farbskalen (Wochen-km … Jahres-km) | nur in voller Größe; passt sie nicht in eine Zeile, wird sie ausgeblendet |
 | Legende | Garmin-HF-Zonen ein-/ausblenden |
+| Linke Leiste „Kennzahl“ | Was die Y-Achse zeigt: Pace/Tempo (oben), HF, Schrittlänge, Kadenz, Leistung, Relative Leistung (Garmins Leistungszustand), Bodenkontaktzeit, SWOLF, Distanz, Dauer, Höhenmeter, Temperatur (Uhrsensor), Trainingsbelastung, je nach Sportart. Klick: nur diese Kennzahl; Umschalt+Klick (Touch: lange drücken): weitere dazu oder weg, bis zu 4 Spuren untereinander mit gemeinsamer Zeitachse. Triathlon: eine Kennzahl für alle drei Sportarten. Knöpfe ohne Werte sind ausgegraut. Gespeichert je Sportart; „Entwicklung“ zeigt die gewählten Kennzahlen oben unter „Im Diagramm“ |
 | Rechte Leiste | 10 Cluster-Stufen (1, 2, 3, 4, 5, 6, 8, 10, 15, 20) als Mini-Grafik mit *n* Punkten; Klick auf Stufe *n* fasst je *n* zeitlich aufeinanderfolgende Aktivitäten **innerhalb einer HF-Zone** zusammen. Tastatur: 1–9 und 0 wählen die Stufen der Reihe nach (1→1 … 6→6, 7→8, 8→10, 9→15, 0→20) |
 | Werkzeuge oben rechts | Nur Icons: Entwicklung, Export, Einstellungen, ganz rechts Zurücksetzen (linksdrehender Pfeil). Ab 1640 px Fensterbreite (dann passen Volumenskalen und alle Namen in die zweite Kopfzeile) stehen die Namen immer daneben; schmaler schiebt sich der Knopf beim Darüberfahren (oder Tastaturfokus) nach links auf und zeigt seinen Namen. Beim Darüberfahren spielt immer eine kleine passende Animation (Trendlinie zeichnet sich, Pfeil wippt nach unten, Zahnrad dreht, Pfeil dreht links herum); ohne Animation bei „Bewegung reduzieren“, auf Touchgeräten nur Icons |
 | Jahr / Quartal / Monat / Woche (neben der Sportart) | Zoom-Voreinstellungen: Klick zoomt das Zeitfenster auf die letzten 12 Monate, 3 Monate, den letzten Monat bzw. die letzten 7 Tage bis heute (höchstens bis zum Achsenende); erneuter Klick auf denselben Knopf führt zur vorherigen Ansicht zurück. Der aktive Knopf zeigt den Zeitraum („04.11.–03.12.“, beim Jahr mit Jahreszahl; nach Klick auf einen Block unter dem Diagramm kalendrisch: „KW 49 · 26“, „Dez 2026“, „Q4 2026“, „2026“) mit ‹ › an den Rändern, die um eine Einheit vor/zurück springen (nicht über heute bzw. den Datenbeginn hinaus). Die Pfeile verschwinden, sobald das Fenster anders verändert wird. Voreinstellungen öffnen „Entwicklung“ nicht; Block-Klicks teilen sich denselben Zustand |
@@ -310,6 +311,10 @@ offizieller Client [`garmin/connect-personal-api-python`](https://github.com/gar
   nur gültig/ungültig.
 - Datensätze enthalten, soweit Garmin sie liefert, auch VO2max, aeroben
   Trainingseffekt, Trainingsbelastung und Höhenmeter.
+- `POST /api/garmin/details {key, ids}` (bis 10 IDs) liest je Lauf den Leistungszustand
+  aus den Aktivitätsdetails (Stream `directPerformanceCondition`, Ø und Endwert); die
+  Aktivitätsliste enthält ihn nicht. Der Browser holt ihn nach dem Sync für Läufe ohne
+  Wert, neueste zuerst, mit Pausen, und speichert ihn mit dem Lauf.
 - `POST /api/garmin/sync {key, since}` holt ein Token, liest je Sportart
   (`activityType` running, cycling, swimming – samt Untertypen wie Trail, Rolle,
   Freiwasser) seitenweise (ohne `since` die ganze Historie, sonst ab der neuesten
