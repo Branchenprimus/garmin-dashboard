@@ -2609,8 +2609,16 @@
   }
 
   // The window or comparison moved: a view set by hand follows just far enough to show them.
+  // Dragging the active window by hand pins the view (Jan: the lower handle stays put): the plot
+  // and its frame don't follow the window; presets, blocks, sport and reset release it.
+  let pinnedView = null;
+  function pinView() {
+    if (!viewManual && view) viewManual = view.slice();
+    pinnedView = viewManual;
+  }
+
   function keepInView() {
-    if (!viewManual) return;
+    if (!viewManual || viewManual === pinnedView) return;
     viewManual = Calc.keepVisible(viewManual, Calc.viewRange(windowT(), state.cmpRange, axisT()), axisT());
   }
 
@@ -3731,6 +3739,7 @@
       const start = Math.max(lo, Math.min(hi - span, a));
       const pct = (t) => ((t - lo) / (hi - lo)) * 100;
       movedByHand();
+      pinView();
       setWindowPct([pct(start), pct(start + span)]);
       return [start, start + span];
     },
