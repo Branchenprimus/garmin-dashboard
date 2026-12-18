@@ -583,6 +583,39 @@ body {
   .cluster__label { font-size: 0.6rem; letter-spacing: -0.01em; }
 }
 
+/* Tablets (iPad portrait and landscape): the tools join the presets' row instead of taking
+   a row of their own, so the plot gets that height back. */
+@media (min-width: 641px) and (max-width: 1366px) {
+  .bar { gap: 8px 10px; }
+  .bar__title, .bar__tools { display: contents; }
+  .tools { margin-left: auto; gap: 10px; }
+}
+
+/* Touch tablets (iPad): larger hit areas without changing the look. The pseudo-elements
+   belong to their element, so drags still see the same target (data-edge). */
+@media (pointer: coarse) and (min-width: 641px) {
+  .time-slider__edge::before { content: ""; position: absolute; top: -4px; bottom: -4px; left: -8px; right: -8px; }
+  .strip-grip::before { content: ""; position: absolute; left: 0; right: 0; top: -9px; bottom: -9px; }
+  .preset__step { width: 30px; }
+  .button { min-height: 40px; }
+  .tool { min-width: 40px; }
+  .compare-toggle { height: 36px; }
+}
+
+/* iOS zooms into any field under 16 px when it gets focus: 16 px on touch screens keeps the layout. */
+@media (pointer: coarse) {
+  .input, select.input { font-size: 16px; }
+  .input.badge-input { height: 28px; font-size: 16px; }
+}
+
+/* No grey flash on taps, no double-tap zoom or text callout in the plot and its controls. */
+html { -webkit-tap-highlight-color: transparent; }
+body { touch-action: manipulation; }
+.chart-wrap, .cluster { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+
+/* Notch and home indicator (viewport-fit=cover): keep controls clear of them. */
+body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); box-sizing: border-box; }
+
 @media (max-width: 380px) {
   .presets:has(.is-active) .preset:not(.is-active) .preset__long:has(+ .preset__short) { display: none; }
   .presets:has(.is-active) .preset:not(.is-active) .preset__short { display: inline; }
@@ -1084,6 +1117,23 @@ body {
   .tile__label { font-size: 0.78rem; }
   .tile__fav, .tile__hide { width: 22px; height: 24px; }
   .tile__fav svg, .tile__hide svg { width: 15px; height: 15px; }
+}
+
+/* Tablets in portrait (iPad): the panel comes up from the bottom, under plot and clusters, so the
+   plot keeps its width; the grip sits on its top edge (panel.js, bottomMq). */
+@media (min-width: 641px) and (orientation: portrait) {
+  .stage { grid-template-columns: minmax(0, 1fr) 52px; grid-template-rows: minmax(0, 1fr) auto; }
+  .panel { grid-column: 1 / -1; width: auto; height: 0; border-left: 0; border-top: 1px solid transparent; }
+  .panel.is-open, .panel.is-closing { width: auto; height: var(--panel-h, 40vh); border-top-color: var(--border); }
+  .panel__inner { width: 100%; height: var(--panel-h, 40vh); transform: translateY(100%); }
+  .panel.is-open .panel__inner { transform: none; }
+  .panel__resize { top: 0; bottom: auto; left: 0; right: 0; width: auto; height: 12px; cursor: row-resize; }
+  .panel__resize::before { content: ""; position: absolute; left: 0; right: 0; top: -6px; bottom: -6px; }
+  .panel__resize::after { top: 4px; left: 50%; width: 44px; height: 4px; margin: 0 0 0 -22px; }
+  /* Less height for the clusters while the panel is open: compact levels, as in low landscape. */
+  .stage:has(.panel.is-open) .cluster { gap: 2px; }
+  .stage:has(.panel.is-open) .level__n { display: none; }
+  .stage:has(.panel.is-open) .level { min-height: 18px; padding: 1px; grid-template-rows: minmax(0, 1fr); }
 }
 
 @media (prefers-reduced-motion: reduce) {

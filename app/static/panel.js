@@ -1,5 +1,7 @@
 // Side panel: settings, export and trends slide in from the right and squeeze the chart.
 // One view at a time; the width is dragged at the left edge and kept per browser.
+// Tablets in portrait (iPad): the panel comes up from the bottom instead, the plot keeps its full
+// width, and the height is dragged at the top edge (kept separately).
 (function () {
   "use strict";
 
@@ -30,6 +32,30 @@
 
   let width = DEFAULT_W;
 
+  // Bottom mode: same media query as in app.css.
+  const bottomMq = window.matchMedia("(min-width: 641px) and (orientation: portrait)");
+  const MIN_H = 240;
+  const MIN_CHART_H = 460; // plot, km strips and time slider keep at least this much
+  let height = 0;
+  let maxHCache = 0;
+  function maxHeight() {
+    if (maxHCache) return maxHCache;
+    return Math.max(MIN_H, stage.getBoundingClientRect().height - MIN_CHART_H);
+  }
+  function setHeight(h, save) {
+    height = Math.round(Math.max(MIN_H, Math.min(maxHeight(), h)));
+    panel.style.setProperty("--panel-h", `${height}px`);
+    if (bottomMq.matches) handle.setAttribute("aria-valuenow", String(height));
+    if (save) Local.save("panelH", { h: height });
+  }
+  function applyMode() {
+    const bottom = bottomMq.matches;
+    handle.setAttribute("aria-orientation", bottom ? "horizontal" : "vertical");
+    handle.setAttribute("aria-label", bottom ? "Höhe der Seitenleiste" : "Breite der Seitenleiste");
+    handle.setAttribute("aria-valuemin", String(bottom ? MIN_H : MIN_W));
+    handle.setAttribute("aria-valuenow", String(bottom ? height : width));
+  }
+
   function setWidth(w, save) {
     width = Math.round(Math.max(MIN_W, Math.min(maxWidth(), w)));
     panel.style.setProperty("--panel-w", `${width}px`); // on the panel: restyles only its subtree
@@ -55,6 +81,7 @@
     for (const [k, v] of Object.entries(views)) v.hidden = k !== name;
     current = name;
     setWidth(width, false); // the window may have shrunk since the last drag
+    setHeight(height, false);
     panel.classList.remove("is-closing");
     panel.classList.add("is-open");
     panel.removeAttribute("inert");
@@ -93,23 +120,39 @@
     e.preventDefault();
     handle.setPointerCapture(e.pointerId);
     panel.classList.add("is-resizing");
-    const right = panel.getBoundingClientRect().right;
+    const bottom = bottomMq.matches;
+    const rect = panel.getBoundingClientRect();
     maxCache = maxWidth();
-    const move = (ev) => setWidth(right - ev.clientX, false);
+    maxHCache = maxHeight();
+    const move = bottom
+      ? (ev) => setHeight(rect.bottom - ev.clientY, false)
+      : (ev) => setWidth(rect.right - ev.clientX, false);
     const up = () => {
       handle.removeEventListener("pointermove", move);
       handle.removeEventListener("pointerup", up);
       handle.removeEventListener("pointercancel", up);
       panel.classList.remove("is-resizing");
       maxCache = 0;
-      setWidth(width, true);
+      maxHCache = 0;
+      if (bottom) setHeight(height, true);
+      else setWidth(width, true);
     };
     handle.addEventListener("pointermove", move);
     handle.addEventListener("pointerup", up);
     handle.addEventListener("pointercancel", up);
   });
-  handle.addEventListener("dblclick", () => setWidth(DEFAULT_W, true));
+  handle.addEventListener("dblclick", () => {
+    if (bottomMq.matches) setHeight(defaultHeight(), true);
+    else setWidth(DEFAULT_W, true);
+  });
   handle.addEventListener("keydown", (e) => {
+    if (bottomMq.matches) {
+      if (e.key === "ArrowUp") setHeight(height + STEP, true);
+      else if (e.key === "ArrowDown") setHeight(height - STEP, true);
+      else return;
+      e.preventDefault();
+      return;
+    }
     if (e.key === "ArrowLeft") setWidth(width + STEP, true);
     else if (e.key === "ArrowRight") setWidth(width - STEP, true);
     else return;
@@ -123,12 +166,18 @@
     if (pop) return; // the popover closes first
     close();
   });
-  window.addEventListener("resize", () => { if (current) setWidth(width, false); });
+  window.addEventListener("resize", () => { if (current) { setWidth(width, false); setHeight(height, false); } });
+  bottomMq.addEventListener("change", applyMode);
+  // Never dragged: 40 % of the window's height, so the plot keeps the larger part.
+  function defaultHeight() { return Math.round(window.innerHeight * 0.4); }
 
   const saved = Local.load("panel");
   handle.setAttribute("aria-valuemin", String(MIN_W));
   // Never dragged: a third of the window (at least the default), so the chart keeps two thirds.
   setWidth(saved && Number.isFinite(saved.w) ? saved.w : Math.max(DEFAULT_W, window.innerWidth / 3), false);
+  const savedH = Local.load("panelH");
+  setHeight(savedH && Number.isFinite(savedH.h) ? savedH.h : defaultHeight(), false);
+  applyMode();
   panel.setAttribute("inert", "");
 
   window.Panel = {
