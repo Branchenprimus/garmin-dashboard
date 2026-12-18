@@ -149,6 +149,14 @@ def create_app(
             return JSONResponse({"error": "Zu viele Anfragen, bitte kurz warten"}, status_code=429)
         return await call_next(request)
 
+    # The Körper tab reads body data straight from the person's own health receiver: only the
+    # configured origins (BODY_SOURCE_ORIGINS) are allowed besides this app.
+    connect = " ".join(("'self'",) + settings.body_origins)
+    csp = (
+        f"default-src 'self'; connect-src {connect}; img-src 'self' data:; style-src 'self'; "
+        "script-src 'self'; frame-ancestors 'none'"
+    )
+
     @app.middleware("http")
     async def security_headers(request: Request, call_next):
         response = await call_next(request)
@@ -156,10 +164,7 @@ def create_app(
         response.headers.setdefault("Referrer-Policy", "no-referrer")
         response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("X-Robots-Tag", "noindex, nofollow")
-        response.headers.setdefault(
-            "Content-Security-Policy",
-            "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-ancestors 'none'",
-        )
+        response.headers.setdefault("Content-Security-Policy", csp)
         if not request.url.path.startswith("/static/"):
             # Training data is personal health data: never cache it in shared caches.
             response.headers["Cache-Control"] = "no-store"

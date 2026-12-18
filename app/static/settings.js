@@ -413,4 +413,61 @@
   };
 
   app.onChange(renderSettings);
+
+  // ---------------- Körperdaten (Körper tab) ----------------
+
+  const b = {
+    state: $("body-state"), form: $("body-form"), url: $("body-url"), token: $("body-token"), save: $("body-save"),
+    msg: $("body-msg"), actions: $("body-actions"), refresh: $("body-refresh"), change: $("body-change"), remove: $("body-remove"),
+  };
+  let bodyEditing = false;
+
+  function renderBody() {
+    if (!b.state) return;
+    const st = app.body;
+    const open = !st.configured || bodyEditing;
+    b.form.hidden = !open;
+    b.actions.hidden = !st.configured || bodyEditing;
+    if (!st.configured) {
+      b.state.textContent = "Nicht eingerichtet: der Tab „Körper“ erscheint, sobald eine Quelle Daten liefert.";
+    } else if (st.loading) {
+      b.state.textContent = `Lade von ${new URL(st.url).host} …`;
+    } else if (st.error) {
+      b.state.textContent = `Fehler: ${st.error}${st.days ? ` (zeige ${st.days} gespeicherte Tage)` : ""}`;
+    } else {
+      b.state.textContent = `${st.days} ${st.days === 1 ? "Tag" : "Tage"} von ${new URL(st.url).host}${st.at ? `, geladen ${clock.format(st.at)}` : ""}`;
+    }
+    b.state.classList.toggle("setting__msg--error", Boolean(st.configured && st.error));
+  }
+
+  if (b.state) {
+    b.save.addEventListener("click", () => {
+      const ok = app.setBodySource({ url: b.url.value, token: b.token.value });
+      if (!ok) {
+        setMsg(b.msg, "Adresse (https://…) und Token angeben.", "error");
+        return;
+      }
+      setMsg(b.msg, "");
+      b.token.value = "";
+      bodyEditing = false;
+      renderBody();
+    });
+    b.token.addEventListener("keydown", (e) => { if (e.key === "Enter") b.save.click(); });
+    b.refresh.addEventListener("click", () => { app.refreshBody(); renderBody(); });
+    b.change.addEventListener("click", () => {
+      bodyEditing = true;
+      b.url.value = app.body.url;
+      b.token.value = "";
+      renderBody();
+      b.token.focus();
+    });
+    b.remove.addEventListener("click", () => {
+      app.setBodySource(null);
+      bodyEditing = false;
+      b.url.value = "";
+      renderBody();
+    });
+    app.onChange(renderBody);
+    renderBody();
+  }
 })();

@@ -18,6 +18,8 @@
   const dayMonth = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit" });
   const timeFormat = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
   const number1 = new Intl.NumberFormat("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const KCAL = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 0 });
+  const BODY_STRIP_NAMES = { week: "Woche", month: "Monat", quarter: "Quartal", year: "Jahr" };
 
   // Per sport: y metric (state.runs[].pace holds it), its axis and the strip's reference volumes.
   // inverse: smaller is faster and goes on top (paces); bike speed is not inverted (faster on top too).
@@ -48,6 +50,13 @@
       fmt: (v) => number1.format(v), axisFmt: (v) => String(v), step: 1, pad: 0, slowPad: 0, minSpan: 1,
       weekRef: 6, monthRef: 25, quarterRef: 75, yearRef: 300, kmDigits: 1,
     },
+    // Body: a row per day (Body.parse), y = weight; the strips show Ø kcal per logged day.
+    body: {
+      label: "Körper", one: "Tag", many: "Tage", each: "jeder Tag", slug: "koerper",
+      axis: "Gewicht (kg)", metric: "Gewicht", unit: "kg", inverse: false,
+      fmt: (v) => number1.format(v), axisFmt: (v) => number1.format(v), step: 0.5, pad: 0.3, slowPad: 2, minSpan: 1,
+      weekRef: 1500, monthRef: 1500, quarterRef: 1500, yearRef: 1500, kmDigits: 0,
+    },
   };
   const SPORT_KEYS = ["run", "bike", "swim"];
   const TRI = "tri";
@@ -55,6 +64,10 @@
   const LANE_GAP = 18;
   const ZONE_NAMES = ["<Z1", "Z1", "Z2", "Z3", "Z4", "Z5"];
   const isTri = () => state.sport === TRI;
+  const BODY = "body";
+  const isBody = () => state.sport === BODY;
+  // The body tab has no heart rate: one band, one colour (the tab's), no zone key.
+  const BODY_BAND = { key: "body", label: "Körper", lo: -Infinity, hi: Infinity };
   // Lanes under each other: triathlon (a lane per sport) or several metrics (a lane per metric).
   const isLanes = () => Boolean(state.lanes);
   // Running pace: grade adjusted (setting "gap", default on) or real.
@@ -108,7 +121,7 @@
       zones: ["--hr-0", "--hr-1", "--hr-2", "--hr-3", "--hr-4", "--hr-5"].map(token),
       // Ramp over the five zone colours, filled in along the hue (only without personal zones).
       ramp: Calc.hueRamp(["--hr-1", "--hr-2", "--hr-3", "--hr-4", "--hr-5"].map(token)),
-      sport: { swim: token("--sport-swim"), bike: token("--sport-bike"), run: token("--sport-run") },
+      sport: { swim: token("--sport-swim"), bike: token("--sport-bike"), run: token("--sport-run"), body: token("--sport-body") },
     });
     const accent = hexToRgb(theme.accent);
     theme.filler = `rgba(${accent.join(", ")}, 0.18)`;
@@ -356,11 +369,12 @@
   // Strip numbers: km of the sport, or hours (triathlon).
   function kmLabel(km) {
     if (isTri()) return Calc.hoursText(km);
+    if (isBody()) return km > 0 ? KCAL.format(km) : "";
     return sp().kmDigits && km > 0 && km < 10 ? number1.format(km) : String(Math.round(km));
   }
 
   function volUnit() {
-    return isTri() ? "h" : "km";
+    return isTri() ? "h" : isBody() ? "kcal" : "km";
   }
 
   // Triathlon: hours per sport of strip block i (null otherwise).
@@ -499,6 +513,9 @@
     if (!state.volumeRef) { key.hidden = true; return; }
     const tri = isTri();
     for (const x of STRIPS) {
+      const name = key.querySelector(`[data-unit="${x.unit}"] .volume-key__name`);
+      if (!name.dataset.km) name.dataset.km = name.textContent;
+      name.textContent = isBody() ? `${BODY_STRIP_NAMES[x.unit]} Ø kcal` : name.dataset.km;
       key.querySelector(`[data-ramp="${x.unit}"]`).style.background = `linear-gradient(90deg, ${theme[x.ramp].join(", ")})`;
       key.querySelector(`[data-max="${x.unit}"]`).textContent = `${Math.round(state[x.ref] || 0)}+`;
       key.querySelector(`[data-unit="${x.unit}"]`).hidden = tri || !unitOn(x.unit);
@@ -512,6 +529,7 @@
 
   // "6,5 h · 5 Einheiten" plus the hours per sport (triathlon), else "42,0 km · 5 Läufe".
   function volLine(b, split) {
+    if (isBody()) return `<span>Ø <b>${KCAL.format(b.km)}</b> kcal je Tag · ${b.runs} ${b.runs === 1 ? "Tag" : "Tage"} erfasst</span>`;
     if (!isTri()) return `<span><b>${number1.format(b.km)}</b> km · ${b.runs} ${b.runs === 1 ? sp().one : sp().many}</span>`;
     const parts = LANES.filter((k) => split && split[k] > 0).map((k) => `${SPORTS[k].label} ${Calc.hoursText(split[k])} h`);
     return `<span><b>${Calc.hoursText(b.km)}</b> h · ${b.runs} ${b.runs === 1 ? "Einheit" : "Einheiten"}</span>`
@@ -536,7 +554,7 @@
     const weeks = (m.end - m.start) / (7 * DAY);
     return `<div class="tt"><strong>${MONTHS[d.getMonth()]} ${d.getFullYear()}</strong>`
       + volLine(m, splitOf("months", params.value[4]))
-      + `<span>Ø ${number1.format(m.km / weeks)} ${volUnit()} je Woche</span>`
+      + (isBody() ? "" : `<span>Ø ${number1.format(m.km / weeks)} ${volUnit()} je Woche</span>`)
       + `<span class="tt__hint">${blockHint("months", m.start, "diesen Monat")}</span></div>`;
   }
 
@@ -549,7 +567,7 @@
     return `<div class="tt"><strong>${quarterName(q.start)}${partial}</strong>`
       + `<span>${shortDate.format(q.start)} – ${shortDate.format(q.end - DAY / 2)}</span>`
       + volLine(q, splitOf("quarters", params.value[4]))
-      + `<span>Ø ${number1.format(q.km / weeks)} ${volUnit()} je Woche</span>`
+      + (isBody() ? "" : `<span>Ø ${number1.format(q.km / weeks)} ${volUnit()} je Woche</span>`)
       + `<span class="tt__hint">${blockHint("quarters", q.start, "dieses Quartal")}</span></div>`;
   }
 
@@ -563,7 +581,7 @@
     const partial = end < y.end ? " (bisher)" : "";
     return `<div class="tt"><strong>${year}${partial}</strong>`
       + volLine(y, splitOf("years", params.value[4]))
-      + `<span>Ø ${number1.format(y.km / weeks)} ${volUnit()} je Woche</span>`
+      + (isBody() ? "" : `<span>Ø ${number1.format(y.km / weeks)} ${volUnit()} je Woche</span>`)
       + `<span class="tt__hint">${blockHint("years", y.start, "dieses Jahr")}</span></div>`;
   }
 
@@ -582,6 +600,7 @@
     const s = lane ? lane.info : sp();
     const metric = lane ? lane.metric : selectedMetrics()[0];
     const unit = s.unit ? ` ${s.unit}` : "";
+    if ((lane ? lane.sport : state.sport) === BODY) return bodyTooltip(c, s, unit);
     if (c.n === 1) {
       const r = c.members[0];
       const base = r.base || r;
@@ -610,6 +629,24 @@
       + `<span>Ø ${s.metric.replace(/^Ø /, "")} <b>${s.fmt(c.pace)}</b>${unit} (${s.fmt(c.paceMin)}–${s.fmt(c.paceMax)})</span>`
       + (metric === "hr" ? "" : `<span>Ø HF <b>${Math.round(c.hr)}</b> bpm (${Math.round(c.hrMin)}–${Math.round(c.hrMax)})</span>`) + zone
       + `<span>Ø ${number1.format(c.distance)} km je ${s.one} · ${number1.format(c.totalDistance)} km gesamt</span>${clickHint(c.n)}</div>`;
+  }
+
+  // Körper: the day with all its values, or a group of days with the plotted value's mean.
+  function bodyTooltip(c, s, unit) {
+    const fmt = (v, d = 0) => (Number.isFinite(v) ? new Intl.NumberFormat("de-DE", { minimumFractionDigits: d, maximumFractionDigits: d }).format(v) : null);
+    if (c.n === 1) {
+      const r = c.members[0].base || c.members[0];
+      const parts = [
+        r.weight != null && `<span>Gewicht <b>${fmt(r.weight, 1)}</b> kg</span>`,
+        r.bodyFat != null && `<span>Körperfett <b>${fmt(r.bodyFat, 1)}</b> %</span>`,
+        r.kcal != null && `<span>Kalorien <b>${KCAL.format(r.kcal)}</b> kcal</span>`,
+        [r.protein, r.carbs, r.fat].some((v) => v != null)
+          && `<span>Protein <b>${fmt(r.protein) || "–"}</b> g · KH <b>${fmt(r.carbs) || "–"}</b> g · Fett <b>${fmt(r.fat) || "–"}</b> g</span>`,
+      ].filter(Boolean);
+      return `<div class="tt"><strong>${escapeHtml(dayFormat.format(r.t))}</strong>${parts.join("")}</div>`;
+    }
+    return `<div class="tt"><strong>${c.n} Tage · ${shortDate.format(c.tMin)} – ${shortDate.format(c.tMax)}</strong>`
+      + `<span>Ø ${s.metric} <b>${s.fmt(c.pace)}</b>${unit} (${s.fmt(c.paceMin)}–${s.fmt(c.paceMax)})</span></div>`;
   }
 
   function clickHint(n) {
@@ -920,6 +957,7 @@
 
   // Zone bands (z0..z5) in the zone's Garmin colour; fixed 10-bpm bands on the ramp.
   function bandColor(band) {
+    if (band.key === BODY_BAND.key) return theme.sport.body;
     const z = /^z([0-5])$/.exec(band.key);
     if (z) return zoneColor(Number(z[1]));
     const [lo, hi] = state.bounds.hr;
@@ -1016,7 +1054,7 @@
       const axes = { xAxisIndex: li, yAxisIndex: li };
       defs.push(Object.assign({ id: `context-${k}`, type: "scatter", data: [], symbolSize: 5, silent: true, z: 1, itemStyle: { color: theme.muted, opacity: 0.35 } }, axes));
       ZONE_NAMES.forEach((zone, z) => {
-        const color = zoneColor(z);
+        const color = lane.sport === BODY ? theme.sport.body : zoneColor(z);
         const name = `${lane.title} ${zone}`;
         defs.push(Object.assign({
           id: `pts-${k}-z${z}`, name, type: "scatter", data: [], symbolSize, z: 3, color,
@@ -1112,7 +1150,8 @@
         top: narrow ? 12 : 18,
         dimension: 5,
         seriesIndex: triScatterIndices(),
-        pieces: ZONE_NAMES.map((label, i) => ({ value: i, label: triZoneLabel(i, label), color: zoneColor(i) })),
+        show: !isBody(), // body lanes: one colour, no zones
+        pieces: ZONE_NAMES.map((label, i) => ({ value: i, label: triZoneLabel(i, label), color: isBody() ? theme.sport.body : zoneColor(i) })),
         selected: zoneSelected(),
         selectedMode: "multiple",
         itemWidth: 14,
@@ -1161,10 +1200,10 @@
     state.lanes.forEach((lane, li) => {
       const k = lane.key;
       const bands = state.laneBands[k];
-      const runs = state.laneRuns[li].filter((r) => inPaceBounds(r) && !state.zonesOff.has(RunCluster.bandIndex(r.hr, bands)));
+      const runs = state.laneRuns[li].filter((r) => inPaceBounds(r) && (lane.sport === BODY || !state.zonesOff.has(RunCluster.bandIndex(r.hr, bands))));
       state.filtered.push(...runs);
       series.push({ id: `context-${k}`, data: state.group > 1 ? runs.map((r) => [r.t, r.pace]) : [] });
-      const perBand = RunCluster.clusterByBand(runs, bands, state.group, { inverse: lane.info.inverse, weight: Metrics.weight(lane.metric) });
+      const perBand = RunCluster.clusterByBand(runs, bands, state.group, { inverse: lane.info.inverse, weight: Metrics.weight(lane.metric, lane.sport) });
       perBand.forEach((clusters, z) => {
         const points = clusters.map((c) => {
           c.band = z;
@@ -1187,7 +1226,7 @@
   // Points the visualMap colours along the HR ramp: only with fixed 10-bpm bands. With zones every
   // point keeps its zone's colour (series colour), as in the triathlon and the zone table.
   function scatterIndices() {
-    if (zoneBands()) return [];
+    if (zoneBands() || isBody()) return [];
     return state.bands.map((_, i) => 1 + i * 2);
   }
 
@@ -1390,9 +1429,9 @@
       return;
     }
     const hr = hrRange();
-    state.filtered = state.plotRuns.filter((r) => r.hr >= hr[0] && r.hr <= hr[1] && inPaceBounds(r));
+    state.filtered = state.plotRuns.filter((r) => (isBody() || (r.hr >= hr[0] && r.hr <= hr[1])) && inPaceBounds(r));
 
-    const perBand = RunCluster.clusterByBand(state.filtered, state.bands, state.group, { inverse: sp().inverse, weight: Metrics.weight(selectedMetrics()[0]) });
+    const perBand = RunCluster.clusterByBand(state.filtered, state.bands, state.group, { inverse: sp().inverse, weight: Metrics.weight(selectedMetrics()[0], state.sport) });
     state.clusters = [];
     const series = [{ id: "context", data: state.group > 1 ? state.filtered.map((r) => [r.t, r.pace]) : [] }];
     const legend = [];
@@ -1407,7 +1446,7 @@
       // A line needs at least two points; it connects all of the band's points in time, across
       // training breaks too (the clusters themselves never span a break).
       series.push({ id: `line-${band.key}`, data: points.length > 1 ? points.map((v) => [v[0], v[1]]) : [] });
-      if (points.length) legend.push(bandName(band));
+      if (points.length && band.key !== BODY_BAND.key) legend.push(bandName(band));
     });
     state.series = series;
     state.legend = legend;
@@ -1429,7 +1468,7 @@
     // Lanes of metrics hold each activity once per lane: counted once.
     const visible = isLanes()
       ? [...new Set(state.filtered.filter((r) => r.t >= t[0] && r.t <= t[1]).map((r) => r.base || r))]
-      : RunCluster.filterRuns(state.filtered, { t, pace: p, hr });
+      : RunCluster.filterRuns(state.filtered, { t, pace: p, hr: isBody() ? [-Infinity, Infinity] : hr });
     const s = sp();
     // Settings, "Aktuelle Ansicht": what is visible and when (the rest is on the chart itself).
     const outliers = state.outliers ? `, ${state.outliers} außerhalb der Achse` : "";
@@ -2207,6 +2246,77 @@
     return Calc.parseRuns(payload, SPORTS, useGap());
   }
 
+  // ---- Body data (Körper tab): from the person's own health receiver, cached in the browser ----
+  // URL and read token live only in this browser (like the Garmin key); the request goes straight
+  // from the browser to the receiver, never through this app's server.
+
+  const BODY_REFRESH_MS = 15 * 60 * 1000;
+  const body = { rows: [], demo: null, error: null, loading: false, at: null };
+
+  function bodySource() {
+    return Body.normalizeSource(Local.load("bodySource"));
+  }
+
+  // Rows for the current data: the own source's days; demo days with the demo activities.
+  function bodyRows(source) {
+    if (bodySource()) return body.rows;
+    if (source !== "demo") return [];
+    if (!body.demo) body.demo = Body.parse(Body.demo());
+    return body.demo;
+  }
+
+  function redrawBody() {
+    if (state.payload) applyData(state.payload);
+    notify();
+  }
+
+  function loadBody() {
+    const src = bodySource();
+    if (!src) {
+      body.rows = [];
+      body.error = null;
+      body.at = null;
+      redrawBody();
+      return Promise.resolve();
+    }
+    if (!body.rows.length) {
+      const cached = Local.load("bodyData");
+      if (cached) body.rows = Body.parse(cached);
+    }
+    body.loading = true;
+    return fetch(src.url, { headers: { Authorization: `Bearer ${src.token}`, Accept: "application/json" }, cache: "no-store", credentials: "omit" })
+      .then((res) => {
+        if (res.status === 401 || res.status === 403) throw new Error("Token abgelehnt");
+        if (!res.ok) throw new Error(`Antwort ${res.status}`);
+        return res.json();
+      })
+      .then((data) => {
+        const rows = Body.parse(data);
+        Local.save("bodyData", data);
+        body.rows = rows;
+        body.error = null;
+        body.at = Date.now();
+      })
+      .catch((e) => {
+        body.error = e && e.message && !/fetch|network|load/i.test(e.message) ? e.message : "nicht erreichbar (Adresse, Empfänger offline oder Adresse für diese Seite nicht freigegeben)";
+      })
+      .finally(() => {
+        body.loading = false;
+        redrawBody();
+      });
+  }
+
+  function setBodySource(raw) {
+    const src = raw ? Body.normalizeSource(raw) : null;
+    if (raw && !src) return false;
+    if (src) Local.save("bodySource", src);
+    else Local.remove("bodySource");
+    Local.remove("bodyData");
+    body.rows = [];
+    loadBody();
+    return true;
+  }
+
   function computeBounds(runs, all) {
     return Calc.computeBounds(runs, all, sp());
   }
@@ -2323,11 +2433,13 @@
   }
 
   function applyData(payload) {
+    state.payload = payload;
     state.source = payload.source;
     // Implausible activities (watch left running, GPS jumps) are left out of every view.
     const parsed = parseRuns(payload);
     const dropped = Calc.outliers(parsed);
-    state.all = parsed.filter((r) => !dropped.has(r));
+    // The body days (Körper tab) join as rows of their own sport.
+    state.all = parsed.filter((r) => !dropped.has(r)).concat(bodyRows(payload.source));
     state.dropped = [...dropped];
     state.zonesBySport = payload.hr_zones || {};
     const counts = renderSports(state.all);
@@ -2377,7 +2489,8 @@
     } else {
       state.lanes = null;
       state.laneRuns = [];
-      state.plotRuns = picked[0] === "speed" ? runs : Metrics.withValue(runs, picked[0], null);
+      // Body days without a weight (only kcal) have no "speed": always the days with a value.
+      state.plotRuns = picked[0] === "speed" && sport !== BODY ? runs : Metrics.withValue(runs, picked[0], null);
       state.info = Metrics.info(picked[0], sport, SPORTS[sport]);
     }
     state.sig = `${sport}:${picked.join("+")}`;
@@ -2485,20 +2598,23 @@
     const s = sp();
     // Weekly volume counts every activity of the sport (independent of the HR filter): the training
     // load. Triathlon: hours (km of different sports don't add up), split by sport per block.
-    const vol = tri ? runs.map((r) => ({ t: r.t, distance: (r.duration || 0) / 60 })) : runs;
-    state.weeks = RunCluster.weeklyVolume(vol);
+    // Body: Ø kcal per logged day of each block (a sum would only count how often you logged).
+    const vol = tri ? runs.map((r) => ({ t: r.t, distance: (r.duration || 0) / 60 }))
+      : isBody() ? runs.filter((r) => r.kcal > 0).map((r) => ({ t: r.t, distance: r.kcal })) : runs;
+    const perDay = (blocks) => (isBody() ? blocks.map((b) => Object.assign(b, { km: b.runs ? b.km / b.runs : 0 })) : blocks);
+    state.weeks = perDay(RunCluster.weeklyVolume(vol));
     state.volumeRef = Calc.stripRef(state.weeks.map((w) => w.km), s.weekRef);
-    state.months = RunCluster.monthlyVolume(vol);
+    state.months = perDay(RunCluster.monthlyVolume(vol));
     state.monthRef = Calc.stripRef(state.months.map((m) => m.km), s.monthRef);
-    state.quarters = RunCluster.quarterlyVolume(vol);
+    state.quarters = perDay(RunCluster.quarterlyVolume(vol));
     state.quarterRef = Calc.stripRef(state.quarters.map((q) => q.km), s.quarterRef);
-    state.years = RunCluster.yearlyVolume(vol);
+    state.years = perDay(RunCluster.yearlyVolume(vol));
     state.yearRef = Calc.yearRef(state.years.map((y) => y.km), s.yearRef);
     for (const x of STRIPS) state.split[x.id] = tri ? Calc.sportHours(state[x.id], runs, LANES) : [];
     state.laneBands = {};
-    if (isLanes()) for (const lane of state.lanes) state.laneBands[lane.key] = RunCluster.hrBands(laneZones(lane.sport), bounds.hr[0], bounds.hr[1]);
-    state.zones = tri ? null : state.zonesBySport[state.sport] || null;
-    const bands = isLanes() ? [] : RunCluster.hrBands(state.zones, bounds.hr[0], bounds.hr[1]);
+    if (isLanes()) for (const lane of state.lanes) state.laneBands[lane.key] = lane.sport === BODY ? [BODY_BAND] : RunCluster.hrBands(laneZones(lane.sport), bounds.hr[0], bounds.hr[1]);
+    state.zones = tri || isBody() ? null : state.zonesBySport[state.sport] || null;
+    const bands = isLanes() ? [] : isBody() ? [BODY_BAND] : RunCluster.hrBands(state.zones, bounds.hr[0], bounds.hr[1]);
     const bandsChanged = bands.map((b) => `${b.key}:${b.lo}:${b.hi}`).join() !== state.bands.map((b) => `${b.key}:${b.lo}:${b.hi}`).join();
     state.bands = bands;
     state.rows = stripRows();
@@ -3505,7 +3621,7 @@
   // ---- Sport switch (run / bike / swim): all sports are loaded, switching only redraws ----
 
   function renderSports(all) {
-    const counts = { run: 0, bike: 0, swim: 0, tri: 0 };
+    const counts = { run: 0, bike: 0, swim: 0, tri: 0, body: 0 };
     for (const r of all) counts[r.sport] += 1;
     // Triathlon needs at least two of the three sports.
     if (SPORT_KEYS.filter((k) => counts[k]).length >= 2) counts.tri = counts.run + counts.bike + counts.swim;
@@ -3514,8 +3630,11 @@
       const n = counts[k];
       button.disabled = !n;
       button.setAttribute("aria-pressed", String(k === state.sport && n > 0));
+      // Körper only where body data exists (own source or demo); nobody else sees an empty tab.
+      if (k === BODY) button.hidden = !n;
       button.title = k === TRI
         ? n ? "Triathlon: Schwimmen, Rad und Laufen untereinander" : "Triathlon: braucht Aktivitäten in mindestens zwei Sportarten"
+        : k === BODY ? `Körper: Gewicht und Kalorien · ${n} ${n === 1 ? "Tag" : "Tage"}`
         : n ? `${SPORTS[k].label} · ${n} ${n === 1 ? SPORTS[k].one : SPORTS[k].many}` : `${SPORTS[k].label} · keine Aktivitäten mit HF`;
     }
     el.sports.hidden = false;
@@ -3633,7 +3752,7 @@
         ];
       };
       return STRIPS.filter((x) => unitOn(x.unit)).reverse()
-        .flatMap((x, i) => keyAt(EXPORT_W - right - 124 - i * 270, x.name, theme[x.ramp], state[x.ref] || 0));
+        .flatMap((x, i) => keyAt(EXPORT_W - right - 124 - i * 270, isBody() ? `${BODY_STRIP_NAMES[x.unit]} Ø kcal` : x.name, theme[x.ramp], state[x.ref] || 0));
     }
   }
 
@@ -3698,6 +3817,13 @@
     get syncing() { return sync.running && sync.account === store.active; },
     get syncBusy() { return sync.running; },
     get demoZones() { return store.demo && store.demo.hr_zones; },
+    // Körper tab: own source (URL shown, token never), state of the last fetch.
+    get body() {
+      const src = bodySource();
+      return { url: src ? src.url : "", configured: Boolean(src), days: body.rows.length, error: body.error, loading: body.loading, at: body.at };
+    },
+    setBodySource,
+    refreshBody: () => loadBody(),
     keyHint: () => Local.keyHint(store.key),
     checkKey,
     setKey,
@@ -3842,6 +3968,8 @@
   loadData(); // shows the data (and syncs if due) once read
   showData();
   setInterval(checkAutoSync, SYNC_CHECK_MS);
+  loadBody();
+  setInterval(() => { if (!document.hidden && bodySource()) loadBody(); }, BODY_REFRESH_MS);
   document.addEventListener("visibilitychange", checkAutoSync);
   // After settings.js has set up the dialogs: first visit without key opens the wizard.
   window.addEventListener("load", () => {

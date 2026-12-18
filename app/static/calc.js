@@ -63,9 +63,11 @@
       if (r.t > tMax) tMax = r.t;
     }
     for (const r of all) {
+      if (!(r.hr > 0)) continue; // body days have no heart rate
       if (r.hr < hMin) hMin = r.hr;
       if (r.hr > hMax) hMax = r.hr;
     }
+    if (!(hMax >= hMin)) { hMin = 100; hMax = 180; }
     const v = runs.map((r) => r.pace).sort((a, b) => a - b);
     // Rounded to the step; the epsilon keeps 5.9999999 from rounding up a whole step.
     const down = (x) => Math.floor(x / s.step + 1e-9) * s.step;

@@ -105,6 +105,19 @@ def test_index_sets_security_headers():
     assert response.headers["x-robots-tag"] == "noindex, nofollow"
 
 
+def test_body_sources_are_the_only_extra_connect_origins():
+    from app.config import parse_origins
+
+    assert parse_origins("https://health.example.org/, http://192.168.1.5:8790 ftp://x *  https://a.b/path") == (
+        "https://health.example.org",
+        "http://192.168.1.5:8790",
+    )
+    csp = TestClient(create_app(Settings(body_origins=("https://health.example.org",)))).get("/").headers["content-security-policy"]
+    assert "connect-src 'self' https://health.example.org;" in csp
+    plain = TestClient(app).get("/").headers["content-security-policy"]
+    assert "connect-src 'self';" in plain
+
+
 def test_favicons_are_served_for_browsers_that_skip_svg():
     client = TestClient(app)
     for path, kind in [("/favicon.ico", "image/x-icon"), ("/apple-touch-icon.png", "image/png"),

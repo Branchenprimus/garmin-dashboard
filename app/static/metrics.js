@@ -38,6 +38,12 @@
     elevation: '<path d="M2.5 19.5 9 8.5l3.5 5.5 2.5-3.5 6.5 9z"/><path d="M7.4 11.2l1.6 1 1.4-.8"/>',
     temp: '<path d="M10 14.2V5.5a2 2 0 0 1 4 0v8.7a4 4 0 1 1-4 0z"/><circle cx="12" cy="17.3" r="1.6" class="fill"/><path d="M12 15.7V9"/>',
     load: '<path d="M4.5 19.5h15"/><path d="M6.5 19.5v-5M10.2 19.5v-8M13.8 19.5v-6M17.5 19.5V7.5"/>',
+    weight: '<path d="M5 6.5h14l1.5 13h-17z"/><path d="M9.5 11a2.5 2.5 0 0 1 5 0"/><path d="M12 11l1.2-1.6"/>',
+    bodyFat: '<path d="M12 3.5s-6 6.6-6 10.6a6 6 0 0 0 12 0c0-4-6-10.6-6-10.6z"/><path d="M9.5 16.5 14.5 11.5"/><circle cx="9.8" cy="12" r=".9" class="fill"/><circle cx="14.2" cy="16" r=".9" class="fill"/>',
+    kcal: '<path d="M12 3c.5 3.2 4.8 5.2 4.8 10a4.8 4.8 0 0 1-9.6 0c0-2.4 1.2-3.8 2.3-5 .2 1.6.9 2.6 2 3.1C11.8 8.6 11.3 5.5 12 3z"/>',
+    protein: '<path d="M8.5 15.5c-2.5-2.5-2.5-6.4 0-8.9s6.6-2.4 8.4.3c1.6 2.4.8 5.6-1.4 7.1-1.6 1.1-3.5.9-4.8 2.2l-2.2 2.3a1.6 1.6 0 1 1-2.2-2.2 1.6 1.6 0 1 1 2.2-.8z"/>',
+    carbs: '<path d="M12 21V8"/><path d="M12 8c-2.2-.3-3.2-2-3-4.5 2.2.3 3.2 2 3 4.5zM12 8c2.2-.3 3.2-2 3-4.5-2.2.3-3.2 2-3 4.5z"/><path d="M12 13c-2.4-.3-3.6-2.1-3.4-4.6 2.4.3 3.6 2.1 3.4 4.6zM12 13c2.4-.3 3.6-2.1 3.4-4.6-2.4.3-3.6 2.1-3.4 4.6z"/><path d="M12 18c-2.4-.3-3.6-2.1-3.4-4.6 2.4.3 3.6 2.1 3.4 4.6zM12 18c2.4-.3 3.6-2.1 3.4-4.6-2.4.3-3.6 2.1-3.4 4.6z"/>',
+    fat: '<path d="M12 4s-5 5.8-5 9.4a5 5 0 0 0 10 0C17 9.8 12 4 12 4z"/><path d="M10 14.5a2.2 2.2 0 0 0 2.2 2.2"/>',
     swolf: '<path d="M3 15c1.5 0 1.5-1 3-1s1.5 1 3 1 1.5-1 3-1 1.5 1 3 1 1.5-1 3-1 1.5 1 3 1"/><path d="M3 19c1.5 0 1.5-1 3-1s1.5 1 3 1 1.5-1 3-1 1.5 1 3 1 1.5-1 3-1 1.5 1 3 1"/><path d="M8.5 10V4.5h3M8.5 7.3h2.4M14.5 4.5V10h3"/>',
   };
 
@@ -108,6 +114,33 @@
       get: (r) => positive(r.load), fmt: f0, axisFmt: f0, inverse: false, weight: "mean", trendUnit: "Pkt.",
       step: 5, pad: 3, slowPad: 40, minSpan: 10,
     },
+    // Body tab (Body rows, one per day): the tab's own metric "speed" is the weight.
+    bodyFat: {
+      label: "Körperfett", short: "Fett %", metric: "Körperfett", unit: "%", axis: "Körperfett (%)",
+      get: (r) => positive(r.bodyFat), fmt: f1, axisFmt: f0, inverse: false, weight: "mean", trendUnit: "Pkt.", relative: false,
+      step: 0.5, pad: 0.3, slowPad: 2, minSpan: 1,
+    },
+    kcal: {
+      label: "Kalorien", short: "kcal", metric: "Kalorien", unit: "kcal", axis: "Kalorien (kcal je Tag)",
+      title: "Kalorien: gegessen je Tag (Ernährungstagebuch)",
+      get: (r) => positive(r.kcal), fmt: f0, axisFmt: f0, inverse: false, weight: "mean",
+      step: 100, pad: 50, slowPad: 600, minSpan: 300,
+    },
+    protein: {
+      label: "Protein", short: "Protein", metric: "Protein", unit: "g", axis: "Protein (g je Tag)",
+      get: (r) => positive(r.protein), fmt: f0, axisFmt: f0, inverse: false, weight: "mean",
+      step: 10, pad: 5, slowPad: 40, minSpan: 20,
+    },
+    carbs: {
+      label: "Kohlenhydrate", short: "KH", metric: "Kohlenhydrate", unit: "g", axis: "Kohlenhydrate (g je Tag)",
+      get: (r) => positive(r.carbs), fmt: f0, axisFmt: f0, inverse: false, weight: "mean",
+      step: 10, pad: 5, slowPad: 60, minSpan: 30,
+    },
+    fat: {
+      label: "Fett", short: "Fett", metric: "Fett", unit: "g", axis: "Fett (g je Tag)",
+      get: (r) => positive(r.fat), fmt: f0, axisFmt: f0, inverse: false, weight: "mean",
+      step: 5, pad: 3, slowPad: 30, minSpan: 15,
+    },
   };
 
   // Per sport, top to bottom; the sport's own metric always first.
@@ -116,6 +149,7 @@
     bike: ["speed", "hr", "power", "cadence", "distance", "duration", "elevation", "temp", "load"],
     swim: ["speed", "hr", "swolf", "distance", "duration", "temp", "load"],
     tri: ["speed", "hr", "distance", "duration", "elevation", "temp", "load"],
+    body: ["speed", "bodyFat", "kcal", "protein", "carbs", "fat"],
   };
 
   function list(sport) {
@@ -140,6 +174,9 @@
 
   // Label and icon of a button; speed is named after the sport (Pace / Tempo).
   function button(key, sport) {
+    if (key === "speed" && sport === "body") {
+      return { label: "Gewicht", short: "Gewicht", icon: ICONS.weight, title: "Gewicht (Waage)" };
+    }
     if (key === "speed") {
       const pace = sport === "run" || sport === "swim";
       return {
@@ -158,8 +195,10 @@
     return d ? d.get(r) : null;
   }
 
-  // How clusters average the value: speed keeps the pace / speed weighting (null).
-  function weight(key) {
+  // How clusters average the value: speed keeps the pace / speed weighting (null); the body
+  // tab's weight is a plain mean of the days.
+  function weight(key, sport) {
+    if (key === "speed" && sport === "body") return "mean";
     return key === "speed" || !DEFS[key] ? null : DEFS[key].weight;
   }
 

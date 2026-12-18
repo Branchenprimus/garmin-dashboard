@@ -30,6 +30,9 @@ resources:
 env:
   - name: INVITES_FILE
     value: /run/invites/invites
+  # Körper tab: the only health receiver browsers may read body data from (CSP connect-src).
+  - name: BODY_SOURCE_ORIGINS
+    value: https://health.darwin-labs.org
 extraSecretMounts:
   - name: invites
     secretName: garmin-dashboard-invites
