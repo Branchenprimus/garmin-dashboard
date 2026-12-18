@@ -9,7 +9,7 @@
   <link rel="icon" href="/static/favicon-32.png" type="image/png" sizes="32x32">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
   <script src="/static/theme.js?v=1"></script>
-  <link rel="stylesheet" href="/static/app.css?v=65">
+  <link rel="stylesheet" href="/static/app.css?v=66">
 </head>
 <body>
   <header class="bar">
@@ -288,6 +288,11 @@
               <p class="setting__hint">Farbschema nach bekannten Editor-Themes, gilt für Diagramm und Exporte. Wird in diesem Browser gespeichert.</p>
             </section>
 
+            <section class="dialog__section" aria-labelledby="s-keys">
+              <h3 id="s-keys">Tastenkürzel</h3>
+              <div class="button-row"><button type="button" class="button" id="open-keys">Alle Tastenkürzel anzeigen <kbd>?</kbd></button></div>
+            </section>
+
             <section class="dialog__section" aria-labelledby="s-view">
               <h3 id="s-view">Aktuelle Ansicht</h3>
               <dl class="stats" id="stats" aria-live="polite"></dl>
@@ -335,6 +340,57 @@
   </div>
 
 
+
+  <dialog class="dialog keys" id="keys" aria-labelledby="keys-title">
+    <div class="dialog__head">
+      <h2 id="keys-title">Tastenkürzel</h2>
+      <button type="button" class="popover__close" data-close aria-label="Schließen">×</button>
+    </div>
+    <div class="keys__grid">
+      <section class="keys__group">
+        <h3>Im Diagramm (Maus)</h3>
+        <dl>
+          <dt><kbd>Umschalt</kbd> + Ziehen</dt><dd>Auf den markierten Zeitraum zoomen</dd>
+          <dt><kbd>Alt</kbd> + Ziehen</dt><dd>Markierter Zeitraum wird das Zeitfenster</dd>
+          <dt><kbd>Alt</kbd> <kbd>Umschalt</kbd> + Ziehen</dt><dd>Markierter Zeitraum wird der Vergleich</dd>
+          <dt><kbd>Esc</kbd></dt><dd>Markieren abbrechen</dd>
+        </dl>
+      </section>
+      <section class="keys__group">
+        <h3>Ansicht</h3>
+        <dl>
+          <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Verschieben (mit <kbd>Umschalt</kbd>: eine Bildbreite)</dd>
+          <dt><kbd>+</kbd> <kbd>−</kbd></dt><dd>Hinein- / herauszoomen</dd>
+          <dt><kbd>Strg</kbd>/<kbd>⌘</kbd> <kbd>Z</kbd></dt><dd>Vorige Ansicht</dd>
+          <dt><kbd>Strg</kbd>/<kbd>⌘</kbd> <kbd>Umschalt</kbd> <kbd>Z</kbd></dt><dd>Wieder vor</dd>
+          <dt><kbd>Z</kbd></dt><dd>Ansicht zurücksetzen</dd>
+        </dl>
+      </section>
+      <section class="keys__group">
+        <h3>Zeitraum und Sportart</h3>
+        <dl>
+          <dt><kbd>G</kbd> <kbd>J</kbd> <kbd>Q</kbd> <kbd>M</kbd> <kbd>W</kbd></dt><dd>Gesamt, Jahr, Quartal, Monat, Woche</dd>
+          <dt><kbd>[</kbd> <kbd>]</kbd></dt><dd>Einen Abschnitt zurück / vor</dd>
+          <dt><kbd>L</kbd> <kbd>R</kbd> <kbd>S</kbd> <kbd>T</kbd></dt><dd>Laufen, Rad, Schwimmen, Triathlon</dd>
+          <dt><kbd>1</kbd> … <kbd>0</kbd></dt><dd>Cluster-Stufe</dd>
+        </dl>
+      </section>
+      <section class="keys__group">
+        <h3>Panels und Schalter</h3>
+        <dl>
+          <dt><kbd>E</kbd></dt><dd>Entwicklung</dd>
+          <dt><kbd>X</kbd></dt><dd>Exportieren</dd>
+          <dt><kbd>,</kbd></dt><dd>Einstellungen</dd>
+          <dt><kbd>Esc</kbd></dt><dd>Panel schließen</dd>
+          <dt><kbd>V</kbd></dt><dd>Vergleich (diese Sportart)</dd>
+          <dt><kbd>Umschalt</kbd> <kbd>V</kbd></dt><dd>Vergleich alle</dd>
+          <dt><kbd>A</kbd></dt><dd>Trend an / aus</dd>
+          <dt><kbd>?</kbd></dt><dd>Diese Übersicht</dd>
+        </dl>
+      </section>
+    </div>
+    <p class="dialog__foot">Kürzel wirken nicht, während du in ein Eingabefeld tippst. Auf dem Mac ist <kbd>Alt</kbd> die Wahltaste <kbd>⌥</kbd>.</p>
+  </dialog>
 
   <dialog class="dialog wizard" id="wizard" aria-labelledby="wizard-title">
     <div class="dialog__head">
@@ -392,10 +448,11 @@
   <script src="/static/datastore.js?v=1"></script>
   <script src="/static/trends.js?v=15"></script>
   <script src="/static/calc.js?v=16"></script>
-  <script src="/static/app.js?v=60"></script>
+  <script src="/static/app.js?v=61"></script>
   <script src="/static/panel.js?v=5"></script>
   <script src="/static/settings.js?v=9"></script>
   <script src="/static/export.js?v=3"></script>
   <script src="/static/insights.js?v=36"></script>
+  <script src="/static/keys.js?v=1"></script>
 </body>
 </html>
