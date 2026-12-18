@@ -417,3 +417,16 @@ test("hueRamp: a grey stop (Garmin Z1) only gains colour towards its neighbour",
     assert.ok(cb >= cg && cg >= cr, c); // on the way to blue, never over red/magenta
   }
 });
+
+test("outliers: a watch left running is dropped, easy and fast days stay", () => {
+  const paces = [5.5, 5.8, 6.0, 6.2, 5.2, 6.8, 7.3, 4.6, 5.9, 6.1, 36.08];
+  const runs = paces.map((pace, i) => ({ id: i, sport: "run", pace }));
+  runs.push(...[22, 25, 28, 30, 27, 26, 24, 29].map((pace, i) => ({ id: `b${i}`, sport: "bike", pace })));
+  const out = C.outliers(runs);
+  assert.deepEqual([...out].map((r) => r.pace), [36.08]);
+});
+
+test("outliers: too few activities of a sport are left alone", () => {
+  const runs = [2.0, 2.1, 9.0].map((pace, i) => ({ id: i, sport: "swim", pace }));
+  assert.equal(C.outliers(runs).size, 0);
+});

@@ -139,6 +139,7 @@
     clusters: [],
     bounds: null, // { t, pace, hr } axis/scale extents
     outliers: 0, // runs slower than the pace extent
+    dropped: [], // implausible activities left out entirely (Calc.outliers)
     xPct: [0, 100], // the time window, in percent of bounds.t (the plot shows it with a margin)
     yPct: [0, 100],
     // "Vergleich" in Entwicklung, per sport ({run: true, ...}); off by default. An old global
@@ -1401,8 +1402,9 @@
     const s = sp();
     // Settings, "Aktuelle Ansicht": what is visible and when (the rest is on the chart itself).
     const outliers = state.outliers ? `, ${state.outliers} außerhalb der Achse` : "";
+    const dropped = state.dropped.filter((r) => (isTri() ? LANES.includes(r.sport) : r.sport === state.sport)).length;
     const rows = [
-      ["Sichtbar", `${visible.length} von ${state.runs.length} ${s.many}${outliers}`],
+      ["Sichtbar", `${visible.length} von ${state.runs.length} ${s.many}${outliers}${dropped ? `, ${dropped} Ausreißer ausgeblendet` : ""}`],
       ["Zeitraum", `${shortDate.format(t[0])} – ${shortDate.format(t[1])}`],
     ];
     renderStats(rows);
@@ -2227,7 +2229,11 @@
 
   function applyData(payload) {
     state.source = payload.source;
-    state.all = parseRuns(payload);
+    // Implausible activities (watch left running, GPS jumps) are left out of every view.
+    const parsed = parseRuns(payload);
+    const dropped = Calc.outliers(parsed);
+    state.all = parsed.filter((r) => !dropped.has(r));
+    state.dropped = [...dropped];
     state.zonesBySport = payload.hr_zones || {};
     const counts = renderSports(state.all);
     if (!state.all.length) {
