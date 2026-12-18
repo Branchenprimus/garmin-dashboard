@@ -355,8 +355,8 @@
         <h3>Im Diagramm (Maus)</h3>
         <dl>
           <dt><kbd>Umschalt</kbd> + Ziehen</dt><dd>Auf den markierten Zeitraum zoomen</dd>
-          <dt><kbd>Alt</kbd> + Ziehen</dt><dd>Markierter Zeitraum wird das Zeitfenster</dd>
-          <dt><kbd>Alt</kbd> <kbd>Umschalt</kbd> + Ziehen</dt><dd>Markierter Zeitraum wird der Vergleich</dd>
+          <dt><kbd data-mod>Strg</kbd> + Ziehen</dt><dd>Markierter Zeitraum wird das Zeitfenster</dd>
+          <dt><kbd data-mod>Strg</kbd> <kbd>Umschalt</kbd> + Ziehen</dt><dd>Markierter Zeitraum wird der Vergleich</dd>
           <dt><kbd>Esc</kbd></dt><dd>Markieren abbrechen</dd>
         </dl>
       </section>
@@ -365,8 +365,8 @@
         <dl>
           <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Verschieben (mit <kbd>Umschalt</kbd>: eine Bildbreite)</dd>
           <dt><kbd>+</kbd> <kbd>−</kbd></dt><dd>Hinein- / herauszoomen</dd>
-          <dt><kbd>Strg</kbd>/<kbd>⌘</kbd> <kbd>Z</kbd></dt><dd>Vorige Ansicht</dd>
-          <dt><kbd>Strg</kbd>/<kbd>⌘</kbd> <kbd>Umschalt</kbd> <kbd>Z</kbd></dt><dd>Wieder vor</dd>
+          <dt><kbd data-mod>Strg</kbd> <kbd>Z</kbd></dt><dd>Vorige Ansicht</dd>
+          <dt><kbd data-mod>Strg</kbd> <kbd>Umschalt</kbd> <kbd>Z</kbd></dt><dd>Wieder vor</dd>
           <dt><kbd>Z</kbd></dt><dd>Ansicht zurücksetzen</dd>
         </dl>
       </section>
@@ -393,7 +393,7 @@
         </dl>
       </section>
     </div>
-    <p class="dialog__foot">Kürzel wirken nicht, während du in ein Eingabefeld tippst. Auf dem Mac ist <kbd>Alt</kbd> die Wahltaste <kbd>⌥</kbd>.</p>
+    <p class="dialog__foot">Kürzel wirken nicht, während du in ein Eingabefeld tippst. <span data-os-hint="Auf dem Mac gilt ⌘ (Befehlstaste) statt Strg.">Auf dem Mac gilt ⌘ statt Strg.</span> Keines überschreibt ein Browser-Kürzel.</p>
   </dialog>
 
   <dialog class="dialog wizard" id="wizard" aria-labelledby="wizard-title">
@@ -458,6 +458,6 @@
   <script src="/static/settings.js?v=9"></script>
   <script src="/static/export.js?v=3"></script>
   <script src="/static/insights.js?v=37"></script>
-  <script src="/static/keys.js?v=1"></script>
+  <script src="/static/keys.js?v=2"></script>
 </body>
 </html>
