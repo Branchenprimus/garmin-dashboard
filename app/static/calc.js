@@ -155,6 +155,24 @@
       .filter((r) => r.id != null && Number.isFinite(r.t) && r.hr > 0 && Number.isFinite(r.pace) && r.pace > 0);
   }
 
+  // Implausible activities per sport, by the y metric: farther from the sport's median than
+  // k robust standard deviations (1.4826 * MAD) and at least `minRel` of the median. Catches a
+  // watch left running (1.4 km at 36 min/km) or a GPS jump without touching easy or fast days.
+  // Sports with fewer than `minN` activities are left alone. -> Set of the outlier activities.
+  function outliers(runs, k = 5, minRel = 0.3, minN = 8) {
+    const out = new Set();
+    const bySport = {};
+    for (const r of runs) (bySport[r.sport] = bySport[r.sport] || []).push(r);
+    for (const rs of Object.values(bySport)) {
+      if (rs.length < minN) continue;
+      const m = median(rs.map((r) => r.pace));
+      const mad = median(rs.map((r) => Math.abs(r.pace - m)));
+      const limit = Math.max(k * 1.4826 * mad, minRel * m);
+      for (const r of rs) if (Math.abs(r.pace - m) > limit) out.add(r);
+    }
+    return out;
+  }
+
   // Strip rows below the plot: {week: {y, h}, ...} for the switched-on units, below: their total
   // height. strips: [{unit, h}], on(unit), scale: the grip's factor; rows are at least 4 px.
   function stripRows(strips, on, scale, gap, rowGap) {
@@ -716,7 +734,7 @@
 
   const api = {
     DAY, MONTHS, fmtPace, windowValues, pctOf, quantile, stripRef, yearRef, computeBounds, rebaseWindow,
-    pickPace, optionalNumber, parseRuns, stripRows, symbolSize, hexToRgb, rampAt, hueRamp, volumeColor,
+    pickPace, optionalNumber, parseRuns, outliers, stripRows, symbolSize, hexToRgb, rampAt, hueRamp, volumeColor,
     shiftUnit, blockRange, presetEnd, canStep, quarterName, blockLabel, blockLabelShort,
     show, changeText, binText, hoverText, lanes, sportHours, hoursText, monthTicks, pillLayout, rangeText, weeksText, spanText, viewRange, axisRange, followView, keepVisible, theilSen, rollingMedian, slopeText, median, fitRange, fitTrend, forecast, zoomBar, shiftBar,
   };
