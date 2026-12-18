@@ -19,6 +19,7 @@
     win: $("cmp-win"),
     band: $("cmp-band"),
     view: $("cmp-view"),
+    viewLine: $("cmp-viewline"),
     viewTicks: $("cmp-view-ticks"),
     axis: $("cmp-axis"),
     cmpPill: $("cmp-pill"),
@@ -756,7 +757,7 @@
     ui.view.hidden = !v || !full;
     if (!v || !full) return;
     place(ui.view, v[0], v[1], full);
-    ui.view.title = `Sichtbar ${Calc.spanText(v[0], v[1])}: Rahmen ziehen verschiebt, Kanten zoomen`;
+    ui.view.title = `Sichtbar ${Calc.spanText(v[0], v[1])}: Rahmen ziehen verschiebt, Kanten zoomen. Doppelklick halbiert, nochmal zurück; Mausrad verschiebt`;
   }
   app.onViewFrame(() => {
     if (!full) return;
@@ -817,14 +818,14 @@
     }
     place(ui.win, input.window[0], input.window[1]); // as in the chart, also past today
     placeView();
-    ui.win.title = `Zeitfenster ${Calc.spanText(...res.current)}: verschieben oder an den Kanten ziehen (wie im Diagramm)`;
+    ui.win.title = `Zeitfenster ${Calc.spanText(...res.current)}: verschieben oder an den Kanten ziehen. Doppelklick halbiert, nochmal zurück; Mausrad verschiebt (wie im Diagramm)`;
     ui.band.hidden = !cmp;
     if (cmp) {
       place(ui.band, cmp.range[0], cmp.range[1]);
       ui.band.classList.toggle("is-thin", Boolean(cmp.thin));
       // Touching the window: its left handle moves both (the comparison follows the window).
       ui.band.classList.toggle("is-joined", Math.abs(cmp.range[1] - input.window[0]) < DAY);
-      ui.band.title = `Vergleich ${Calc.spanText(...cmp.range)}: verschieben oder an den Kanten ziehen`;
+      ui.band.title = `Vergleich ${Calc.spanText(...cmp.range)}: verschieben oder an den Kanten ziehen. Doppelklick halbiert, nochmal zurück; Mausrad verschiebt`;
     }
     const mode = choiceFor(input.sport).mode;
     for (const chip of ui.chips.querySelectorAll("[data-mode]")) {
@@ -959,6 +960,30 @@
   });
 
   draggable(ui.view, () => app.view, ([a, b]) => { app.setView([a, b]); }, null, "view", () => full);
+
+  // Like the slider under the plot: double click zooms a bar, the wheel over its lane moves it.
+  const bar = (node, track, current, apply, scale) => app.bindBar({
+    node, track, current, apply, min: MIN_LEN,
+    scale: () => scale() || full,
+    bounds: () => full,
+  });
+  const bars = {
+    win: bar(ui.win, ui.line, () => pendingWindow || (last ? last.window : null), ([a, b], final, resize) => {
+      pendingWindow = app.setTimeWindow([a, b], resize) || null;
+    }, () => extent),
+    cmp: bar(ui.band, ui.line, () => {
+      if (!last || !last.range) return null;
+      const cur = choices[last.sport];
+      return cur && cur.mode === "custom" ? cur.range : last.range;
+    }, ([a, b], final) => {
+      const c = custom(a, b);
+      if (c) setChoice(last.sport, c, final);
+    }, () => extent),
+    view: bar(ui.view, ui.viewLine, () => app.view, ([a, b]) => app.setView([a, b]), () => full),
+  };
+  const ready = () => Boolean(full && extent && last && !dragging);
+  app.bindLaneWheel(ui.line, (e) => (!ready() ? null : ui.band.contains(e.target) ? bars.cmp : bars.win));
+  app.bindLaneWheel(ui.viewLine, () => (ready() && app.view ? bars.view : null));
 
   // Live: at most once per frame, so the tiles follow the time window while it is dragged.
   let renderTimer = 0;
