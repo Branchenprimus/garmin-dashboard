@@ -2073,7 +2073,7 @@
     sync.account = id;
     data.lastAttempt = Date.now();
     notify();
-    const full = !data.complete;
+    const full = Local.needsFullSync(data);
     let result;
     try {
       const body = await postJson("/api/garmin/sync", { key, since: full ? null : Local.syncSince(data.runs) });
@@ -2081,6 +2081,7 @@
       if (body.hr_zones) data.zones = body.hr_zones;
       if (typeof body.device === "string" && body.device) data.device = body.device;
       data.complete = true;
+      data.fields = Local.FIELDS;
       data.lastSuccess = Date.now();
       data.lastError = null;
       result = { ok: true, runs: data.runs.length };
@@ -2919,7 +2920,7 @@
         bands.forEach((band, z) => {
           if (state.zonesOff.has(z)) return;
           const rs = runs.filter((r) => RunCluster.bandIndex(r.hr, bands) === z);
-          out.push({ key: `${k}-z${z}`, color: zoneColor(z), runs: rs, axis: li, lineId: `line-${k}-z${z}`, inverse: lane.info.inverse, unit: lane.info.unit, fmt: lane.info.fmt });
+          out.push({ key: `${k}-z${z}`, color: zoneColor(z), runs: rs, axis: li, lineId: `line-${k}-z${z}`, inverse: lane.info.inverse, unit: lane.info.trendUnit || lane.info.unit, relative: lane.info.relative !== false, fmt: lane.info.fmt });
         });
       });
       return out;
@@ -2927,7 +2928,7 @@
     state.bands.forEach((band, i) => {
       if (state.hiddenBands.has(band.key)) return;
       const rs = state.filtered.filter((r) => RunCluster.bandIndex(r.hr, state.bands) === i);
-      out.push({ key: band.key, color: bandColor(band), runs: rs, axis: 0, lineId: `line-${band.key}`, inverse: sp().inverse, unit: sp().unit, fmt: sp().fmt });
+      out.push({ key: band.key, color: bandColor(band), runs: rs, axis: 0, lineId: `line-${band.key}`, inverse: sp().inverse, unit: sp().trendUnit || sp().unit, relative: sp().relative !== false, fmt: sp().fmt });
     });
     return out;
   }
@@ -2962,7 +2963,7 @@
       series.push(Object.assign({
         id: fid, type: "line", data: [[winEnd, line.at(winEnd)], [end, line.at(end)]], z: 4, silent: true, symbol: "none",
         lineStyle: { color: b.color, width: 2, opacity: 0.8, type: [2, 4], cap: "round" }, emphasis: { disabled: true }, animation: false,
-        endLabel: { show: true, formatter: Calc.slopeText(line.slope, b.inverse, b.unit), color: b.color, fontSize: 11, fontWeight: 600, backgroundColor: theme.surface, borderRadius: 4, padding: [2, 5], align: "right", verticalAlign: "bottom", offset: [-4, -6] },
+        endLabel: { show: true, formatter: Calc.slopeText(line.slope, b.inverse, b.unit, b.relative ? line.at(winEnd) : null), color: b.color, fontSize: 11, fontWeight: 600, backgroundColor: theme.surface, borderRadius: 4, padding: [2, 5], align: "right", verticalAlign: "bottom", offset: [-4, -6] },
       }, axes));
     }
     for (const id of anaIds) {
@@ -2988,8 +2989,19 @@
     if (!trendLabels.length || !chart) return out;
     const GAP = 19; // label height + 1
     const byAxis = new Map();
+    // Pixel of a value on the axis as it is being set (fitCur): the chart's own model may still
+    // hold the previous metric's axis (lazy update), which put labels far off or out of sight.
+    const infos = isLanes() ? state.lanes.map((lane) => lane.info) : [sp()];
+    const pixel = (axis, y) => {
+      const range = fitCur && fitCur[axis];
+      const g = chart.getModel().getComponent("grid", axis);
+      const r = g && g.coordinateSystem && g.coordinateSystem.getRect();
+      if (!range || !r || !(range[1] > range[0]) || !infos[axis]) return chart.convertToPixel({ yAxisIndex: axis }, y);
+      const f = (y - range[0]) / (range[1] - range[0]);
+      return r.y + (infos[axis].inverse ? f : 1 - f) * r.height;
+    };
     for (const l of trendLabels) {
-      const py = chart.convertToPixel({ yAxisIndex: l.axis }, l.y);
+      const py = pixel(l.axis, l.y);
       if (!Number.isFinite(py)) continue;
       if (!byAxis.has(l.axis)) byAxis.set(l.axis, []);
       byAxis.get(l.axis).push({ id: l.id, py });

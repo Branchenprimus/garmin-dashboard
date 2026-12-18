@@ -375,6 +375,9 @@ test("analysis: Theil-Sen ignores an outlier, rolling median, slope texts", () =
   assert.equal(C.slopeText(0, true, "min/100 m"), "±0 s/100 m pro Monat");
   assert.equal(C.slopeText(-3 / (30 * DAY), true, "ms"), "−3,0 ms pro Monat"); // smaller is better, not a pace
   assert.equal(C.slopeText(1 / (30 * DAY), false, ""), "+1,0 pro Monat");
+  assert.equal(C.slopeText(0.5 / (30 * DAY), false, "W", 250), "+0,5 W · +0,2 % pro Monat");
+  assert.equal(C.slopeText(-6 / 60 / (30 * DAY), true, "min/km", 6), "−6 s/km · −1,7 % pro Monat");
+  assert.equal(C.slopeText(0, false, "km", 10), "±0,0 km · ±0,0 % pro Monat");
 });
 
 test("fitRange pads 5 % at the visual top and 10 % at the bottom", () => {
