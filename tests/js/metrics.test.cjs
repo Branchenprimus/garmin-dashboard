@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const M = require("../../app/static/metrics.js");
 const { clusterByTime } = require("../../app/static/cluster.js");
 const { parseRuns, computeBounds } = require("../../app/static/calc.js");
-const { mergeRuns } = require("../../app/static/local.js");
+const { mergeRuns, needsFullSync, emptyData, normalizeData, FIELDS } = require("../../app/static/local.js");
 
 const RUN = { label: "Laufen", one: "Lauf", many: "Läufe", metric: "Pace", unit: "min/km", inverse: true, fmt: String, axisFmt: String, step: 0.25, pad: 0.1, slowPad: 0.75, minSpan: 0.25, weekRef: 5 };
 
@@ -91,4 +91,19 @@ test("a full sync keeps the Leistungszustand fetched before", () => {
   const old = [{ id: "1", start: "2026-11-10", pc: 2, pc_end: 1 }, { id: "2", start: "2026-11-11", pc_none: true }];
   const merged = mergeRuns(old, [{ id: "1", start: "2026-11-10" }, { id: "2", start: "2026-11-11" }, { id: "3", start: "2026-11-12" }], true);
   assert.deepEqual(merged.map((r) => [r.id, r.pc, r.pc_none]), [["1", 2, undefined], ["2", undefined, true], ["3", undefined, undefined]]);
+});
+
+test("trend units: points for scores, minutes for duration; no percent for temperature and Leistungszustand", () => {
+  assert.equal(M.info("pc", "run", RUN).trendUnit, "Pkt.");
+  assert.equal(M.info("pc", "run", RUN).relative, false);
+  assert.equal(M.info("temp", "run", RUN).relative, false);
+  assert.equal(M.info("duration", "run", RUN).trendUnit, "min");
+  assert.equal(M.info("power", "run", RUN).relative, true);
+});
+
+test("stores from before temperature and ground contact get one full sync", () => {
+  assert.equal(needsFullSync(emptyData()), true); // never synced
+  assert.equal(needsFullSync({ complete: true }), true); // synced before the new fields
+  assert.equal(needsFullSync(normalizeData(Object.assign(emptyData(), { complete: true }))), true); // as read back from storage
+  assert.equal(needsFullSync({ complete: true, fields: FIELDS }), false);
 });

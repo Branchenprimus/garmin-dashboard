@@ -28,6 +28,16 @@
   // v3: plus Garmin's VO2max, training effect, training load and elevation per activity.
   // v4: plus Garmin's seconds per HR zone (zone_s) for the intensity distribution.
   const DATA_VERSION = 6; // 5: calories, max HR, cadence, stride, power, SWOLF; 6: multisport race parts (one full re-sync)
+  // New fields the server reads from Garmin's activity list. A store from before gets one full
+  // sync (its data stays shown and the Leistungszustand stays; see mergeRuns) instead of being
+  // emptied like a DATA_VERSION change. 2: temperature and ground contact time.
+  const FIELDS = 2;
+
+  // Full sync: never done, or the stored activities lack fields added since (incremental syncs
+  // only fetch the last days, so older activities would never get them).
+  function needsFullSync(data) {
+    return !data || !data.complete || (Number(data.fields) || 1) < FIELDS;
+  }
 
   function validMaxHr(value) {
     const n = Math.round(Number(value));
@@ -203,7 +213,7 @@
   const api = {
     INTERVALS, ZONE_PCT, MAX_HR_RANGE, DEFAULT_SETTINGS, SPORTS, DATA_VERSION,
     validMaxHr, zonesFromMax, normalizeSettings, effectiveZones, mergeRuns, syncSince, isDue, keyHint,
-    emptyData, normalizeData, load, save, remove,
+    emptyData, normalizeData, load, save, remove, needsFullSync, FIELDS,
     UNITS, normalizeUnits, PERSONAL, MAX_ACCOUNTS, ALIAS_MAX, cleanAlias, personalOf, normalizeAccounts, serializeAccounts, newAccountId, accountSettings,
   };
   if (typeof module === "object" && module.exports) {

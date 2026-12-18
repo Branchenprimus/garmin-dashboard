@@ -68,7 +68,7 @@
     pc: {
       label: "Relative Leistung", short: "Relativ", metric: "Leistungszustand", unit: "", axis: "Leistungszustand (Garmin)",
       title: "Relative Leistung: Garmins Leistungszustand, Ø über den Lauf (−20 … +20 gegenüber deinem VO2max-Niveau)",
-      get: (r) => finite(r.pc), fmt: signed(f1), axisFmt: signed(f0), inverse: false, weight: "time",
+      get: (r) => finite(r.pc), fmt: signed(f1), axisFmt: signed(f0), inverse: false, weight: "time", trendUnit: "Pkt.", relative: false,
       step: 1, pad: 0.5, slowPad: 3, minSpan: 2,
     },
     gct: {
@@ -79,7 +79,7 @@
     swolf: {
       label: "SWOLF", short: "SWOLF", metric: "SWOLF", unit: "", axis: "SWOLF (Züge + Sekunden je Bahn)",
       title: "SWOLF (Swim Golf): Züge plus Sekunden je Bahn, kleiner ist besser",
-      get: (r) => positive(r.swolf), fmt: f0, axisFmt: f0, inverse: true, weight: "time",
+      get: (r) => positive(r.swolf), fmt: f0, axisFmt: f0, inverse: true, weight: "time", trendUnit: "Pkt.",
       step: 1, pad: 1, slowPad: 6, minSpan: 3,
     },
     distance: {
@@ -89,7 +89,7 @@
     },
     duration: {
       label: "Dauer", short: "Dauer", metric: "Dauer", unit: "h", axis: "Dauer (h:mm)",
-      get: (r) => positive(r.duration), fmt: fmtDuration, axisFmt: fmtDuration, inverse: false, weight: "mean",
+      get: (r) => positive(r.duration), fmt: fmtDuration, axisFmt: fmtDuration, inverse: false, weight: "mean", trendUnit: "min",
       steps: [5, 10, 15, 30, 60, 120, 240], step: 5, pad: 2, slowPad: 20, minSpan: 10,
     },
     elevation: {
@@ -100,12 +100,12 @@
     temp: {
       label: "Temperatur", short: "Temp.", metric: "Temperatur", unit: "°C", axis: "Temperatur (°C, Uhrsensor)",
       title: "Temperatur: Mittel aus Min und Max des Uhrsensors (am Handgelenk oft etwas zu warm)",
-      get: (r) => finite(r.temp), fmt: f1, axisFmt: f0, inverse: false, weight: "mean",
+      get: (r) => finite(r.temp), fmt: f1, axisFmt: f0, inverse: false, weight: "mean", relative: false,
       step: 1, pad: 1, slowPad: 5, minSpan: 3,
     },
     load: {
       label: "Trainingsbelastung", short: "Last", metric: "Belastung", unit: "", axis: "Trainingsbelastung",
-      get: (r) => positive(r.load), fmt: f0, axisFmt: f0, inverse: false, weight: "mean",
+      get: (r) => positive(r.load), fmt: f0, axisFmt: f0, inverse: false, weight: "mean", trendUnit: "Pkt.",
       step: 5, pad: 3, slowPad: 40, minSpan: 10,
     },
   };
@@ -133,6 +133,7 @@
       axis: d.axisBy ? d.axisBy[sport] || d.label : d.axis,
       fmt: d.fmt, axisFmt: d.axisFmt, inverse: d.inverse,
       step: d.step, pad: d.pad, slowPad: d.slowPad, minSpan: d.minSpan, steps: d.steps || null,
+      trendUnit: d.trendUnit || null, relative: d.relative !== false,
       metricKey: key,
     });
   }
