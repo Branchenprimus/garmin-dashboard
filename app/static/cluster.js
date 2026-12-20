@@ -198,14 +198,26 @@
     return { week, year: thursday.getFullYear() };
   }
 
-  // Every week from the first to the last run (empty weeks included, so breaks stay visible).
-  function weeklyVolume(runs) {
-    if (!runs.length) return [];
+  // First and last time of the runs, widened to span [t0, t1] when given: the strips then cover the
+  // whole plotted range, also where a sparse source (e.g. weight with years between readings) has
+  // no volume.
+  function extent(runs, span) {
     let first = Infinity, last = -Infinity;
     for (const r of runs) {
       if (r.t < first) first = r.t;
       if (r.t > last) last = r.t;
     }
+    if (span) {
+      if (span[0] < first) first = span[0];
+      if (span[1] > last) last = span[1];
+    }
+    return [first, last];
+  }
+
+  // Every week from the first to the last run (empty weeks included, so breaks stay visible).
+  function weeklyVolume(runs, span) {
+    if (!runs.length && !span) return [];
+    const [first, last] = extent(runs, span);
     const weeks = [];
     const index = new Map();
     for (let start = weekStart(first); start <= last; start = nextWeek(start)) {
@@ -221,13 +233,9 @@
   }
 
   // Every calendar month from the first to the last run (empty months included).
-  function monthlyVolume(runs) {
-    if (!runs.length) return [];
-    let first = Infinity, last = -Infinity;
-    for (const r of runs) {
-      if (r.t < first) first = r.t;
-      if (r.t > last) last = r.t;
-    }
+  function monthlyVolume(runs, span) {
+    if (!runs.length && !span) return [];
+    const [first, last] = extent(runs, span);
     const f = new Date(first);
     const months = [];
     const index = new Map();
@@ -245,13 +253,9 @@
   }
 
   // Calendar quarters (Jan–Mar, Apr–Jun, …) from the first to the last activity, empty ones included.
-  function quarterlyVolume(runs) {
-    if (!runs.length) return [];
-    let first = Infinity, last = -Infinity;
-    for (const r of runs) {
-      if (r.t < first) first = r.t;
-      if (r.t > last) last = r.t;
-    }
+  function quarterlyVolume(runs, span) {
+    if (!runs.length && !span) return [];
+    const [first, last] = extent(runs, span);
     const f = new Date(first);
     const qIndex = (d) => d.getFullYear() * 4 + Math.floor(d.getMonth() / 3);
     const q0 = qIndex(f);
@@ -270,13 +274,9 @@
   }
 
   // Calendar years from the first to the last activity (local time), empty ones included.
-  function yearlyVolume(runs) {
-    if (!runs.length) return [];
-    let first = Infinity, last = -Infinity;
-    for (const r of runs) {
-      if (r.t < first) first = r.t;
-      if (r.t > last) last = r.t;
-    }
+  function yearlyVolume(runs, span) {
+    if (!runs.length && !span) return [];
+    const [first, last] = extent(runs, span);
     const y0 = new Date(first).getFullYear();
     const years = [];
     for (let y = y0; y <= new Date(last).getFullYear(); y++) {

@@ -56,6 +56,7 @@
     gapSwitch: $("gap-switch"),
     gapHint: $("gap-hint"),
     units: $("units"),
+    timeline: $("timeline"),
   };
 
   s.interval.replaceChildren(...Local.INTERVALS.map((min) => {
@@ -262,6 +263,7 @@
   });
   // Time units: the last one switched on stays on (disabled), so there is always a zoom step.
   function renderUnits() {
+    s.timeline.checked = app.settings.timeline !== false;
     const units = app.settings.units;
     const onCount = Object.values(units).filter(Boolean).length;
     for (const input of s.units.querySelectorAll("[data-unit]")) {
@@ -276,6 +278,7 @@
     if (!input) return;
     app.saveSettings({ units: Object.assign({}, app.settings.units, { [input.dataset.unit]: input.checked }) });
   });
+  s.timeline.addEventListener("change", () => app.saveSettings({ timeline: s.timeline.checked }));
   s.gap.addEventListener("change", () => app.saveSettings({ gap: s.gap.checked }));
   app.onView(() => { if (Panel.isOpen("settings")) renderGap(); }); // sport switch
   s.autoSync.addEventListener("change", () => app.saveSettings({ autoSync: s.autoSync.checked }));

@@ -972,6 +972,8 @@ body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-are
 }
 
 .switch.is-disabled { cursor: default; opacity: 0.5; }
+.timeline-switch { margin-bottom: 6px; }
+.timeline-switch + .setting__hint { margin: 0 0 14px; }
 .units { display: grid; grid-template-columns: repeat(2, max-content); gap: 14px 32px; }
 .switch__aside { color: var(--ok); font-size: 0.95rem; font-variant-numeric: tabular-nums; }
 .switch__aside::before { content: "·"; margin: 0 8px 0 2px; color: var(--text-muted); }

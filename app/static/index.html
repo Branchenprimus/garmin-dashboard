@@ -9,7 +9,7 @@
   <link rel="icon" href="/static/favicon-32.png" type="image/png" sizes="32x32">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
   <script src="/static/theme.js?v=1"></script>
-  <link rel="stylesheet" href="/static/app.css?v=68">
+  <link rel="stylesheet" href="/static/app.css?v=69">
 </head>
 <body>
   <header class="bar">
@@ -287,6 +287,8 @@
 
             <section class="dialog__section" aria-labelledby="s-units">
               <h3 id="s-units">Zeiteinheiten</h3>
+              <label class="switch timeline-switch"><input type="checkbox" role="switch" id="timeline"><span class="switch__track" aria-hidden="true"></span><span>Zeitachse unter dem Diagramm</span></label>
+              <p class="setting__hint">Blendet alle Leisten (Woche … Jahr) unter dem Diagramm ein oder aus; Zoom-Knöpfe und Vergleiche bleiben.</p>
               <div class="units" id="units">
                 <label class="switch"><input type="checkbox" role="switch" data-unit="week"><span class="switch__track" aria-hidden="true"></span><span>Woche</span></label>
                 <label class="switch"><input type="checkbox" role="switch" data-unit="month"><span class="switch__track" aria-hidden="true"></span><span>Monat</span></label>
@@ -468,17 +470,17 @@
 
   <noscript><p class="noscript">Für die Diagramme wird JavaScript benötigt.</p></noscript>
   <script src="/static/vendor/echarts.min.js?v=5.6.0"></script>
-  <script src="/static/cluster.js?v=10"></script>
+  <script src="/static/cluster.js?v=11"></script>
   <script src="/static/view.js?v=3"></script>
-  <script src="/static/local.js?v=13"></script>
+  <script src="/static/local.js?v=14"></script>
   <script src="/static/datastore.js?v=1"></script>
   <script src="/static/trends.js?v=17"></script>
-  <script src="/static/calc.js?v=19"></script>
+  <script src="/static/calc.js?v=20"></script>
   <script src="/static/metrics.js?v=3"></script>
   <script src="/static/body.js?v=1"></script>
-  <script src="/static/app.js?v=67"></script>
+  <script src="/static/app.js?v=68"></script>
   <script src="/static/panel.js?v=6"></script>
-  <script src="/static/settings.js?v=10"></script>
+  <script src="/static/settings.js?v=11"></script>
   <script src="/static/export.js?v=3"></script>
   <script src="/static/insights.js?v=38"></script>
   <script src="/static/keys.js?v=3"></script>

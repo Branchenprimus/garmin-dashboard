@@ -314,9 +314,20 @@
     return store.settings.units[unit] !== false;
   }
 
+  // Setting "Zeitachse": all strips below the plot on/off (the units still drive presets etc.).
+  function timelineOn() {
+    return store.settings.timeline !== false;
+  }
+
+  function stripOn(unit) {
+    return timelineOn() && unitOn(unit);
+  }
+
   // {week: {y, h}, ...} for the switched-on units (y below the plot), below: their total height.
   function stripRows() {
-    return Calc.stripRows(STRIPS, unitOn, state.stripScale, STRIP_GAP, ROW_GAP);
+    return timelineOn()
+      ? Calc.stripRows(STRIPS, unitOn, state.stripScale, STRIP_GAP, ROW_GAP)
+      : { below: 0 };
   }
 
   function stripBelow() {
@@ -325,7 +336,7 @@
 
   // Series data of the strips: [start, end, km, activities, index]; a switched-off unit is empty.
   function stripData() {
-    return STRIPS.map((x) => ({ id: x.id, data: unitOn(x.unit) ? state[x.id].map((b, i) => [b.start, b.end, b.km, b.runs, i]) : [] }));
+    return STRIPS.map((x) => ({ id: x.id, data: stripOn(x.unit) ? state[x.id].map((b, i) => [b.start, b.end, b.km, b.runs, i]) : [] }));
   }
   // Single quotes only: ECharts writes the family into SVG attributes as is (export).
   const FONT = getComputedStyle(document.body).fontFamily.replace(/"/g, "'");
@@ -471,6 +482,15 @@
     return { type: "group", children: [line].concat(stripCell(cs, x0, x1, km, row, [kmLabel(km)])) };
   }
 
+  // Candidate labels of a month/quarter/year block, longest first: "Jan 25 · 158 km", "Jan 25 · 158",
+  // then the name (named) or the bare number. A block without volume (body: no kcal logged) shows
+  // only its name, never "2022 ·  kcal".
+  function blockLabels(name, km, named) {
+    const v = kmLabel(km);
+    if (!v) return [name];
+    return named ? [`${name} · ${v} ${volUnit()}`, name] : [`${name} · ${v} ${volUnit()}`, `${name} · ${v}`, v];
+  }
+
   // Month: [rect, label] in the flat bar below the weeks: "Jan 25 · 158", "158" or nothing.
   function renderMonth(params, api) {
     const cs = params.coordSys;
@@ -481,7 +501,7 @@
     const km = api.value(2);
     const d = new Date(api.value(0));
     const name = `${MONTHS[d.getMonth()]} ${String(d.getFullYear()).slice(2)}`;
-    return { type: "group", children: stripCell(cs, x0, x1, km, row, [`${name} · ${kmLabel(km)} ${volUnit()}`, `${name} · ${kmLabel(km)}`, kmLabel(km)]) };
+    return { type: "group", children: stripCell(cs, x0, x1, km, row, blockLabels(name, km)) };
   }
 
   // Quarter: [rect, label]: "Q4 25 · 412 km", "Q4 25" or nothing.
@@ -493,7 +513,7 @@
     const row = { y: cs.y + cs.height + r.y, h: r.h, ramp: theme.volume4, ref: state.quarterRef, split: splitOf("quarters", api.value(4)) };
     const km = api.value(2);
     const name = quarterName(api.value(0), true);
-    return { type: "group", children: stripCell(cs, x0, x1, km, row, [`${name} · ${kmLabel(km)} ${volUnit()}`, name]) };
+    return { type: "group", children: stripCell(cs, x0, x1, km, row, blockLabels(name, km, true)) };
   }
 
   // Year: [rect, label] in the thinnest bar at the bottom: "2025 · 1234 km", "2025" or nothing.
@@ -505,7 +525,7 @@
     const row = { y: cs.y + cs.height + r.y, h: r.h, ramp: theme.volume3, ref: state.yearRef, split: splitOf("years", api.value(4)) };
     const km = api.value(2);
     const year = String(new Date(api.value(0)).getFullYear());
-    return { type: "group", children: stripCell(cs, x0, x1, km, row, [`${year} · ${kmLabel(km)} ${volUnit()}`, year]) };
+    return { type: "group", children: stripCell(cs, x0, x1, km, row, blockLabels(year, km, true)) };
   }
 
   function renderVolumeKey() {
@@ -1212,7 +1232,7 @@
           return [c.t, c.pace, c.n, c.hr, state.clusters.length - 1, z];
         });
         series.push({ id: `pts-${k}-z${z}`, data: points });
-        series.push({ id: `line-${k}-z${z}`, data: points.length > 1 ? points.map((v) => [v[0], v[1]]) : [] });
+        series.push({ id: `line-${k}-z${z}`, data: Calc.linePoints(points) });
       });
     });
     state.series = series;
@@ -1443,9 +1463,9 @@
         return [c.t, c.pace, c.n, c.hr, state.clusters.length - 1];
       });
       series.push({ id: `pts-${band.key}`, data: points });
-      // A line needs at least two points; it connects all of the band's points in time, across
-      // training breaks too (the clusters themselves never span a break).
-      series.push({ id: `line-${band.key}`, data: points.length > 1 ? points.map((v) => [v[0], v[1]]) : [] });
+      // A line needs at least two points; it connects the band's points in time, but not across
+      // breaks over 8 weeks (Calc.linePoints).
+      series.push({ id: `line-${band.key}`, data: Calc.linePoints(points) });
       if (points.length && band.key !== BODY_BAND.key) legend.push(bandName(band));
     });
     state.series = series;
@@ -2096,7 +2116,7 @@
     Local.save("settings", store.global);
     applyAccount();
     if (before.garminZones !== store.settings.garminZones || before.maxHr !== store.settings.maxHr || before.gap !== store.settings.gap) showData();
-    if (Local.UNITS.some((u) => before.units[u] !== store.settings.units[u])) applyUnits();
+    if (Local.UNITS.some((u) => before.units[u] !== store.settings.units[u]) || before.timeline !== store.settings.timeline) applyUnits();
     notify();
     checkAutoSync();
   }
@@ -2601,14 +2621,18 @@
     // Body: Ø kcal per logged day of each block (a sum would only count how often you logged).
     const vol = tri ? runs.map((r) => ({ t: r.t, distance: (r.duration || 0) / 60 }))
       : isBody() ? runs.filter((r) => r.kcal > 0).map((r) => ({ t: r.t, distance: r.kcal })) : runs;
+    // The strips cover every plotted activity/day, not only those with volume (body: weight
+    // readings years before the first logged kcal), so the time axis never ends inside the plot.
+    let span = null;
+    for (const r of runs) span = span ? [Math.min(span[0], r.t), Math.max(span[1], r.t)] : [r.t, r.t];
     const perDay = (blocks) => (isBody() ? blocks.map((b) => Object.assign(b, { km: b.runs ? b.km / b.runs : 0 })) : blocks);
-    state.weeks = perDay(RunCluster.weeklyVolume(vol));
+    state.weeks = perDay(RunCluster.weeklyVolume(vol, span));
     state.volumeRef = Calc.stripRef(state.weeks.map((w) => w.km), s.weekRef);
-    state.months = perDay(RunCluster.monthlyVolume(vol));
+    state.months = perDay(RunCluster.monthlyVolume(vol, span));
     state.monthRef = Calc.stripRef(state.months.map((m) => m.km), s.monthRef);
-    state.quarters = perDay(RunCluster.quarterlyVolume(vol));
+    state.quarters = perDay(RunCluster.quarterlyVolume(vol, span));
     state.quarterRef = Calc.stripRef(state.quarters.map((q) => q.km), s.quarterRef);
-    state.years = perDay(RunCluster.yearlyVolume(vol));
+    state.years = perDay(RunCluster.yearlyVolume(vol, span));
     state.yearRef = Calc.yearRef(state.years.map((y) => y.km), s.yearRef);
     for (const x of STRIPS) state.split[x.id] = tri ? Calc.sportHours(state[x.id], runs, LANES) : [];
     state.laneBands = {};
@@ -3507,7 +3531,7 @@
   const grip = document.getElementById("strip-grip");
 
   function positionGrip() {
-    if (!chart || !state.bounds || !state.runs.length) { grip.hidden = true; return; }
+    if (!chart || !state.bounds || !state.runs.length || !timelineOn()) { grip.hidden = true; return; }
     const grid = chart.getModel().getComponent("grid", isLanes() ? state.lanes.length - 1 : 0);
     const rect = grid && grid.coordinateSystem && grid.coordinateSystem.getRect();
     if (!rect) return;
