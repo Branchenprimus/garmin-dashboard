@@ -121,6 +121,8 @@
     help.addEventListener("click", (e) => { if (e.target === help) help.close(); }); // backdrop
     const openKeys = $("open-keys");
     if (openKeys) openKeys.addEventListener("click", () => help.showModal());
+    const helpKeys = $("help-keys"); // "?" under Trend in the right bar
+    if (helpKeys) helpKeys.addEventListener("click", toggleHelp);
   }
 
   // ---- Key handling ----
