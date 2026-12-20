@@ -1238,7 +1238,7 @@
           return [c.t, c.pace, c.n, c.hr, state.clusters.length - 1, z];
         });
         series.push({ id: `pts-${k}-z${z}`, data: points });
-        series.push({ id: `line-${k}-z${z}`, data: Calc.linePoints(points) });
+        series.push({ id: `line-${k}-z${z}`, data: points.length > 1 ? points.map((v) => [v[0], v[1]]) : [] });
       });
     });
     state.series = series;
@@ -1469,9 +1469,9 @@
         return [c.t, c.pace, c.n, c.hr, state.clusters.length - 1];
       });
       series.push({ id: `pts-${band.key}`, data: points });
-      // A line needs at least two points; it connects the band's points in time, but not across
-      // breaks over 8 weeks (Calc.linePoints).
-      series.push({ id: `line-${band.key}`, data: Calc.linePoints(points) });
+      // A line needs at least two points; it connects all of the band's points in time, across
+      // any gap (Jan: always connected, however far apart).
+      series.push({ id: `line-${band.key}`, data: points.length > 1 ? points.map((v) => [v[0], v[1]]) : [] });
       if (points.length && band.key !== BODY_BAND.key) legend.push(bandName(band));
     });
     state.series = series;
@@ -2857,6 +2857,14 @@
   }
 
   // Sets the visible part by hand (frame in the slider, wheel on the plot).
+  // Double click on the frame (visible part): zoom in or out until the active window (and the
+  // comparison, when on) fills the view with its usual margin; a view set by hand is released.
+  function fitView() {
+    viewManual = null;
+    pinnedView = null;
+    applyView(true);
+  }
+
   function setViewManual(v) {
     const [lo, hi] = axisT();
     const span = Math.min(hi - lo, Math.max(7 * DAY, v[1] - v[0]));
@@ -3188,7 +3196,8 @@
   // ---- Bars in the time lanes (here and in "Entwicklung"): double click zooms, wheel moves ----
   // bar: { node, track (the lane's element, for its width), current() -> [a, b] | null,
   // scale() -> the lane's [lo, hi], bounds() -> [lo, hi], min, apply([a, b], final, resize) }.
-  // Double click: half the length around the clicked day, again = back (Calc.zoomBar).
+  // Double click: half the length around the clicked day, again = back (Calc.zoomBar); a bar with
+  // fit() (the frame of the visible part) instead fits the view to the active window.
   // -> { shift(px) }: the wheel over the lane moves the bar (px as on the lane).
   const BAR_GLIDE_MS = 220;
   function bindBar(bar) {
@@ -3213,6 +3222,7 @@
       if (!range) return;
       e.preventDefault();
       e.stopPropagation();
+      if (bar.fit) { cancelAnimationFrame(anim); bar.fit(); return; }
       const box = bar.track.getBoundingClientRect();
       const sc = bar.scale();
       const at = sc[0] + ((e.clientX - box.left) / Math.max(1, box.width)) * (sc[1] - sc[0]);
@@ -3329,7 +3339,7 @@
     place(slider.win, w);
     place(slider.cmp, state.cmpRange);
     if (view) place(slider.view, view, axisT());
-    if (view) slider.view.title = `Sichtbar ${Calc.spanText(view[0], view[1])}: Rahmen ziehen verschiebt, Kanten zoomen. Doppelklick halbiert, nochmal zurück; Mausrad verschiebt. Das Zeitfenster bleibt, wo es ist`;
+    if (view) slider.view.title = `Sichtbar ${Calc.spanText(view[0], view[1])}: Rahmen ziehen verschiebt, Kanten zoomen. Doppelklick zoomt auf das Zeitfenster; Mausrad verschiebt. Das Zeitfenster bleibt, wo es ist`;
     slider.win.title = `Zeitfenster ${Calc.spanText(w[0], w[1])}: ziehen zum Verschieben, Kanten für die Länge. Doppelklick halbiert, nochmal zurück; Mausrad verschiebt`;
     if (state.cmpRange) slider.cmp.title = `Vergleich ${Calc.spanText(...state.cmpRange)}: ziehen zum Verschieben, Kanten für die Länge. Doppelklick halbiert, nochmal zurück; Mausrad verschiebt`;
     if (slider.drag) showSliderTip();
@@ -3430,6 +3440,7 @@
         scale: () => (what === "view" ? axisT() : laneScale()),
         bounds: () => (what === "view" ? axisT() : state.bounds.t),
         min: MIN,
+        fit: what === "view" ? fitView : null,
         apply: (r, final, resize) => apply(what, r, final, resize),
       });
     }
@@ -3882,7 +3893,7 @@
     get view() { return view ? view.slice() : null; },
     setView: (v) => { if (chart && state.bounds) setViewManual(v); },
     // The lanes in "Entwicklung" zoom and move their bars like the slider under the plot.
-    bindBar, bindLaneWheel,
+    bindBar, bindLaneWheel, fitView,
     onViewFrame: (fn) => viewFrameListeners.add(fn),
     // For the keyboard and Shift/Alt drag (keys.js): the plot area in px relative to #chart (all
     // lanes in Triathlon), the time at an x of it, and the comparison set by dates.

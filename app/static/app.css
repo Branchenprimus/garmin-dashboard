@@ -576,6 +576,8 @@ body {
 .analysis__btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .analysis__btn[aria-pressed="true"] { color: var(--accent); background: var(--surface-2); border-color: var(--accent); }
 .analysis__btn svg .dash { stroke-dasharray: 2.5 2.5; }
+.analysis__q { display: grid; place-items: center; width: 22px; height: 22px; margin: 1px; border: 2px solid currentColor; border-radius: 50%; font-size: 0.85rem; font-weight: 700; line-height: 1; }
+.analysis__help { margin-top: 4px; }
 .analysis__variant { font-size: 0.55rem; font-weight: 500; opacity: 0.85; min-height: 0.7rem; }
 .analysis__btn > span { max-width: 100%; overflow: hidden; white-space: nowrap; }
 .analysis__btn[aria-expanded="true"] { color: var(--text-primary); background: var(--surface-2); border-color: var(--text-muted); }

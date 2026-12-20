@@ -772,7 +772,7 @@
     ui.view.hidden = !v || !full;
     if (!v || !full) return;
     place(ui.view, v[0], v[1], full);
-    ui.view.title = `Sichtbar ${Calc.spanText(v[0], v[1])}: Rahmen ziehen verschiebt, Kanten zoomen. Doppelklick halbiert, nochmal zurück; Mausrad verschiebt`;
+    ui.view.title = `Sichtbar ${Calc.spanText(v[0], v[1])}: Rahmen ziehen verschiebt, Kanten zoomen. Doppelklick zoomt auf das Zeitfenster; Mausrad verschiebt`;
   }
   app.onViewFrame(() => {
     if (!full) return;
@@ -977,8 +977,8 @@
   draggable(ui.view, () => app.view, ([a, b]) => { app.setView([a, b]); }, null, "view", () => full);
 
   // Like the slider under the plot: double click zooms a bar, the wheel over its lane moves it.
-  const bar = (node, track, current, apply, scale) => app.bindBar({
-    node, track, current, apply, min: MIN_LEN,
+  const bar = (node, track, current, apply, scale, fit) => app.bindBar({
+    node, track, current, apply, fit, min: MIN_LEN,
     scale: () => scale() || full,
     bounds: () => full,
   });
@@ -994,7 +994,8 @@
       const c = custom(a, b);
       if (c) setChoice(last.sport, c, final);
     }, () => extent),
-    view: bar(ui.view, ui.viewLine, () => app.view, ([a, b]) => app.setView([a, b]), () => full),
+    // The frame: double click fits the view to the window (as under the plot).
+    view: bar(ui.view, ui.viewLine, () => app.view, ([a, b]) => app.setView([a, b]), () => full, app.fitView),
   };
   const ready = () => Boolean(full && extent && last && !dragging);
   app.bindLaneWheel(ui.line, (e) => (!ready() ? null : ui.band.contains(e.target) ? bars.cmp : bars.win));
