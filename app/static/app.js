@@ -467,19 +467,25 @@
     return shapes.concat(HIDDEN_TEXT);
   }
 
-  // Week: [week line, rect, label], always all three. Narrow weeks keep their colour, without number.
+  // Week: [week line per lane, rect, label], always all of them. Narrow weeks keep their colour, without number.
   function renderWeek(params, api) {
     const cs = params.coordSys;
     const x0 = api.coord([api.value(0), state.bounds.pace[0]])[0];
     const x1 = api.coord([api.value(1), state.bounds.pace[0]])[0];
     // Week lines only when weeks are at least 6 px apart; zoomed out the strip alone shows the time.
-    const line = x1 - x0 >= 6 && x0 >= cs.x && x0 <= cs.x + cs.width
-      ? { type: "line", ignore: false, silent: true, shape: { x1: x0, y1: cs.y, x2: x0, y2: cs.y + cs.height }, style: { stroke: theme.weekLine, lineWidth: 1 } }
-      : HIDDEN_LINE;
+    // Stacked lanes: the strips hang on the lowest lane, the line repeats in every lane above it
+    // (all lanes are equally high, LANE_GAP apart).
+    const show = x1 - x0 >= 6 && x0 >= cs.x && x0 <= cs.x + cs.width;
+    const n = isLanes() ? state.lanes.length : 1;
+    const lines = Array.from({ length: n }, (_, i) => {
+      if (!show) return HIDDEN_LINE;
+      const y = cs.y - (n - 1 - i) * (cs.height + LANE_GAP);
+      return { type: "line", ignore: false, silent: true, shape: { x1: x0, y1: y, x2: x0, y2: y + cs.height }, style: { stroke: theme.weekLine, lineWidth: 1 } };
+    });
     const r = state.rows.week;
     const row = { y: cs.y + cs.height + r.y, h: r.h, ramp: theme.volume, ref: state.volumeRef, split: splitOf("weeks", api.value(4)) };
     const km = api.value(2);
-    return { type: "group", children: [line].concat(stripCell(cs, x0, x1, km, row, [kmLabel(km)])) };
+    return { type: "group", children: lines.concat(stripCell(cs, x0, x1, km, row, [kmLabel(km)])) };
   }
 
   // Candidate labels of a month/quarter/year block, longest first: "Jan 25 · 158 km", "Jan 25 · 158",
@@ -3011,9 +3017,24 @@
     return list.find((c) => span / c <= 6) || list[list.length - 1];
   }
 
+  // Multiples of `step` inside the range, not hugging its edges (a label there would run into the
+  // lane title or the next lane).
+  function roundTicks(range, step) {
+    const out = [];
+    const eps = Math.max(step * 1e-6, (range[1] - range[0]) * 0.04);
+    for (let k = Math.ceil((range[0] + eps) / step); k * step < range[1] - eps && out.length < 50; k++) out.push(+(k * step).toFixed(6));
+    return out;
+  }
+
   function setYAxes(ranges, final = true) {
     const infos = isLanes() ? state.lanes.map((lane) => lane.info) : [sp()];
-    chart.setOption({ yAxis: ranges.map((r, i) => ({ min: r[0], max: r[1], interval: yStep(fitTarget ? fitTarget[i] : r, infos[i]) })) }, { silent: true, lazyUpdate: true });
+    chart.setOption({ yAxis: ranges.map((r, i) => {
+      const step = yStep(fitTarget ? fitTarget[i] : r, infos[i]);
+      // Lines and labels on round values (5:00, 5:30, 140, 145), not counted from the axis
+      // minimum: ECharts starts an explicit interval at the minimum.
+      const ticks = roundTicks(r, step);
+      return { min: r[0], max: r[1], interval: step, axisTick: { customValues: ticks }, axisLabel: { customValues: ticks, showMinLabel: true, showMaxLabel: true } };
+    }) }, { silent: true, lazyUpdate: true });
     if (!isLanes()) state.yPct = [Calc.pctOf(ranges[0][0], state.bounds.pace), Calc.pctOf(ranges[0][1], state.bounds.pace)];
     if (final) { spreadTrendLabels(); drawRanges(); }
   }
