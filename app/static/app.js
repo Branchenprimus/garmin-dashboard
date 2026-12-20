@@ -1232,7 +1232,7 @@
           return [c.t, c.pace, c.n, c.hr, state.clusters.length - 1, z];
         });
         series.push({ id: `pts-${k}-z${z}`, data: points });
-        series.push({ id: `line-${k}-z${z}`, data: Calc.linePoints(points) });
+        series.push({ id: `line-${k}-z${z}`, data: points.length > 1 ? points.map((v) => [v[0], v[1]]) : [] });
       });
     });
     state.series = series;
@@ -1463,9 +1463,9 @@
         return [c.t, c.pace, c.n, c.hr, state.clusters.length - 1];
       });
       series.push({ id: `pts-${band.key}`, data: points });
-      // A line needs at least two points; it connects the band's points in time, but not across
-      // breaks over 8 weeks (Calc.linePoints).
-      series.push({ id: `line-${band.key}`, data: Calc.linePoints(points) });
+      // A line needs at least two points; it connects all of the band's points in time, across
+      // any gap (Jan: always connected, however far apart).
+      series.push({ id: `line-${band.key}`, data: points.length > 1 ? points.map((v) => [v[0], v[1]]) : [] });
       if (points.length && band.key !== BODY_BAND.key) legend.push(bandName(band));
     });
     state.series = series;
