@@ -11,6 +11,7 @@ import base64
 import json
 import math
 import logging
+import re
 import time
 from datetime import date
 
@@ -147,6 +148,33 @@ class GarminClient:
         """Exchange the key for a token; raises GarminAuthError for a bad key."""
         self._ensure_token(force=True)
 
+    def get_display_name(self) -> str | None:
+        """The profile's display name (needed in the race predictions path); None if no source has it."""
+        for path in PROFILE_PATHS:
+            try:
+                data = self._get_json(path, {})
+            except GarminRateLimited:
+                raise
+            except GarminError as exc:
+                _LOGGER.warning("Garmin display name not read from %s: %s", path, exc)
+                continue
+            name = find_display_name(data)
+            if name:
+                return name
+            _LOGGER.warning("Garmin display name missing in %s: %s", path, _shape(data))
+        return None
+
+    def get_race_predictions(self, display_name: str, start: date, end: date) -> list[dict]:
+        """Garmin's predicted run times per day (5k, 10k, half, marathon) between start and end."""
+        data = self._get_json(
+            f"{RACE_PREDICTIONS_PATH}/{display_name}",
+            {"fromCalendarDate": start.isoformat(), "toCalendarDate": end.isoformat()},
+        )
+        return parse_race_predictions(data)
+
+    def get_cycling_ftp(self) -> dict | None:
+        return parse_ftp(self._get_json(CYCLING_FTP_PATH, {}))
+
     def get_hr_zones(self) -> dict | None:
         return parse_hr_zones(self._get_json(HR_ZONES_PATH, {}))
 
@@ -179,6 +207,11 @@ class GarminClient:
 
 
 HR_ZONES_PATH = "/biometric-service/heartRateZones/v2"
+RACE_PREDICTIONS_PATH = "/metrics-service/metrics/racepredictions/daily"
+CYCLING_FTP_PATH = "/biometric-service/biometric/latestFunctionalThresholdPower/CYCLING"
+# Where the display name (part of the race predictions path) may come from, best first.
+PROFILE_PATHS = ("/userprofile-service/socialProfile", "/userprofile-service/userprofile/settings")
+RACE_FIELDS = {"time5K": "5k", "time10K": "10k", "timeHalfMarathon": "hm", "timeMarathon": "m"}
 ACTIVITY_PATH = "/activity-service/activity"
 DEVICES_PATH = "/device-service/deviceregistration/devices"
 LAST_USED_PATH = "/device-service/deviceservice/mylastused"
@@ -335,6 +368,9 @@ def item_from_detail(detail: dict, parent: dict | None = None) -> tuple[dict, st
     act_type = detail.get("activityType") if isinstance(detail.get("activityType"), dict) else {}
     sport = sport_of_type(type_dto.get("typeKey") or act_type.get("typeKey"))
     item = {k: summary[src] for src, k in _DETAIL_FIELDS.items() if src in summary}
+    type_key = type_dto.get("typeKey") or act_type.get("typeKey")
+    if isinstance(type_key, str):
+        item["activityType"] = {"typeKey": type_key}
     for k in ("averageHR", "maxHR", "distance", "duration", "averageSpeed", "calories", "elevationGain"):
         if k not in item and k in detail:
             item[k] = detail[k]  # some parts come in the flat list shape
@@ -402,6 +438,50 @@ def performance_condition(details: object) -> dict | None:
     return {"pc": round(sum(values) / len(values), 1), "pc_end": round(values[-1], 1)}
 
 
+def find_display_name(data: object) -> str | None:
+    """displayName of a profile response (top level or one level down), only safe path characters."""
+    if not isinstance(data, dict):
+        return None
+    for source in [data] + [v for v in data.values() if isinstance(v, dict)]:
+        name = source.get("displayName")
+        if isinstance(name, str) and re.fullmatch(r"[A-Za-z0-9._@+-]{1,80}", name):
+            return name
+    return None
+
+
+def parse_race_predictions(data: object) -> list[dict]:
+    """[{"date", "5k", "10k", "hm", "m"} in seconds], one per day, sorted; days without times dropped."""
+    items = data if isinstance(data, list) else [data] if isinstance(data, dict) else []
+    out: dict[str, dict] = {}
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        day = item.get("calendarDate") or item.get("toCalendarDate")
+        if not isinstance(day, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day[:10]):
+            continue
+        row = {"date": day[:10]}
+        for field, key in RACE_FIELDS.items():
+            value = _number(item.get(field))
+            if value is not None and 300 <= value <= 12 * 3600:
+                row[key] = round(value)
+        if len(row) > 1:
+            out[row["date"]] = row
+    return [out[k] for k in sorted(out)]
+
+
+def parse_ftp(data: object) -> dict | None:
+    """Garmin's cycling FTP: {"watts", "date"}; None without a plausible value."""
+    if isinstance(data, list):
+        data = next((d for d in data if isinstance(d, dict)), None)
+    if not isinstance(data, dict):
+        return None
+    watts = _number(data.get("functionalThresholdPower"))
+    if watts is None or not 50 <= watts <= 600:
+        return None
+    day = data.get("calendarDate")
+    return {"watts": round(watts), "date": day[:10] if isinstance(day, str) else None}
+
+
 def _zone_entry(entry: dict | None) -> dict | None:
     if not entry:
         return None
@@ -409,11 +489,15 @@ def _zone_entry(entry: dict | None) -> dict | None:
     if not all(isinstance(f, int) and f > 0 for f in floors) or floors != sorted(floors):
         return None
     max_hr = entry.get("maxHeartRateUsed")
-    return {
+    rest = entry.get("restingHeartRateUsed")
+    out = {
         "method": entry.get("trainingMethod") if isinstance(entry.get("trainingMethod"), str) else None,
         "floors": floors,
         "max": max_hr if isinstance(max_hr, int) and max_hr > floors[-1] else None,
     }
+    if isinstance(rest, int) and 30 <= rest < floors[0]:
+        out["rest"] = rest  # resting HR Garmin used (HR reserve zones); the race prediction uses it
+    return out
 
 
 def parse_hr_zones(data: object) -> dict | None:
@@ -503,6 +587,14 @@ def activity_from_item(item: dict, sport: str = "run") -> dict | None:
     zones = zone_seconds(item)
     if zones:
         out["zone_s"] = zones
+    # Activity type (virtual_ride, open_water_swimming, treadmill_running ...) and Garmin's event
+    # type "race": the race prediction tells indoor from outdoor and finds the person's own races.
+    type_key = (item.get("activityType") or {}).get("typeKey") if isinstance(item.get("activityType"), dict) else None
+    if isinstance(type_key, str) and type_key:
+        out["type"] = type_key[:40]
+    event = (item.get("eventType") or {}).get("typeKey") if isinstance(item.get("eventType"), dict) else None
+    if event == "race":
+        out["race"] = True
     if sport == "bike":
         out["speed_kmh"] = round(speed * 3.6, 2) if speed else None
     elif sport == "swim":

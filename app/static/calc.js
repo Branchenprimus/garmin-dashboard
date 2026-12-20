@@ -161,6 +161,10 @@
           // Garmin's Leistungszustand (runs; fetched per activity from its details).
           pc: optionalNumber(r.pc),
           pcEnd: optionalNumber(r.pc_end),
+          // Race prediction: Garmin's activity type (indoor vs. outdoor), race flag, multisport race id.
+          type: typeof r.type === "string" ? r.type : null,
+          race: r.race === true,
+          multi: typeof r.multi === "string" && r.multi ? r.multi : null,
         };
       })
       .filter((r) => r.id != null && Number.isFinite(r.t) && r.hr > 0 && Number.isFinite(r.pace) && r.pace > 0);

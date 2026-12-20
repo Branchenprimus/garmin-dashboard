@@ -12,7 +12,7 @@
   const ZONE_PCT = [0.5, 0.6, 0.7, 0.8, 0.9]; // Garmin's default %HRmax zone floors
   const MAX_HR_RANGE = [120, 230];
   const OVERLAP_DAYS = 3; // incremental syncs re-read a few days to catch edited runs
-  const DEFAULT_SETTINGS = { autoSync: true, intervalMin: 30, garminZones: true, maxHr: null, gap: true, timeline: true };
+  const DEFAULT_SETTINGS = { autoSync: true, intervalMin: 30, garminZones: true, maxHr: null, gap: true, timeline: true, prognose: "garmin" };
   // Time units ("granularity"): zoom presets, volume strips and the "earlier" comparisons.
   const UNITS = ["week", "month", "quarter", "year"];
 
@@ -31,7 +31,7 @@
   // New fields the server reads from Garmin's activity list. A store from before gets one full
   // sync (its data stays shown and the Leistungszustand stays; see mergeRuns) instead of being
   // emptied like a DATA_VERSION change. 2: temperature and ground contact time.
-  const FIELDS = 2;
+  const FIELDS = 3; // 3: activity type, race flag and multisport race id (race prediction)
 
   // Full sync: never done, or the stored activities lack fields added since (incremental syncs
   // only fetch the last days, so older activities would never get them).
@@ -64,6 +64,9 @@
       units: normalizeUnits(s.units),
       // The strips below the plot (the whole time axis of weeks … years); added later, default on.
       timeline: typeof s.timeline === "boolean" ? s.timeline : DEFAULT_SETTINGS.timeline,
+      // Race prediction: Garmin's run predictions (falls back to the own model where Garmin has none)
+      // or always the own model.
+      prognose: s.prognose === "own" ? "own" : DEFAULT_SETTINGS.prognose,
     };
   }
 

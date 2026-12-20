@@ -1857,6 +1857,7 @@
       showData();
       checkAutoSync();
       loadPerformance();
+      if (store.data.runs.length) loadPredictions();
     });
   }
 
@@ -2122,6 +2123,7 @@
     Local.save("settings", store.global);
     applyAccount();
     if (before.garminZones !== store.settings.garminZones || before.maxHr !== store.settings.maxHr || before.gap !== store.settings.gap) showData();
+    if (before.prognose !== store.settings.prognose) notify();
     if (Local.UNITS.some((u) => before.units[u] !== store.settings.units[u]) || before.timeline !== store.settings.timeline) applyUnits();
     notify();
     checkAutoSync();
@@ -2162,8 +2164,64 @@
     notify();
     if (store.data === data) showData();
     else checkAutoSync(); // the account now shown may be due as well
-    if (result.ok) loadPerformance();
+    if (result.ok) { loadPredictions(); loadPerformance(); }
     return result;
+  }
+
+  // ---- Race prediction: Garmin's run predictions (per day) and cycling FTP, kept with the data.
+  // Optional: when Garmin refuses them for this key, the own model is used. At most every 12 h. ----
+
+  const PRED_EVERY_MS = 12 * 3600 * 1000;
+  let predLoading = false;
+
+  async function loadPredictions(force = false) {
+    if (predLoading || !store.key || store.loading || sync.running) return;
+    const data = store.data;
+    const id = store.active;
+    const key = store.key;
+    const old = data.predictions;
+    if (!force && old && Date.now() - (old.at || 0) < PRED_EVERY_MS) return;
+    const first = data.runs.reduce((m, r) => (r.start && (!m || r.start < m) ? r.start : m), null);
+    predLoading = true;
+    try {
+      const body = await postJson("/api/garmin/predictions", { key, since: first ? first.slice(0, 10) : null });
+      data.predictions = { available: Boolean(body.available), run: Array.isArray(body.run) ? body.run : [], ftp_bike: body.ftp_bike || null, at: Date.now() };
+    } catch (e) {
+      // Kept from before when Garmin is busy; otherwise marked as not available until the next try.
+      data.predictions = Object.assign({ available: false, run: [], ftp_bike: null }, old || {}, { at: Date.now(), error: e.message });
+    }
+    predLoading = false;
+    const acc = store.accounts.find((a) => a.id === id);
+    if (acc && acc.key === key && store.data === data) {
+      saveData(id, data);
+      notify();
+    }
+  }
+
+  // Everything the race prediction needs: all activities and body rows, max/resting HR per sport,
+  // the chosen source and Garmin's values (demo: generated ones).
+  function prognoseInput() {
+    if (!state.all || !state.all.length) return null;
+    const preds = store.key ? store.data.predictions : store.demo && store.demo.predictions;
+    const raw = store.key ? store.data.zones : store.demo && store.demo.hr_zones;
+    const maxHr = {};
+    for (const s of ["run", "bike", "swim"]) {
+      const z = zonesFor(s);
+      maxHr[s] = z && z.max ? z.max : null;
+    }
+    const rest = raw && raw.run && raw.run.rest;
+    return {
+      key: `${state.all.length}|${state.all.length ? state.all[state.all.length - 1].t : 0}|${store.settings.prognose}|${preds ? preds.at || 1 : 0}|${JSON.stringify(maxHr)}|${store.settings.gap}`,
+      runs: state.all,
+      maxHr,
+      restHr: store.settings.garminZones ? rest : null,
+      source: store.settings.prognose,
+      garmin: preds && preds.available ? preds.run : [],
+      ftpGarmin: preds ? preds.ftp_bike : null,
+      garminAvailable: Boolean(preds && preds.available && preds.run && preds.run.length),
+      garminChecked: Boolean(preds),
+      demo: !store.key,
+    };
   }
 
   // ---- Leistungszustand ("Relative Leistung"): not in Garmin's activity list, only in each
@@ -3937,6 +3995,9 @@
       setWindowPct([pct(start), pct(start + span)]);
       return [start, start + span];
     },
+    prognoseInput,
+    get cmpRange() { return state.cmpRange ? state.cmpRange.slice() : null; },
+    loadPredictions: () => loadPredictions(true),
     trendInput: () => (state.bounds ? {
       sport: state.sport,
       info: SPORTS[state.sport],

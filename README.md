@@ -247,6 +247,43 @@ Die Säule der Intensitätskarte hebt sich hervor. Die Kacheln rechnen beim Vers
 | Konstanz | Anteil Wochen mit Training; Wochen in Folge (eine laufende leere Woche bricht die Serie nicht); längste Pause |
 | Garmin | VO2max (letzter Wert), Ø aerober Trainingseffekt, Trainingsbelastung je Woche, Ø maximale HF, Ø Kadenz und Schrittlänge (Laufen), Ø Trittfrequenz (Rad), Ø Leistung (Laufleistung oder Powermeter), Ø SWOLF (Schwimmen) – jeweils nur, wenn Garmin den Wert liefert |
 
+## Prognose
+
+Ganz oben in „Entwicklung“: vorhergesagte Wettkampfzeit über die Zeit, je Sportart mit ihren
+Distanzen als Chips (Laufen 5 km, 10 km, HM, M · Rad 50, 100, 150 km · Schwimmen 1000, 2000 m ·
+Triathlon 70.3, Langdistanz; Auswahl je Sportart im Browser gespeichert). Das Diagramm zeigt das
+Zeitfenster: Linie = Prognose (wöchentlich, Garmin täglich), Band = optimistisch bis pessimistisch,
+Punkte = eigene Wettkämpfe über diese Distanz (±5 %). Groß steht der Wert am Fensterende, daneben
+die Änderung gegenüber dem Ende des Vergleichs (ohne Vergleich: Fensteranfang), grün = schneller.
+Triathlon zeigt die Teilzeiten. Unter dem Diagramm steht, worauf die Zahl beruht.
+
+Einstellungen → **Prognose**: **Garmin** (Standard) oder **Eigenes Modell**, das „i“ daneben erklärt das
+Modell. Garmin liefert nur Laufprognosen (5 km bis Marathon, Race Predictor, täglicher Verlauf über
+`/metrics-service/metrics/racepredictions/daily/{displayName}`) und die Rad-FTP
+(`/biometric-service/biometric/latestFunctionalThresholdPower/CYCLING`); `POST /api/garmin/predictions`
+holt beides nach jedem Sync (höchstens alle 12 h, ab der ersten Aktivität, höchstens 6 Jahre, in
+Jahresstücken). Verweigert Garmin sie für den Schlüssel, rechnet überall das eigene Modell; mit
+„Garmin“ steht das eigene Modell beim Laufen gestrichelt daneben.
+
+Eigenes Modell (`app/static/prognose.js`, getestet in `tests/js/prognose.test.cjs`):
+
+- **Laufen:** VDOT (Jack Daniels) je Lauf der letzten 6 Wochen (ab 15 min, 3 km) aus höhenbereinigter
+  Pace und Anteil an der HF-Reserve (Swain: %HFR = %VO2-Reserve; Ruhe-HF aus Garmins Zonen, sonst 55),
+  oberes Viertel → Zeiten nach Daniels. Marathon und über 25 km: Tanda (Wochen-km und mittlere Pace
+  von 8 Wochen), nie schneller als Daniels. Mindestens 3 geeignete Läufe.
+- **Rad:** mit Leistungsdaten FTP aus der besten Fahrt (8 Wochen, P·(min/60)^0,07) bzw. Garmins FTP,
+  Rennleistung FTP·(h)^-0,15, Geschwindigkeit per Physik auf flacher Strecke (Gewicht aus „Körper“,
+  sonst 75 kg, + 9 kg Rad, CdA 0,32, Crr 0,005). Ohne Leistung: Theil-Sen Tempo gegen Anteil max. HF
+  auf flachen Outdoor-Fahrten (≤ 10 Hm/km), bei 0,91·(h)^-0,08 der max. HF.
+- **Schwimmen:** Einheiten ab 400 m (8, bei wenigen 16 Wochen), Riegel 1,06, schnellstes Viertel.
+- **Triathlon:** Teilzeiten × Ermüdung (Schwimmen 1,03, Rad 1,03, Laufen 1,12 / 1,25) + Wechsel 7 / 12 min.
+- **Kalibrierung je Person:** eigene Wettkämpfe (Garmin-Ereignistyp „race“ oder Name wie „Stadtlauf“,
+  „Halbmarathon“, „Triathlon“ bei ≥ 80 % max. HF) werden aus den Daten davor nachgerechnet; der
+  mittlere Log-Fehler, gewichtet mit n/(n+2), korrigiert spätere Prognosen, die Streuung (Start 5–10 %)
+  gibt das Band. Multisport-Rennen korrigieren jede Teildisziplin für sich. Nichts ist auf eine Person
+  fest eingestellt. Für die Erkennung speichert der Sync Aktivitätstyp, Wettkampf-Kennzeichen und die
+  Zugehörigkeit von Multisport-Teilen (einmal ein vollständiger Sync).
+
 ## Farbschemata
 
 Wald (Standard), One Dark, Dracula, Nord, Monokai (dunkel), Solarized Light und

@@ -163,6 +163,7 @@ def test_run_from_activity_maps_fields_and_skips_runs_without_hr():
         "duration_min": 50.0,
         "pace_min_km": 6.0,
         "gap_min_km": 5.5,
+        "type": "running",
     }
     # without speed fields: pace from distance and duration
     assert run_from_activity(activity(2, "2026-11-10"))["pace_min_km"] == 5.0
@@ -403,6 +404,7 @@ def test_multisport_race_parts_join_their_sports_without_transitions():
     assert (run["sport"], run["pace_min_km"], run["cadence"], run["stride_m"], run["te_aerobic"]) == ("run", 4.5, 172.0, 1.29, 4.1)
     assert run["start"] == "2026-06-14T08:05:00" and run["name"] == "Triathlon Hamburg"
     assert "4000" not in {r["id"] for r in body["runs"]}  # the race itself is no activity
+    assert {p["multi"] for p in parts.values()} == {"4000"} and swim["type"] == "open_water_swimming"
 
 
 def test_multisport_parts_already_listed_are_not_added_twice():
@@ -473,3 +475,72 @@ def test_temperature_and_ground_contact_are_kept_also_at_zero():
     assert out["temp_min"] == 0.0 and out["temp_max"] == -2.5 and out["gct_ms"] == 251.3
     swim = activity_from_item(activity(11, "2026-11-10", kind="lap_swimming") | {"minTemperature": True}, "swim")
     assert "temp_min" not in swim and "gct_ms" not in swim
+
+
+def test_activity_keeps_type_and_race_flag():
+    item = activity(7, "2026-11-10", kind="virtual_ride") | {"eventType": {"typeKey": "race"}}
+    out = activity_from_item(item, "bike")
+    assert out["type"] == "virtual_ride" and out["race"] is True
+    plain = activity_from_item(activity(8, "2026-11-10") | {"eventType": {"typeKey": "training"}}, "run")
+    assert "race" not in plain
+
+
+class PredictionGarmin(FakeGarmin):
+    def __init__(self):
+        super().__init__([])
+        self.profile_status = 200
+        self.pred_status = 200
+        self.pred_calls: list[dict] = []
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        from app.garmin import CYCLING_FTP_PATH, PROFILE_PATHS, RACE_PREDICTIONS_PATH
+
+        path = request.url.path
+        if path == PROFILE_PATHS[0]:
+            return httpx.Response(self.profile_status, json={"displayName": "jan-123"} if self.profile_status == 200 else {})
+        if path == PROFILE_PATHS[1]:
+            return httpx.Response(404, json={})
+        if path.startswith(RACE_PREDICTIONS_PATH):
+            assert path.endswith("/jan-123")
+            params = dict(request.url.params)
+            self.pred_calls.append(params)
+            if self.pred_status != 200:
+                return httpx.Response(self.pred_status, json={})
+            return httpx.Response(200, json=[
+                {"calendarDate": params["toCalendarDate"], "time5K": 1480, "time10K": 3191, "timeHalfMarathon": 7265, "timeMarathon": 16155},
+                {"calendarDate": params["fromCalendarDate"], "time5K": 1500.4},
+                {"calendarDate": "kaputt", "time5K": 1},
+            ])
+        if path == CYCLING_FTP_PATH:
+            return httpx.Response(200, json={"functionalThresholdPower": 204, "calendarDate": "2026-12-12T00:00:00.0"})
+        return super().handler(request)
+
+
+def test_predictions_read_daily_run_times_in_year_chunks_and_ftp():
+    from app.proxy import fetch_predictions
+    from app.garmin import GarminClient
+
+    fake = PredictionGarmin()
+    with GarminClient(API_KEY, transport=httpx.MockTransport(fake.handler)) as c:
+        out = fetch_predictions(c, start=date(2025, 1, 1), today=date(2026, 12, 20))
+    assert out["available"] is True
+    assert out["ftp_bike"] == {"watts": 204, "date": "2026-12-12"}
+    assert len(fake.pred_calls) == 2  # 2025-01-01 .. 2026-12-20 in chunks of 365 days, newest first
+    assert fake.pred_calls[0]["toCalendarDate"] == "2026-12-20"
+    assert fake.pred_calls[-1]["fromCalendarDate"] == "2025-01-01"
+    assert out["run"][-1] == {"date": "2026-12-20", "5k": 1480, "10k": 3191, "hm": 7265, "m": 16155}
+    assert out["run"][0] == {"date": "2025-01-01", "5k": 1500}
+    assert [r["date"] for r in out["run"]] == sorted(r["date"] for r in out["run"])
+
+
+def test_predictions_unavailable_fall_back_quietly():
+    fake = PredictionGarmin()
+    fake.pred_status = 403  # this key may not read them: the browser uses its own model
+    res = fake.app().post("/api/garmin/predictions", json={"key": API_KEY})
+    assert res.status_code == 200
+    assert res.json()["available"] is False and res.json()["run"] == []
+    fake = PredictionGarmin()
+    fake.profile_status = 404
+    res = fake.app().post("/api/garmin/predictions", json={"key": API_KEY, "since": "2026-01-01"})
+    assert res.json()["available"] is False and fake.pred_calls == []
+    assert res.json()["ftp_bike"]["watts"] == 204

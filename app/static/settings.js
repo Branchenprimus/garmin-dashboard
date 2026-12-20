@@ -55,6 +55,10 @@
     gap: $("gap"),
     gapSwitch: $("gap-switch"),
     gapHint: $("gap-hint"),
+    prognose: $("prognose-source"),
+    prognoseHint: $("prognose-hint"),
+    prognoseInfo: $("prognose-info"),
+    prognoseInfoBtn: $("prognose-info-btn"),
     units: $("units"),
     timeline: $("timeline"),
   };
@@ -154,6 +158,22 @@
     if (document.activeElement !== s.maxHr) s.maxHr.value = st.maxHr ? String(st.maxHr) : "";
     renderZones();
     renderGap();
+    renderPrognose();
+  }
+
+  // Race prediction source: Garmin (run predictions, cycling FTP) or always the own model.
+  function renderPrognose() {
+    const src = app.settings.prognose;
+    for (const b of s.prognose.querySelectorAll("[data-source]")) b.setAttribute("aria-pressed", String(b.dataset.source === src));
+    const input = app.prognoseInput();
+    let state = "";
+    if (src === "garmin" && input && !input.demo) {
+      state = input.garminAvailable ? " Garmin liefert Prognosen für diesen Schlüssel."
+        : input.garminChecked ? " Garmin liefert für diesen Schlüssel keine Prognosen, es rechnet das eigene Modell." : " Garmin-Prognosen werden nach dem nächsten Sync geladen.";
+    }
+    s.prognoseHint.textContent = src === "garmin"
+      ? `Laufen (5 km bis Marathon) von Garmin; Rad, Schwimmen und Triathlon aus dem eigenen Modell mit Garmins FTP und Laufprognose.${state} Zu sehen in „Entwicklung“.`
+      : "Alle Disziplinen aus dem eigenen Modell, kalibriert mit den eigenen Wettkämpfen. Zu sehen in „Entwicklung“.";
   }
 
   // GAP exists for running only (Garmin has no grade adjusted speed for bike or swim).
@@ -280,6 +300,21 @@
   });
   s.timeline.addEventListener("change", () => app.saveSettings({ timeline: s.timeline.checked }));
   s.gap.addEventListener("change", () => app.saveSettings({ gap: s.gap.checked }));
+  s.prognose.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-source]");
+    if (b) app.saveSettings({ prognose: b.dataset.source });
+  });
+  // "i" next to the switch: how the own model works. Click toggles; outside / Esc closes.
+  const showPrognoseInfo = (open) => {
+    s.prognoseInfo.hidden = !open;
+    s.prognoseInfoBtn.setAttribute("aria-expanded", String(open));
+  };
+  s.prognoseInfoBtn.addEventListener("click", () => showPrognoseInfo(s.prognoseInfo.hidden));
+  document.addEventListener("pointerdown", (e) => {
+    if (!s.prognoseInfo.hidden && !s.prognoseInfo.contains(e.target) && e.target !== s.prognoseInfoBtn) showPrognoseInfo(false);
+  });
+  s.prognoseInfo.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); showPrognoseInfo(false); s.prognoseInfoBtn.focus(); } });
+  s.prognoseInfoBtn.addEventListener("keydown", (e) => { if (e.key === "Escape" && !s.prognoseInfo.hidden) { e.stopPropagation(); showPrognoseInfo(false); } });
   app.onView(() => { if (Panel.isOpen("settings")) renderGap(); }); // sport switch
   s.autoSync.addEventListener("change", () => app.saveSettings({ autoSync: s.autoSync.checked }));
   s.interval.addEventListener("change", () => app.saveSettings({ intervalMin: Number(s.interval.value) }));
