@@ -190,3 +190,16 @@ test("quarterly volume: calendar quarters, empty ones included", () => {
   assert.equal(q[2].end, new Date(2026, 6, 1).getTime());
   assert.deepEqual(quarterlyVolume([]), []);
 });
+
+test("volume blocks widen to a given span (sparse sources keep the strips under the whole plot)", () => {
+  const { monthlyVolume, yearlyVolume } = require("../../app/static/cluster.js");
+  const t = (y, m, d) => new Date(y, m, d, 12).getTime();
+  const runs = [{ t: t(2024, 5, 10), distance: 2000 }];
+  const months = monthlyVolume(runs, [t(2022, 1, 25), t(2024, 5, 10)]);
+  assert.equal(new Date(months[0].start).getFullYear(), 2022);
+  assert.equal(new Date(months[0].start).getMonth(), 1);
+  assert.equal(months.at(-1).km, 2000);
+  assert.equal(months.filter((m) => m.runs).length, 1);
+  assert.equal(yearlyVolume([], [t(2022, 1, 1), t(2023, 1, 1)]).length, 2);
+  assert.deepEqual(yearlyVolume([]), []);
+});

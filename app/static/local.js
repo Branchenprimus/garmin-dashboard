@@ -12,7 +12,7 @@
   const ZONE_PCT = [0.5, 0.6, 0.7, 0.8, 0.9]; // Garmin's default %HRmax zone floors
   const MAX_HR_RANGE = [120, 230];
   const OVERLAP_DAYS = 3; // incremental syncs re-read a few days to catch edited runs
-  const DEFAULT_SETTINGS = { autoSync: true, intervalMin: 30, garminZones: true, maxHr: null, gap: true };
+  const DEFAULT_SETTINGS = { autoSync: true, intervalMin: 30, garminZones: true, maxHr: null, gap: true, timeline: true };
   // Time units ("granularity"): zoom presets, volume strips and the "earlier" comparisons.
   const UNITS = ["week", "month", "quarter", "year"];
 
@@ -62,6 +62,8 @@
       gap: typeof s.gap === "boolean" ? s.gap : DEFAULT_SETTINGS.gap,
       // Added later as well: older settings get all units.
       units: normalizeUnits(s.units),
+      // The strips below the plot (the whole time axis of weeks … years); added later, default on.
+      timeline: typeof s.timeline === "boolean" ? s.timeline : DEFAULT_SETTINGS.timeline,
     };
   }
 

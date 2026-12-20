@@ -457,3 +457,14 @@ test("bar wheel: a bar as long as the lane stays put", () => {
   closeAll(C.shiftBar([0, 10], 5, [0, 10]), [0, 10]);
   closeAll(C.shiftBar([2, 4], -5, [0, 10]), [0, 2]);
 });
+
+test("linePoints breaks the line across gaps over 8 weeks", () => {
+  const { linePoints } = require("../../app/static/calc.js");
+  const day = 86400000;
+  assert.deepEqual(linePoints([[0, 1]]), []);
+  assert.deepEqual(linePoints([[0, 1, 9], [7 * day, 2, 9]]), [[0, 1], [7 * day, 2]]);
+  const out = linePoints([[0, 1], [100 * day, 2], [101 * day, 3]]);
+  assert.equal(out.length, 4);
+  assert.equal(out[1][1], null);
+  assert.deepEqual(out[2], [100 * day, 2]);
+});

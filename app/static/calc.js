@@ -199,6 +199,20 @@
     return rows;
   }
 
+  // Line through points [t, y, ...] (sorted by t) as [t, y] pairs, broken where two neighbours lie
+  // more than maxGap apart (a null point: ECharts leaves the line open there). Sparse sources such
+  // as weight would otherwise draw a straight line across years without data.
+  const LINE_GAP = 56 * 86400000; // 8 weeks
+  function linePoints(points, maxGap = LINE_GAP) {
+    if (points.length < 2) return [];
+    const out = [];
+    for (let i = 0; i < points.length; i++) {
+      if (i && points[i][0] - points[i - 1][0] > maxGap) out.push([(points[i][0] + points[i - 1][0]) / 2, null]);
+      out.push([points[i][0], points[i][1]]);
+    }
+    return out;
+  }
+
   // Bubble size by the number of activities in a cluster.
   function symbolSize(value) {
     const n = value[2];
@@ -754,7 +768,7 @@
 
   const api = {
     DAY, MONTHS, fmtPace, windowValues, pctOf, quantile, stripRef, yearRef, computeBounds, rebaseWindow,
-    pickPace, optionalNumber, parseRuns, outliers, stripRows, symbolSize, hexToRgb, rampAt, hueRamp, volumeColor,
+    pickPace, optionalNumber, parseRuns, outliers, stripRows, linePoints, LINE_GAP, symbolSize, hexToRgb, rampAt, hueRamp, volumeColor,
     shiftUnit, blockRange, presetEnd, canStep, quarterName, blockLabel, blockLabelShort,
     show, changeText, binText, hoverText, lanes, sportHours, hoursText, monthTicks, pillLayout, rangeText, weeksText, spanText, viewRange, axisRange, followView, keepVisible, theilSen, rollingMedian, slopeText, median, fitRange, fitTrend, forecast, zoomBar, shiftBar,
   };
