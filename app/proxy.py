@@ -104,6 +104,7 @@ def _multisport_parts(client: GarminClient, runs: list[dict], *, page_size: int,
                         sorted(detail), sorted(detail.get("summaryDTO") or {}) if isinstance(detail.get("summaryDTO"), dict) else "-",
                     )
                     continue
+                part["multi"] = str(parent.get("activityId"))  # parts of one race belong together
                 seen.add(part["id"])
                 runs.append(part)
     except GarminRateLimited:
@@ -111,3 +112,39 @@ def _multisport_parts(client: GarminClient, runs: list[dict], *, page_size: int,
     except GarminError as exc:
         _LOGGER.warning("Garmin multisport activities not read: %s", exc)
     return fetched
+
+
+PREDICTION_CHUNK_DAYS = 365
+PREDICTION_MAX_YEARS = 6
+
+
+def fetch_predictions(client: GarminClient, *, start: date | None, today: date | None = None) -> dict:
+    """Garmin's race predictions (run, per day) from `start` (at most 6 years back) and the cycling FTP.
+    Both optional: "available" is False when Garmin does not give this key the predictions."""
+    today = today or date.today()
+    earliest = today - timedelta(days=PREDICTION_MAX_YEARS * 365)
+    start = max(start or today - timedelta(days=PREDICTION_CHUNK_DAYS), earliest)
+    run: list[dict] = []
+    available = False
+    name = client.get_display_name()
+    if name:
+        try:
+            end = today
+            while end >= start:  # newest first: a failure later still leaves the recent part
+                chunk_start = max(start, end - timedelta(days=PREDICTION_CHUNK_DAYS - 1))
+                run = client.get_race_predictions(name, chunk_start, end) + run
+                available = True
+                end = chunk_start - timedelta(days=1)
+        except GarminRateLimited:
+            raise
+        except GarminError as exc:
+            _LOGGER.warning("Garmin race predictions not read: %s", exc)
+    try:
+        ftp = client.get_cycling_ftp()
+    except GarminRateLimited:
+        raise
+    except GarminError as exc:
+        _LOGGER.warning("Garmin cycling FTP not read: %s", exc)
+        ftp = None
+    run.sort(key=lambda r: r["date"])
+    return {"available": available, "run": run, "ftp_bike": ftp}

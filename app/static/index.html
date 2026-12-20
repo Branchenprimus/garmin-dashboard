@@ -9,7 +9,7 @@
   <link rel="icon" href="/static/favicon-32.png" type="image/png" sizes="32x32">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
   <script src="/static/theme.js?v=1"></script>
-  <link rel="stylesheet" href="/static/app.css?v=70">
+  <link rel="stylesheet" href="/static/app.css?v=71">
 </head>
 <body>
   <header class="bar">
@@ -152,6 +152,7 @@
               </div>
             </div>
             </div>
+            <div id="insights-prognose" hidden></div>
             <div id="insights-groups"></div>
           </section>
           <section class="panel__view export" id="export" data-view="export" aria-labelledby="export-title" hidden>
@@ -284,6 +285,29 @@
                 <span>Pace höhenbereinigt (GAP)</span>
               </label>
               <p class="setting__hint" id="gap-hint"></p>
+            </section>
+
+            <section class="dialog__section prognose-setting" aria-labelledby="s-prognose">
+              <h3 id="s-prognose">Prognose</h3>
+              <div class="prognose-setting__row">
+                <span class="chip-group" role="group" aria-label="Quelle der Wettkampf-Prognose" id="prognose-source">
+                  <button type="button" class="chip" data-source="garmin" aria-pressed="false">Garmin</button>
+                  <button type="button" class="chip" data-source="own" aria-pressed="false">Eigenes Modell</button>
+                </span>
+                <button type="button" class="info-btn" id="prognose-info-btn" aria-expanded="false" aria-controls="prognose-info" aria-label="Wie das eigene Modell rechnet" title="Wie das eigene Modell rechnet">i</button>
+                <div class="cmp__info prognose-info" id="prognose-info" role="dialog" aria-label="Wie das eigene Modell rechnet" hidden>
+                  <dl>
+                    <dt>Garmin</dt><dd>Garmins Race Predictor, Tag für Tag (aus VO2max und Trainingsverlauf). Garmin rechnet nur Laufen (5 km bis Marathon). Rad, Schwimmen und Triathlon kommen immer aus dem eigenen Modell; mit „Garmin“ nimmt es dafür Garmins Rad-FTP und im Triathlon Garmins Laufprognose. Wo Garmin nichts liefert, rechnet das eigene Modell.</dd>
+                    <dt>Laufen</dt><dd>Aus jedem Lauf der letzten 6 Wochen (ab 15 min und 3 km) wird die VDOT nach Jack Daniels geschätzt: Pace (höhenbereinigt) im Verhältnis zur Herzfrequenzreserve, also wie hart der Lauf war (Ruhe-HF aus Garmins Zonen, sonst 55). Das obere Viertel dieser Werte ergibt die Zeiten nach Daniels' Formel. Marathon (und alles über 25 km): Formel von Tanda aus Wochenkilometern und mittlerer Trainingspace der letzten 8 Wochen, nie schneller als Daniels. Mindestens 3 geeignete Läufe.</dd>
+                    <dt>Rad</dt><dd>Mit Leistungsmesser: FTP aus der besten Fahrt der letzten 8 Wochen (Leistung über die Dauer auf eine Stunde umgerechnet), bei „Garmin“ Garmins FTP. Haltbare Leistung sinkt mit der Dauer (FTP · (Stunden)^-0,15), daraus die Geschwindigkeit auf flacher Strecke per Physik: Körpergewicht aus dem Körper-Tab (sonst 75 kg) plus 9 kg Rad, Luftwiderstand CdA 0,32 m², Rollwiderstand 0,005. Ohne Leistungsdaten: Geschwindigkeit gegen Anteil der max. HF auf flachen Outdoor-Fahrten (Theil-Sen), bei der HF, die ein Rennen dieser Länge erlaubt.</dd>
+                    <dt>Schwimmen</dt><dd>Jede Einheit ab 400 m der letzten 8 (bei wenigen 16) Wochen wird mit Riegels Formel (Exponent 1,06) auf die Distanz umgerechnet; das schnellste Viertel zählt, weil Training kein Wettkampf ist.</dd>
+                    <dt>Triathlon</dt><dd>Teilzeiten aus den Modellen oben mal Ermüdungsfaktor: Schwimmen 1,03 (Freiwasser), Rad 1,03, Laufen 1,12 (70.3) bzw. 1,25 (Langdistanz), dazu Wechsel 7 bzw. 12 min.</dd>
+                    <dt>Kalibrierung</dt><dd>Eigene Wettkämpfe (Garmin-Ereignistyp „Wettkampf“ oder ein Name wie „Stadtlauf“, „Halbmarathon“, „Triathlon“ bei hoher HF) werden mit den Daten davor nachgerechnet. Die Abweichung korrigiert alle späteren Prognosen dieser Sportart, gewichtet mit n/(n+2): ein einzelnes Rennen zählt knapp zur Hälfte, viele fast ganz. Triathlons korrigieren jede Teildisziplin für sich. Nichts ist auf eine Person fest eingestellt.</dd>
+                    <dt>Band</dt><dd>Optimistisch bis pessimistisch: ±5 % (Laufen) bis ±10 % (Triathlon-Laufteil) ohne eigene Rennen, mit jedem Rennen nach der echten Streuung der eigenen Abweichungen. Punkte im Diagramm sind eigene Wettkämpfe über diese Distanz.</dd>
+                  </dl>
+                </div>
+              </div>
+              <p class="setting__hint" id="prognose-hint"></p>
             </section>
 
             <section class="dialog__section" aria-labelledby="s-units">
@@ -473,17 +497,19 @@
   <script src="/static/vendor/echarts.min.js?v=5.6.0"></script>
   <script src="/static/cluster.js?v=11"></script>
   <script src="/static/view.js?v=3"></script>
-  <script src="/static/local.js?v=14"></script>
+  <script src="/static/local.js?v=15"></script>
   <script src="/static/datastore.js?v=1"></script>
   <script src="/static/trends.js?v=17"></script>
-  <script src="/static/calc.js?v=21"></script>
+  <script src="/static/calc.js?v=22"></script>
   <script src="/static/metrics.js?v=3"></script>
   <script src="/static/body.js?v=1"></script>
-  <script src="/static/app.js?v=71"></script>
+  <script src="/static/app.js?v=72"></script>
   <script src="/static/panel.js?v=6"></script>
-  <script src="/static/settings.js?v=11"></script>
+  <script src="/static/settings.js?v=12"></script>
   <script src="/static/export.js?v=3"></script>
   <script src="/static/insights.js?v=39"></script>
+  <script src="/static/prognose.js?v=1"></script>
+  <script src="/static/prognose-view.js?v=1"></script>
   <script src="/static/keys.js?v=4"></script>
 </body>
 </html>

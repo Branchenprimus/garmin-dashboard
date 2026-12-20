@@ -183,6 +183,54 @@ def _generate(kind: str, types: tuple, chance: float, base_hr: float, seed: int,
     return out
 
 
+_TYPE_OF_NAME = {"Rolle locker": "virtual_ride", "Freiwasser": "open_water_swimming"}
+_SPORT_TYPE = {"run": "running", "bike": "road_biking", "swim": "lap_swimming"}
+
+
+def _races(end: date) -> list[dict]:
+    """A few races for the prediction: 10 km and half marathons, an Olympic and a 70.3 triathlon
+    (parts with a common race id, like Garmin's multisport activities). Own RNG."""
+    rng = random.Random(77)
+    out: list[dict] = []
+
+    def add(day: date, sport: str, name: str, km: float, minutes: float, hr: float, multi: str | None = None, hour: int = 9) -> None:
+        item = {
+            "id": f"demo-race-{len(out) + 1}", "sport": sport, "start": datetime.combine(day, time(hour=hour)).isoformat(),
+            "name": name, "avg_hr": hr, "distance_km": km, "duration_min": round(minutes, 1), "race": True,
+            "type": {"run": "running", "bike": "road_biking", "swim": "open_water_swimming"}[sport],
+        }
+        if sport == "run":
+            item["pace_min_km"] = item["gap_min_km"] = round(minutes / km, 3)
+        elif sport == "bike":
+            item["speed_kmh"] = round(km / minutes * 60, 2)
+        else:
+            item["pace_min_100m"] = round(minutes / km / 10, 3)
+        if multi:
+            item["multi"] = multi
+        out.append(item)
+
+    def progress(day: date) -> float:
+        return max(0.0, min(1.0, 1 - (end - day).days / (3 * 365)))
+
+    for back in (900, 720, 560, 380, 200, 40):
+        day = end - timedelta(days=back)
+        p = progress(day)
+        add(day, "run", "Stadtlauf 10 km", 10.0, 10 * (5.25 - 0.3 * p + rng.gauss(0, 0.06)), round(172 + rng.gauss(0, 2), 1))
+    for back in (800, 450, 90):
+        day = end - timedelta(days=back)
+        p = progress(day)
+        add(day, "run", "Halbmarathon", 21.1, 21.1 * (5.6 - 0.3 * p + rng.gauss(0, 0.06)), round(168 + rng.gauss(0, 2), 1))
+    for back, name, legs in ((530, "Triathlon Olympisch", (1.5, 40.0, 10.0)), (170, "Triathlon 70.3", (1.9, 90.0, 21.1))):
+        day = end - timedelta(days=back)
+        multi = f"demo-multi-{back}"
+        swim, bike, run = legs
+        long = run > 15
+        add(day, "swim", name, swim, swim * 10 * (2.15 if long else 2.05), 150.0, multi, 8)
+        add(day, "bike", name, bike, bike / (29.0 if long else 31.0) * 60, 152.0 if long else 160.0, multi, 9)
+        add(day, "run", name, run, run * (6.0 if long else 5.35), 158.0 if long else 168.0, multi, 12 if long else 10)
+    return out
+
+
 def generate_activities(*, today: date | None = None) -> list[dict]:
     """Runs (about four a week), rides (more in summer) and swims for the last few years, sorted by start."""
     items = (
@@ -190,4 +238,21 @@ def generate_activities(*, today: date | None = None) -> list[dict]:
         + _generate("bike", RIDE_TYPES, 0.22, 138, 41, 2.5, today)
         + _generate("swim", SWIM_TYPES, 0.16, 136, 53, 2.0, today)
     )
+    for item in items:
+        item["type"] = _TYPE_OF_NAME.get(item["name"], _SPORT_TYPE[item["sport"]])
+    items += _races(today or date(2026, 11, 19))
     return sorted(items, key=lambda r: r["start"])
+
+
+def generate_predictions(*, today: date | None = None) -> dict:
+    """Garmin-like run predictions for the demo (weekly, 2 years) and a cycling FTP."""
+    rng = random.Random(91)
+    end = today or date(2026, 11, 19)
+    run = []
+    for week in range(104, -1, -1):
+        day = end - timedelta(days=7 * week)
+        p = 1 - week / 104
+        season = math.sin(2 * math.pi * (day.timetuple().tm_yday - 100) / 365)
+        t5 = 25.5 * 60 - 90 * p - 25 * season + rng.gauss(0, 6)
+        run.append({"date": day.isoformat(), "5k": round(t5), "10k": round(t5 * 2.1), "hm": round(t5 * 4.75), "m": round(t5 * 10.4)})
+    return {"available": True, "run": run, "ftp_bike": {"watts": 215, "date": (end - timedelta(days=20)).isoformat()}}

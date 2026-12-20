@@ -15,10 +15,10 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from app.config import Settings
-from app.demo_data import DEMO_HR_ZONES, generate_activities
+from app.demo_data import DEMO_HR_ZONES, generate_activities, generate_predictions
 from app.garmin import GarminAuthError, GarminClient, GarminError, GarminRateLimited, performance_condition
 from app.invites import COOKIE, COOKIE_MAX_AGE, InviteStore, RateLimiter, store_from_env
-from app.proxy import fetch_runs
+from app.proxy import fetch_predictions, fetch_runs
 
 STATIC_DIR = Path(__file__).parent / "static"
 GATE_HTML = (Path(__file__).parent / "gate.html").read_text(encoding="utf-8")
@@ -69,6 +69,10 @@ class KeyBody(BaseModel):
 
 class SyncBody(KeyBody):
     since: date | None = None  # None: full history
+
+
+class PredictionsBody(KeyBody):
+    since: date | None = None  # first day wanted (the first activity); None: the last year
 
 
 class DetailsBody(KeyBody):
@@ -186,7 +190,7 @@ def create_app(
 
     @app.get("/api/demo")
     def demo() -> dict:
-        return {"source": "demo", "runs": list(demo_runs()), "hr_zones": DEMO_HR_ZONES}
+        return {"source": "demo", "runs": list(demo_runs()), "hr_zones": DEMO_HR_ZONES, "predictions": generate_predictions()}
 
     @app.post("/api/garmin/check")
     async def check(body: KeyBody) -> JSONResponse:
@@ -205,6 +209,20 @@ def create_app(
         def run() -> dict:
             with client(body.key) as c:
                 return fetch_runs(c, page_size=settings.page_size, since=body.since)
+
+        try:
+            result = await asyncio.to_thread(run)
+        except GarminError as exc:
+            return garmin_error(exc)
+        return JSONResponse(result)
+
+    @app.post("/api/garmin/predictions")
+    async def predictions(body: PredictionsBody) -> JSONResponse:
+        """Garmin's race predictions (run) and cycling FTP for the Prognose chart; optional data."""
+
+        def run() -> dict:
+            with client(body.key) as c:
+                return fetch_predictions(c, start=body.since)
 
         try:
             result = await asyncio.to_thread(run)
