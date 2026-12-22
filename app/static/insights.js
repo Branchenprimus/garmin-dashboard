@@ -999,6 +999,7 @@
       const start = { x: e.clientX, range: range.slice(), perPx: (sc[1] - sc[0]) / width };
       const part = edge || "move";
       dragging = name || part;
+      app.rememberBar(node === ui.win ? "win" : node === ui.view ? "view" : "");
       if (onStart) onStart(dragging);
       ui.line.classList.add("is-dragging");
       let pending = null;

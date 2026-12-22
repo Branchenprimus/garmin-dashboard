@@ -876,6 +876,8 @@
   }
   function allClick() {
     if (!chart || !state.bounds) return;
+    rememberBar("win");
+    rememberBar("view");
     // Everything is in the window, but the plot is zoomed in by hand: first show it all.
     const zoomedIn = isAll() && viewManual && !coversAxis(viewManual);
     viewManual = null;
@@ -3116,6 +3118,7 @@
     const hit = e.button === 0 ? edgeAt(e) : null;
     if (!hit) return;
     const range = hit.what === "win" ? windowT() : state.cmpRange.slice();
+    rememberBar(hit.what);
     edgeDrag = { what: hit.what, edge: hit.edge, grab: hit.grab, id: e.pointerId, x: e.clientX, range, moved: false, last: null };
     markEdge(hit);
     window.addEventListener("pointermove", moveEdge, true);
@@ -3423,7 +3426,24 @@
   // -> { double(e), shift(px) }: the wheel over the lane moves the bar (px as on the lane).
   const BAR_GLIDE_MS = 220;
   // The way back is shared by the same bar here and in "Entwicklung" (bar.name).
+  // Entwicklungszeitraum and Sichtbereich always know their last position before the whole range,
+  // however they got there (double click, "Gesamt", handles), also after a reload.
   const barMemo = {};
+  {
+    const saved = Local.load("barMemo") || {};
+    for (const k of ["win", "view"]) {
+      const r = saved[k];
+      if (Array.isArray(r) && r.length === 2 && r.every(Number.isFinite) && r[1] > r[0]) barMemo[k] = r;
+    }
+  }
+  function rememberBar(name) {
+    if (!state.bounds || (name !== "win" && name !== "view")) return;
+    const range = name === "win" ? windowT() : view;
+    const [lo, hi] = name === "win" ? state.bounds.t : axisT();
+    if (!range || (range[0] <= lo + DAY / 2 && range[1] >= hi - DAY / 2)) return; // whole: keep the last part
+    barMemo[name] = range.slice();
+    Local.save("barMemo", { win: barMemo.win, view: barMemo.view });
+  }
   function bindBar(bar) {
     let anim = 0;
     let px = 0;
@@ -3445,11 +3465,12 @@
       if (!range) return;
       e.preventDefault();
       e.stopPropagation();
+      if (bar.whole) rememberBar(bar.name);
       const box = bar.track.getBoundingClientRect();
       const sc = bar.scale();
       const at = sc[0] + ((e.clientX - box.left) / Math.max(1, box.width)) * (sc[1] - sc[0]);
       const z = bar.whole ? Calc.wholeBar(range, barMemo[bar.name], bar.bounds()) : Calc.zoomBar(range, at, barMemo[bar.name] || null, bar.bounds(), bar.min);
-      barMemo[bar.name] = z.memo;
+      if (!bar.whole) barMemo[bar.name] = z.memo;
       if (z.range[0] !== range[0] || z.range[1] !== range[1]) glide(range, z.range);
     };
     bar.node.addEventListener("dblclick", onDouble);
@@ -3595,6 +3616,7 @@
       if (!range) return;
       e.preventDefault();
       e.stopPropagation();
+      rememberBar(what);
       const node = slider[what];
       node.setPointerCapture(e.pointerId);
       const edge = e.target.dataset && e.target.dataset.edge;
@@ -4126,7 +4148,7 @@
     get axisRange() { return axisT(); },
     setView: (v) => { if (chart && state.bounds) setViewManual(v); },
     // The lanes in "Entwicklung" zoom and move their bars like the slider under the plot.
-    bindBar, bindLaneWheel,
+    bindBar, bindLaneWheel, rememberBar,
     onViewFrame: (fn) => viewFrameListeners.add(fn),
     // For the keyboard and Shift/Alt drag (keys.js): the plot area in px relative to #chart (all
     // lanes in Triathlon), the time at an x of it, and the comparison set by dates.
