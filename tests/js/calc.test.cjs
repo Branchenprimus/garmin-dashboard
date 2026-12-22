@@ -453,6 +453,16 @@ test("bar double click: half around the clicked day, again = back; moved = old l
   closeAll(C.zoomBar([0, 10 * DAY], 0, null, B, 7 * DAY).range, [0, 7 * DAY]);
 });
 
+test("bar double click: out to the whole range, again back", () => {
+  const B = [0, 1000 * DAY];
+  const all = C.wholeBar([100 * DAY, 200 * DAY], null, B);
+  closeAll(all.range, B);
+  const back = C.wholeBar(all.range, all.memo, B);
+  closeAll(back.range, [100 * DAY, 200 * DAY]);
+  assert.equal(back.memo, null);
+  closeAll(C.wholeBar(B, null, B).range, B); // nothing to go back to
+});
+
 test("bar wheel: a bar as long as the lane stays put", () => {
   closeAll(C.shiftBar([0, 10], 5, [0, 10]), [0, 10]);
   closeAll(C.shiftBar([2, 4], -5, [0, 10]), [0, 2]);

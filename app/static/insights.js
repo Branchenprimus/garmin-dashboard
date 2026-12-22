@@ -620,9 +620,9 @@
     setText(ui.sport, info.label);
     const [cmpLine, ...why] = compareLines(res, info);
     const count = (k) => `${k} ${k === 1 ? info.one : info.many}`;
-    const win = `Zeitfenster: ${Calc.spanText(...res.current)}`;
+    const win = `Entwicklungszeitraum: ${Calc.spanText(...res.current)}`;
     setPills(
-      { label: `Zeitfenster · ${count(res.count)}`, dates: Calc.spanText(...res.current) },
+      { label: `Entwicklungszeitraum · ${count(res.count)}`, dates: Calc.spanText(...res.current) },
       cmp ? { label: `Vergleich · ${count(cmp.count)}`, dates: Calc.spanText(...cmp.range) }
         : app.compareOn ? { label: "Vergleich", dates: "keiner" } : null,
       [`${win} · ${count(res.count)}`, cmpLine, ...why].join("\n"),
@@ -862,7 +862,7 @@
     ui.view.hidden = !v || !full;
     if (!v || !full) return;
     place(ui.view, v[0], v[1], full);
-    ui.view.title = `Sichtbar ${Calc.spanText(v[0], v[1])}: Rahmen ziehen verschiebt, Kanten zoomen. Mausrad verschiebt. Doppelklick zeigt den ganzen Bereich (wie „Gesamt“, G), nochmal zurück`;
+    ui.view.title = `Sichtbereich ${Calc.spanText(v[0], v[1])}: Rahmen ziehen verschiebt, Griffe zoomen; Mausrad verschiebt. Doppelklick: ganzer Bereich, nochmal zurück`;
   }
   app.onViewFrame(() => {
     if (!full) return;
@@ -923,7 +923,7 @@
     }
     place(ui.win, input.window[0], input.window[1]); // as in the chart, also past today
     placeView();
-    ui.win.title = `Zeitfenster ${Calc.spanText(...res.current)}: verschieben oder an den Kanten ziehen. Doppelklick halbiert, nochmal zurück; Mausrad verschiebt (wie im Diagramm)`;
+    ui.win.title = `Entwicklungszeitraum ${Calc.spanText(...res.current)}: ziehen verschiebt, Griffe ändern die Länge; Mausrad verschiebt. Doppelklick: ganzer Bereich, nochmal zurück`;
     ui.band.hidden = !cmp;
     if (cmp) {
       place(ui.band, cmp.range[0], cmp.range[1]);
@@ -943,7 +943,7 @@
         // Too long a window: still selectable, the click jumps to the latest period (see click).
         const off = !Trends.earlierAvailable(m, res.current[0], res.current[1]);
         chip.classList.toggle("is-jump", off);
-        const tip = off ? `${Trends.EARLIER[m].label} – Klick: Zeitfenster auf ${JUMP_TEXT[m]} bis heute` : Trends.EARLIER[m].label;
+        const tip = off ? `${Trends.EARLIER[m].label} – Klick: Entwicklungszeitraum auf ${JUMP_TEXT[m]} bis heute` : Trends.EARLIER[m].label;
         if (chip.title !== tip) chip.title = tip;
       }
       chip.classList.toggle("is-auto", cmp != null && cmp.mode === "auto" && m === cmp.kind);
@@ -999,6 +999,7 @@
       const start = { x: e.clientX, range: range.slice(), perPx: (sc[1] - sc[0]) / width };
       const part = edge || "move";
       dragging = name || part;
+      app.rememberBar(node === ui.win ? "win" : node === ui.view ? "view" : "");
       if (onStart) onStart(dragging);
       ui.line.classList.add("is-dragging");
       let pending = null;
@@ -1067,16 +1068,16 @@
   draggable(ui.view, () => app.view, ([a, b]) => { app.setView([a, b]); }, null, "view", () => full);
 
   // Like the slider under the plot: double click zooms a bar, the wheel over its lane moves it.
-  const bar = (node, track, current, apply, scale, onDouble) => app.bindBar({
-    node, track, current, apply, onDouble, min: MIN_LEN,
+  const bar = (name, node, track, current, apply, scale, whole = false, bounds = () => full) => app.bindBar({
+    name, node, track, current, apply, whole, min: MIN_LEN,
     scale: () => scale() || full,
-    bounds: () => full,
+    bounds,
   });
   const bars = {
-    win: bar(ui.win, ui.line, () => pendingWindow || (last ? last.window : null), ([a, b], final, resize) => {
+    win: bar("win", ui.win, ui.line, () => pendingWindow || (last ? last.window : null), ([a, b], final, resize) => {
       pendingWindow = app.setTimeWindow([a, b], resize) || null;
-    }, () => extent),
-    cmp: bar(ui.band, ui.line, () => {
+    }, () => extent, true, () => app.dataRange),
+    cmp: bar("cmp", ui.band, ui.line, () => {
       if (!last || !last.range) return null;
       const cur = choices[last.sport];
       return cur && cur.mode === "custom" ? cur.range : last.range;
@@ -1084,11 +1085,12 @@
       const c = custom(a, b);
       if (c) setChoice(last.sport, c, final);
     }, () => extent),
-    // The frame: double click shows the whole range (as under the plot).
-    view: bar(ui.view, ui.viewLine, () => app.view, ([a, b]) => app.setView([a, b]), () => full, app.showAll),
+    // Double click: the whole range, each bar on its own (as under the plot).
+    view: bar("view", ui.view, ui.viewLine, () => app.view, ([a, b]) => app.setView([a, b]), () => full, true, () => app.axisRange),
   };
-  // Next to the frame as well.
-  ui.viewLine.addEventListener("dblclick", () => { if (ready()) app.showAll(); });
+  // Next to a bar in its lane as well.
+  ui.viewLine.addEventListener("dblclick", (e) => { if (ready()) bars.view.double(e); });
+  ui.line.addEventListener("dblclick", (e) => { if (ready()) bars.win.double(e); });
   const ready = () => Boolean(full && extent && last && !dragging);
   app.bindLaneWheel(ui.line, (e) => (!ready() ? null : ui.band.contains(e.target) ? bars.cmp : bars.win));
   app.bindLaneWheel(ui.viewLine, () => (ready() && app.view ? bars.view : null));

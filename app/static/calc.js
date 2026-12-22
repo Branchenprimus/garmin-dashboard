@@ -748,6 +748,13 @@
     return { range: out, memo: { from: range.slice(), to: out } };
   }
 
+  // Double click on a time bar: out to the whole range, again = back to the length before.
+  // memo: the range before, or null. -> { range, memo }
+  function wholeBar(range, memo, bounds) {
+    const all = range[0] <= bounds[0] + DAY / 2 && range[1] >= bounds[1] - DAY / 2;
+    return all ? { range: (memo || range).slice(), memo: null } : { range: bounds.slice(), memo: range.slice() };
+  }
+
   // Wheel over a lane: the bar moves by dt (ms), length kept, inside bounds.
   function shiftBar(range, dt, bounds) {
     const len = range[1] - range[0];
@@ -760,7 +767,7 @@
     DAY, MONTHS, fmtPace, windowValues, pctOf, quantile, stripRef, yearRef, computeBounds, rebaseWindow,
     pickPace, optionalNumber, parseRuns, outliers, stripRows, symbolSize, hexToRgb, rampAt, hueRamp, volumeColor,
     shiftUnit, blockRange, presetEnd, canStep, quarterName, blockLabel, blockLabelShort,
-    show, changeText, binText, hoverText, lanes, sportHours, hoursText, monthTicks, pillLayout, rangeText, weeksText, spanText, viewRange, axisRange, followView, keepVisible, theilSen, rollingMedian, slopeText, median, fitRange, fitTrend, forecast, zoomBar, shiftBar,
+    show, changeText, binText, hoverText, lanes, sportHours, hoursText, monthTicks, pillLayout, rangeText, weeksText, spanText, viewRange, axisRange, followView, keepVisible, theilSen, rollingMedian, slopeText, median, fitRange, fitTrend, forecast, zoomBar, wholeBar, shiftBar,
   };
   if (typeof module === "object" && module.exports) {
     module.exports = api;

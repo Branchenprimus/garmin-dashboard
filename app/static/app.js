@@ -876,6 +876,8 @@
   }
   function allClick() {
     if (!chart || !state.bounds) return;
+    rememberBar("win");
+    rememberBar("view");
     // Everything is in the window, but the plot is zoomed in by hand: first show it all.
     const zoomedIn = isAll() && viewManual && !coversAxis(viewManual);
     viewManual = null;
@@ -2979,7 +2981,7 @@
     tintLanes(top);
     // Edges outside the visible part have no handle.
     for (const [node, range] of [[winBand, windowT()], [cmpBand, state.cmpRange]]) {
-      for (const edge of node.querySelectorAll("[data-edge]")) {
+      for (const edge of node.querySelectorAll("[data-edge=a], [data-edge=b]")) {
         const at = range ? x(range[edge.dataset.edge === "a" ? 0 : 1]) : -1;
         edge.hidden = !(at >= -1 && at <= top.width + 1);
       }
@@ -3019,8 +3021,18 @@
     const box = el.chart.getBoundingClientRect();
     const px = e.clientX - box.left;
     const py = e.clientY - box.top;
+    const touch = e.pointerType === "touch";
+    // The grip in the middle of the band's top line moves the whole period.
+    for (const [what, i] of [["win", 0], ["cmp", 1]]) {
+      const grip = rangesEl.children[i].querySelector("[data-edge=move]");
+      const g = grip.getBoundingClientRect();
+      const pad = touch ? 14 : 5;
+      if (g.width && e.clientX >= g.left - pad && e.clientX <= g.right + pad && e.clientY >= g.top - pad && e.clientY <= g.bottom + pad) {
+        return { what, edge: "move", d: 0, grab: 0 };
+      }
+    }
     if (py < r.top.y || py > r.bottom.y + r.bottom.height) return null;
-    const hit = e.pointerType === "touch" ? EDGE_HIT_TOUCH : EDGE_HIT;
+    const hit = touch ? EDGE_HIT_TOUCH : EDGE_HIT;
     let best = null;
     // The window first: where the comparison touches it, the shared edge is the window's.
     for (const [what, range] of [["win", windowT()], ["cmp", state.cmpRange]]) {
@@ -3036,7 +3048,8 @@
   }
 
   function markEdge(hit) {
-    el.chart.classList.toggle("is-edge", Boolean(hit));
+    el.chart.classList.toggle("is-edge", Boolean(hit) && hit.edge !== "move");
+    el.chart.classList.toggle("is-grip", Boolean(hit) && hit.edge === "move");
     for (const node of rangesEl.querySelectorAll("[data-edge]")) {
       node.classList.toggle("is-hot", Boolean(hit) && node.dataset.edge === hit.edge && node.parentElement.dataset.what === hit.what);
     }
@@ -3057,6 +3070,13 @@
     }
     const r = plotRects();
     if (!r) return;
+    if (d.edge === "move") {
+      const v = view;
+      d.last = Calc.shiftBar(d.range, ((e.clientX - d.x) * (v[1] - v[0])) / r.top.width, state.bounds.t);
+      applyEdge(d, false);
+      markEdgeText(d, (d.last[0] + d.last[1]) / 2);
+      return;
+    }
     const px = e.clientX - el.chart.getBoundingClientRect().left - d.grab;
     const t = chart.convertFromPixel({ xAxisIndex: 0 }, Math.max(r.top.x, Math.min(r.top.x + r.top.width, px)));
     const [lo, hi] = state.bounds.t;
@@ -3065,14 +3085,17 @@
     else b = Math.min(hi, Math.max(t, a + 7 * DAY));
     d.last = [a, b];
     applyEdge(d, false);
-    const at = d.edge === "a" ? a : b;
-    markTime({ t: at, text: `${d.what === "win" ? "Zeitfenster" : "Vergleich"} ${Calc.spanText(a, b)}` });
+    markEdgeText(d, d.edge === "a" ? a : b);
+  }
+
+  function markEdgeText(d, t) {
+    markTime({ t, text: `${d.what === "win" ? "Entwicklungszeitraum" : "Vergleich"} ${Calc.spanText(...d.last)}` });
   }
 
   function keepFromChart(e) { e.stopPropagation(); }
 
   function applyEdge(d, final) {
-    if (d.what === "win") LaufApp.setTimeWindow(d.last, true);
+    if (d.what === "win") LaufApp.setTimeWindow(d.last, d.edge !== "move");
     else if (compareHook) compareHook.setCustom(d.last, final);
   }
 
@@ -3100,6 +3123,7 @@
     const hit = e.button === 0 ? edgeAt(e) : null;
     if (!hit) return;
     const range = hit.what === "win" ? windowT() : state.cmpRange.slice();
+    rememberBar(hit.what);
     edgeDrag = { what: hit.what, edge: hit.edge, grab: hit.grab, id: e.pointerId, x: e.clientX, range, moved: false, last: null };
     markEdge(hit);
     window.addEventListener("pointermove", moveEdge, true);
@@ -3137,8 +3161,8 @@
     for (const b of anaButtons) {
       b.setAttribute("aria-pressed", String(analysis.trend));
       b.title = analysis.trend
-        ? "Trend an: gerade Linie je HF-Zone durchs Zeitfenster, gestrichelt 3 Monate fortgeführt. Klick: aus"
-        : "Trend: gerade Linie je HF-Zone durchs Zeitfenster (robuste Regression), 3 Monate fortgeführt";
+        ? "Trend an: gerade Linie je HF-Zone durch den Entwicklungszeitraum, gestrichelt 3 Monate fortgeführt. Klick: aus"
+        : "Trend: gerade Linie je HF-Zone durch den Entwicklungszeitraum (robuste Regression), 3 Monate fortgeführt";
     }
   }
 
@@ -3401,12 +3425,31 @@
   // ---- Bars in the time lanes (here and in "Entwicklung"): double click zooms, wheel moves ----
   // bar: { node, track (the lane's element, for its width), current() -> [a, b] | null,
   // scale() -> the lane's [lo, hi], bounds() -> [lo, hi], min, apply([a, b], final, resize) }.
-  // Double click: half the length around the clicked day, again = back (Calc.zoomBar); a bar with
-  // onDouble() (the frame of the visible part) does that instead (the whole range, like "Gesamt").
-  // -> { shift(px) }: the wheel over the lane moves the bar (px as on the lane).
+  // Double click: Entwicklungszeitraum and Sichtbereich (whole: true) go out to the whole range,
+  // each on its own, again = back (Calc.wholeBar); the comparison halves around the clicked day,
+  // again = back (Calc.zoomBar).
+  // -> { double(e), shift(px) }: the wheel over the lane moves the bar (px as on the lane).
   const BAR_GLIDE_MS = 220;
+  // The way back is shared by the same bar here and in "Entwicklung" (bar.name).
+  // Entwicklungszeitraum and Sichtbereich always know their last position before the whole range,
+  // however they got there (double click, "Gesamt", handles), also after a reload.
+  const barMemo = {};
+  {
+    const saved = Local.load("barMemo") || {};
+    for (const k of ["win", "view"]) {
+      const r = saved[k];
+      if (Array.isArray(r) && r.length === 2 && r.every(Number.isFinite) && r[1] > r[0]) barMemo[k] = r;
+    }
+  }
+  function rememberBar(name) {
+    if (!state.bounds || (name !== "win" && name !== "view")) return;
+    const range = name === "win" ? windowT() : view;
+    const [lo, hi] = name === "win" ? state.bounds.t : axisT();
+    if (!range || (range[0] <= lo + DAY / 2 && range[1] >= hi - DAY / 2)) return; // whole: keep the last part
+    barMemo[name] = range.slice();
+    Local.save("barMemo", { win: barMemo.win, view: barMemo.view });
+  }
   function bindBar(bar) {
-    let memo = null;
     let anim = 0;
     let px = 0;
     let frame = 0;
@@ -3422,19 +3465,20 @@
       };
       anim = requestAnimationFrame(step);
     };
-    bar.node.addEventListener("dblclick", (e) => {
+    const onDouble = (e) => {
       const range = bar.current();
       if (!range) return;
       e.preventDefault();
       e.stopPropagation();
-      if (bar.onDouble) { cancelAnimationFrame(anim); bar.onDouble(); return; }
+      if (bar.whole) rememberBar(bar.name);
       const box = bar.track.getBoundingClientRect();
       const sc = bar.scale();
       const at = sc[0] + ((e.clientX - box.left) / Math.max(1, box.width)) * (sc[1] - sc[0]);
-      const z = Calc.zoomBar(range, at, memo, bar.bounds(), bar.min);
-      memo = z.memo;
+      const z = bar.whole ? Calc.wholeBar(range, barMemo[bar.name], bar.bounds()) : Calc.zoomBar(range, at, barMemo[bar.name] || null, bar.bounds(), bar.min);
+      if (!bar.whole) barMemo[bar.name] = z.memo;
       if (z.range[0] !== range[0] || z.range[1] !== range[1]) glide(range, z.range);
-    });
+    };
+    bar.node.addEventListener("dblclick", onDouble);
     const flush = () => {
       frame = 0;
       const range = bar.current();
@@ -3446,6 +3490,7 @@
       if (to[0] !== range[0]) bar.apply(to, true, false);
     };
     return {
+      double: onDouble, // for the empty part of the lane
       shift(d) {
         cancelAnimationFrame(anim);
         px += d;
@@ -3544,8 +3589,8 @@
     place(slider.win, w);
     place(slider.cmp, state.cmpRange);
     if (view) place(slider.view, view, axisT());
-    if (view) slider.view.title = `Sichtbar ${Calc.spanText(view[0], view[1])}: Rahmen ziehen verschiebt, Kanten zoomen. Mausrad verschiebt, das Zeitfenster bleibt. Doppelklick zeigt den ganzen Bereich (wie „Gesamt“, G), nochmal zurück`;
-    slider.win.title = `Zeitfenster ${Calc.spanText(w[0], w[1])}: ziehen zum Verschieben, Kanten für die Länge. Doppelklick halbiert, nochmal zurück; Mausrad verschiebt`;
+    if (view) slider.view.title = `Sichtbereich ${Calc.spanText(view[0], view[1])}: Rahmen ziehen verschiebt, Griffe zoomen; Mausrad verschiebt. Doppelklick: ganzer Bereich, nochmal zurück. Der Entwicklungszeitraum bleibt`;
+    slider.win.title = `Entwicklungszeitraum ${Calc.spanText(w[0], w[1])}: ziehen verschiebt, Griffe ändern die Länge; Mausrad verschiebt. Doppelklick: ganzer Bereich, nochmal zurück. Der Sichtbereich bleibt`;
     if (state.cmpRange) slider.cmp.title = `Vergleich ${Calc.spanText(...state.cmpRange)}: ziehen zum Verschieben, Kanten für die Länge. Doppelklick halbiert, nochmal zurück; Mausrad verschiebt`;
     if (slider.drag) showSliderTip();
   }
@@ -3557,7 +3602,7 @@
     if (!range) { slider.tip.hidden = true; return; }
     slider.tip.hidden = false;
     slider.tip.className = `time-slider__tip is-${d.what}`;
-    slider.tip.textContent = `${{ cmp: "Vergleich", win: "Zeitfenster", view: "Sichtbar" }[d.what]} ${Calc.spanText(...range)}`;
+    slider.tip.textContent = `${{ cmp: "Vergleich", win: "Entwicklungszeitraum", view: "Sichtbereich" }[d.what]} ${Calc.spanText(...range)}`;
     const sc = d.what === "view" ? axisT() : laneScale();
     const center = (sliderPct(range[0], sc) + sliderPct(range[1], sc)) / 2;
     slider.tip.style.left = `${Math.max(0, Math.min(100, center))}%`;
@@ -3576,6 +3621,7 @@
       if (!range) return;
       e.preventDefault();
       e.stopPropagation();
+      rememberBar(what);
       const node = slider[what];
       node.setPointerCapture(e.pointerId);
       const edge = e.target.dataset && e.target.dataset.edge;
@@ -3639,20 +3685,22 @@
     const bars = {};
     for (const what of ["win", "cmp", "view"]) {
       bars[what] = bindBar({
+        name: what,
         node: slider[what],
         track: slider.root,
         current: () => (state.bounds ? rangeOf(what) : null),
         scale: () => (what === "view" ? axisT() : laneScale()),
         bounds: () => (what === "view" ? axisT() : state.bounds.t),
         min: MIN,
-        onDouble: what === "view" ? allClick : null,
+        whole: what !== "cmp",
         apply: (r, final, resize) => apply(what, r, final, resize),
       });
     }
     const UPPER_LANE = 38; // px: the window lane is 34 high, the frame's lane starts at 42
-    // The frame's lane next to the frame: double click like on the frame.
+    // Next to a bar in its lane: double click like on the bar.
     slider.root.addEventListener("dblclick", (e) => {
-      if (e.clientY - slider.root.getBoundingClientRect().top >= UPPER_LANE) allClick();
+      if (!state.bounds) return;
+      (e.clientY - slider.root.getBoundingClientRect().top < UPPER_LANE ? bars.win : bars.view).double(e);
     });
     bindLaneWheel(slider.root, (e) => {
       if (!state.bounds || slider.drag) return null;
@@ -3711,8 +3759,8 @@
     if (!compareToggle) return;
     compareToggle.setAttribute("aria-checked", String(compareOn()));
     compareToggle.title = compareOn()
-      ? "Vergleichszeitraum an: im Diagramm grau neben dem Zeitfenster. Klick: aus"
-      : "Vergleichszeitraum aus. Klick: an, das Diagramm zeigt ihn dann neben dem Zeitfenster";
+      ? "Vergleichszeitraum an: im Diagramm grau neben dem Entwicklungszeitraum. Klick: aus"
+      : "Vergleichszeitraum aus. Klick: an, das Diagramm zeigt ihn dann neben dem Entwicklungszeitraum";
   }
 
   if (compareToggle) {
@@ -4100,9 +4148,12 @@
     onView: (fn) => viewListeners.add(fn),
     // The plot's visible part [a, b] (ms); setView moves it like the frame under the plot.
     get view() { return view ? view.slice() : null; },
+    // As far as Entwicklungszeitraum (the data) and Sichtbereich (the axis) can reach.
+    get dataRange() { return state.bounds.t.slice(); },
+    get axisRange() { return axisT(); },
     setView: (v) => { if (chart && state.bounds) setViewManual(v); },
     // The lanes in "Entwicklung" zoom and move their bars like the slider under the plot.
-    bindBar, bindLaneWheel, showAll: allClick,
+    bindBar, bindLaneWheel, rememberBar,
     onViewFrame: (fn) => viewFrameListeners.add(fn),
     // For the keyboard and Shift/Alt drag (keys.js): the plot area in px relative to #chart (all
     // lanes in Triathlon), the time at an x of it, and the comparison set by dates.

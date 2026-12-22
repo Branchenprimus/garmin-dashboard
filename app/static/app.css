@@ -475,9 +475,14 @@ body {
 .chart-ranges__edge.is-hot { width: 2px; color: var(--accent); }
 .chart-ranges__cmp .chart-ranges__edge.is-hot { color: var(--text-secondary); }
 .chart-ranges__edge.is-hot::after { width: 7px; margin-left: -3.5px; }
+/* Grip in the middle of the top line: moves the whole period (narrow bands: a smaller one). */
+.chart-ranges__grip { position: absolute; top: -5px; left: 50%; width: min(44px, 60%); height: 7px; transform: translateX(-50%); border-radius: 4px; background: var(--accent); }
+.chart-ranges__cmp .chart-ranges__grip { background: var(--text-secondary); }
+.chart-ranges__grip.is-hot { height: 9px; top: -6px; }
+.chart.is-grip, .chart.is-grip canvas { cursor: grab !important; }
 .chart.is-edge, .chart.is-edge canvas { cursor: ew-resize !important; }
 .chart-ranges__cmp { border-color: var(--text-secondary); background: color-mix(in srgb, var(--text-secondary) 9%, transparent); }
-.chart-ranges__label { position: absolute; top: 3px; right: 6px; font-size: 0.7rem; font-weight: 600; white-space: nowrap; }
+.chart-ranges__label { position: absolute; top: 3px; right: 6px; max-width: calc(100% - 12px); overflow: hidden; text-overflow: ellipsis; font-size: 0.7rem; font-weight: 600; white-space: nowrap; }
 .chart-ranges__win .chart-ranges__label { color: var(--accent); }
 .chart-ranges__cmp .chart-ranges__label { color: var(--text-secondary); }
 .chart-ranges:not(.is-compare) .chart-ranges__label { display: none; }
@@ -491,6 +496,9 @@ body {
 .time-slider::before, .time-slider::after { content: ""; position: absolute; left: 0; right: 0; z-index: 0; background: var(--surface-2); pointer-events: none; }
 .time-slider::before { top: 0; height: 34px; border-radius: 6px; }
 .time-slider::after { top: 42px; bottom: 0; border-radius: 6px; }
+.time-slider__name { position: absolute; right: calc(100% + 14px); font-size: 0.75rem; font-weight: 700; line-height: 34px; color: var(--text-secondary); cursor: help; }
+.time-slider__name--ez { top: 0; color: var(--accent); }
+.time-slider__name--sb { top: 40px; }
 .time-slider__ticks { position: absolute; z-index: 1; left: 0; top: 47px; width: 100%; height: calc(100% - 52px); pointer-events: none; }
 .time-slider__ticks--top { top: 9px; height: 16px; }
 .time-slider__ticks line { stroke: var(--text-muted); stroke-width: 1; vector-effect: non-scaling-stroke; opacity: 0.5; }
@@ -1431,6 +1439,33 @@ body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-are
 kbd { display: inline-block; min-width: 1.5em; padding: 1px 6px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 5px; background: var(--surface-2); color: var(--text-primary); font: 600 0.8em/1.4 var(--font, inherit); text-align: center; }
 .keys { width: min(900px, calc(100vw - 32px)); }
 .keys__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 0; }
+/* The two time lanes, drawn and explained on top of the help. */
+.lanes-help { padding: 20px 32px; border-bottom: 1px solid var(--border); }
+.lanes-help h3 { margin: 0 0 12px; color: var(--text-secondary); font-size: 0.85rem; font-weight: 650; letter-spacing: 0.07em; text-transform: uppercase; }
+.lanes-help h4 { margin: 0 0 4px; font-size: 1rem; font-weight: 650; }
+.lanes-help h4.is-ez { color: var(--accent); }
+.lanes-help p { margin: 0 0 8px; color: var(--text-secondary); font-size: 0.9rem; }
+.lanes-help__pic { display: block; width: 100%; height: auto; margin-bottom: 14px; }
+.lanes-help__cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px 32px; }
+.lanes-help ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 7px; }
+.lanes-help li { position: relative; padding-left: 30px; font-size: 0.93rem; line-height: 1.4; }
+.lanes-help li::before { content: attr(value); position: absolute; left: 0; top: 0; width: 20px; height: 20px; border-radius: 50%; background: var(--text-primary); color: var(--surface-1); font-size: 0.75rem; font-weight: 700; line-height: 20px; text-align: center; }
+.lanes-help .lanes-help__note { margin: 14px 0 0; line-height: 1.6; }
+.lh-plot, .lh-lane { fill: var(--surface-2); }
+.lh-grid { stroke: var(--border); fill: none; }
+.lh-band { fill: color-mix(in srgb, var(--accent) 14%, transparent); }
+.lh-line { fill: none; stroke: var(--text-muted); stroke-width: 2; stroke-linejoin: round; }
+.lh-edge { fill: none; stroke: var(--accent); }
+.lh-accent { fill: var(--accent); }
+.lh-link { fill: none; stroke: var(--text-muted); stroke-dasharray: 4 4; opacity: 0.7; }
+.lh-ticks { stroke: var(--text-muted); opacity: 0.5; }
+.lh-win { fill: color-mix(in srgb, var(--accent) 35%, transparent); stroke: var(--accent); stroke-width: 2; }
+.lh-view { fill: color-mix(in srgb, var(--text-primary) 9%, transparent); stroke: var(--text-secondary); stroke-width: 2; }
+.lh-handle { fill: var(--text-primary); stroke: var(--surface-1); stroke-width: 1.5; }
+.lh-name { fill: var(--text-secondary); font-size: 15px; font-weight: 700; text-anchor: end; }
+.lh-name--ez { fill: var(--accent); }
+.lh-num circle { fill: var(--text-primary); stroke: var(--surface-1); stroke-width: 2; }
+.lh-num text { fill: var(--surface-1); font-size: 13px; font-weight: 700; text-anchor: middle; }
 .keys__group { padding: 20px 32px; border-bottom: 1px solid var(--border); }
 .keys__group h3 { margin: 0 0 12px; color: var(--text-secondary); font-size: 0.85rem; font-weight: 650; letter-spacing: 0.07em; text-transform: uppercase; }
 .keys__group dl { display: grid; grid-template-columns: minmax(10.5em, auto) 1fr; gap: 8px 16px; margin: 0; align-items: baseline; }
@@ -1439,7 +1474,7 @@ kbd { display: inline-block; min-width: 1.5em; padding: 1px 6px; border: 1px sol
 #open-keys kbd { margin-left: 6px; }
 @media (max-width: 640px) {
   .keys__grid { grid-template-columns: 1fr; }
-  .keys__group { padding: 16px 20px; }
+  .keys__group, .lanes-help { padding: 16px 20px; }
   .keys__group dl { grid-template-columns: auto 1fr; }
 }
 .sport[hidden] { display: none; }
