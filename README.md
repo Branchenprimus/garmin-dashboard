@@ -21,8 +21,8 @@ Läufe, Radfahrten oder Schwimmeinheiten (Datum × Pace bzw. Tempo, Farbe = Ø H
 ## Zugang und Konto
 
 Vor der App sitzt Cloudflare Access: Anmeldung mit Google, rein kommen nur die Adressen aus der
-Gruppe „Garmin Dashboard: erlaubte Personen“ (Cloudflare-Dashboard → Zero Trust → Access controls →
-Policies → Rule groups). Personen dort eintragen oder entfernen, kein Deploy nötig. Die Anmeldung hält 30 Tage.
+Policy „Garmin Dashboard: erlaubte Personen“ (Cloudflare-Dashboard → Zero Trust → Access controls →
+Policies). Personen dort eintragen oder entfernen, kein Deploy nötig. Die Anmeldung hält 30 Tage.
 
 - Die App prüft Cloudflares Token (`Cf-Access-Jwt-Assertion`) selbst: Signatur, Aussteller, `ACCESS_AUD`
   und Ablauf (`app/access.py`). Ohne gültiges Token gibt es nur eine Hinweisseite (403).
@@ -34,7 +34,7 @@ Policies → Rule groups). Personen dort eintragen oder entfernen, kein Deploy n
   dieses Konto benutzen kann. Ausnahme ist das Lese-Token der Körperdaten, das braucht der Browser selbst.
 - Beim ersten Login übernimmt `account.js` Schlüssel und Einstellungen, die der Browser schon hatte.
   Meldet sich jemand anderes im selben Browser an, werden die lokalen Daten der vorigen Person gelöscht.
-- „Konto-Daten löschen“ in den Einstellungen entfernt alles vom Server. Wer nur aus der Gruppe fliegt, kommt nicht
+- „Konto-Daten löschen“ in den Einstellungen entfernt alles vom Server. Wer nur aus der Policy fliegt, kommt nicht
   mehr rein, die verschlüsselten Einträge bleiben aber liegen.
 - Rate Limits: 60 Anfragen ohne Anmeldung je Minute und Adresse, Garmin-Proxy 30 Aufrufe je Minute und
   Person, dazu das Traefik-Limit am Ingress (auto-app-deploy).

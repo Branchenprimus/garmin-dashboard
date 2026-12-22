@@ -14,12 +14,11 @@ homepage:
   # "/" answers 403 without a login, also inside the cluster.
   monitorPath: /healthz
 # Google login through Cloudflare Access. Who may enter is a list of its own, edited in the
-# Cloudflare dashboard (rule group "Garmin Dashboard: erlaubte Personen").
+# Cloudflare dashboard (Access policy "Garmin Dashboard: erlaubte Personen").
 access:
   enabled: true
   name: Garmin Dashboard
-  policy_name: Garmin Dashboard Google login
-  own_group: true
+  own_policy: true
   session_duration: 720h
 resources:
   requests:
@@ -37,7 +36,7 @@ env:
     value: https://darwin-labs.cloudflareaccess.com
   # Audience tag of the Access application (Terraform output protected_access_applications); not secret.
   - name: ACCESS_AUD
-    value: "@@AUD@@"
+    value: "52bf64125da0e0bded69af602471605493e7be699803c63020d9d0e9835c13bf"
   - name: ACCOUNTS_DB
     value: /data/accounts.sqlite
   - name: ACCOUNTS_KEY_FILE
