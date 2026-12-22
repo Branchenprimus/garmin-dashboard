@@ -8,7 +8,9 @@
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="icon" href="/static/favicon-32.png" type="image/png" sizes="32x32">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
-  <script src="/static/theme.js?v=1"></script>
+  <!--account-->
+  <script src="/static/account.js?v=1"></script>
+  <script src="/static/theme.js?v=2"></script>
   <link rel="stylesheet" href="/static/app.css?v=72">
 </head>
 <body>
@@ -192,6 +194,17 @@
               <button type="button" class="popover__close" data-close aria-label="Schließen">×</button>
             </div>
 
+            <section class="dialog__section" id="account-section" aria-labelledby="s-account" hidden>
+              <h3 id="s-account">Konto</h3>
+              <p class="setting__state" id="account-state" role="status"></p>
+              <p class="setting__hint">Garmin-Schlüssel und Einstellungen liegen verschlüsselt auf dem Server und gelten auf allen deinen Geräten. Wer den Server verwaltet, könnte sie technisch entschlüsseln.</p>
+              <div class="button-row">
+                <a class="button button--link" href="/cdn-cgi/access/logout">Abmelden</a>
+                <button type="button" class="button button--danger" id="account-delete">Konto-Daten löschen</button>
+              </div>
+              <p class="setting__msg" id="account-msg" role="status"></p>
+            </section>
+
             <section class="dialog__section" aria-labelledby="s-garmin">
               <h3 id="s-garmin">Garmin-Verbindung</h3>
               <p class="setting__state" id="key-state"></p>
@@ -214,7 +227,7 @@
               <div class="button-row" id="key-actions">
                 <button type="button" class="button" id="key-change">Schlüssel ändern</button>
                 <button type="button" class="button" id="key-add">Weiteren Schlüssel hinzufügen</button>
-                <button type="button" class="button button--danger" id="key-remove">Abmelden und lokale Daten löschen</button>
+                <button type="button" class="button button--danger" id="key-remove">Schlüssel und lokale Daten löschen</button>
               </div>
             </section>
 
@@ -238,7 +251,7 @@
 
             <section class="dialog__section" aria-labelledby="s-body">
               <h3 id="s-body">Körperdaten</h3>
-              <p class="setting__hint">Gewicht und Kalorien für den Tab „Körper“, von deinem eigenen Empfänger (z. B. Waage und Ernährungstagebuch). Adresse und Lese-Token bleiben nur in diesem Browser; die Daten gehen direkt vom Browser zum Empfänger, nicht über diesen Server.</p>
+              <p class="setting__hint">Gewicht und Kalorien für den Tab „Körper“, von deinem eigenen Empfänger (z. B. Waage und Ernährungstagebuch). <span data-signed-in="Adresse und Lese-Token liegen verschlüsselt in deinem Konto">Adresse und Lese-Token bleiben nur in diesem Browser</span>; die Daten gehen direkt vom Browser zum Empfänger, nicht über diesen Server.</p>
               <p class="setting__state" id="body-state"></p>
               <div class="body-form" id="body-form">
                 <label class="setting__label" for="body-url">Adresse</label>
@@ -338,7 +351,7 @@
             <section class="dialog__section" aria-labelledby="s-theme">
               <h3 id="s-theme">Darstellung</h3>
               <div class="themes" id="themes" role="radiogroup" aria-labelledby="s-theme"></div>
-              <p class="setting__hint">Farbschema nach bekannten Editor-Themes, gilt für Diagramm und Exporte. Wird in diesem Browser gespeichert.</p>
+              <p class="setting__hint">Farbschema nach bekannten Editor-Themes, gilt für Diagramm und Exporte. <span data-signed-in="Wird in deinem Konto gespeichert.">Wird in diesem Browser gespeichert.</span></p>
             </section>
 
             <section class="dialog__section" aria-labelledby="s-keys">
@@ -351,7 +364,7 @@
               <dl class="stats" id="stats" aria-live="polite"></dl>
             </section>
 
-            <p class="dialog__foot">Schlüssel, Aktivitäten und Einstellungen liegen nur in diesem Browser. Der Server leitet
+            <p class="dialog__foot" data-signed-in="Aktivitäten liegen nur in diesem Browser. Der Server holt sie mit deinem Schlüssel bei Garmin und speichert sie nicht.">Schlüssel, Aktivitäten und Einstellungen liegen nur in diesem Browser. Der Server leitet
               Anfragen an Garmin nur weiter und speichert nichts.</p>
           </section>
       </div>
@@ -476,7 +489,7 @@
         <button type="button" class="button button--primary" id="wizard-check">Prüfen</button>
       </div>
       <p class="setting__msg" id="wizard-msg" role="status"></p>
-      <p class="setting__hint">Der Schlüssel bleibt in diesem Browser. Jedes weitere Gerät richtest du einmal genauso ein.</p>
+      <p class="setting__hint" data-signed-in="Der Schlüssel wird verschlüsselt in deinem Konto gespeichert und gilt auf allen deinen Geräten.">Der Schlüssel bleibt in diesem Browser. Jedes weitere Gerät richtest du einmal genauso ein.</p>
       <button type="button" class="link-button" id="wizard-demo">Erst mal Demodaten ansehen</button>
     </div>
 
@@ -499,19 +512,19 @@
   <script src="/static/vendor/echarts.min.js?v=5.6.0"></script>
   <script src="/static/cluster.js?v=11"></script>
   <script src="/static/view.js?v=3"></script>
-  <script src="/static/local.js?v=16"></script>
-  <script src="/static/datastore.js?v=1"></script>
+  <script src="/static/local.js?v=17"></script>
+  <script src="/static/datastore.js?v=2"></script>
   <script src="/static/trends.js?v=17"></script>
   <script src="/static/calc.js?v=22"></script>
   <script src="/static/metrics.js?v=3"></script>
   <script src="/static/body.js?v=1"></script>
-  <script src="/static/app.js?v=73"></script>
+  <script src="/static/app.js?v=74"></script>
   <script src="/static/panel.js?v=6"></script>
-  <script src="/static/settings.js?v=12"></script>
+  <script src="/static/settings.js?v=13"></script>
   <script src="/static/export.js?v=3"></script>
   <script src="/static/insights.js?v=40"></script>
   <script src="/static/prognose.js?v=1"></script>
-  <script src="/static/prognose-view.js?v=2"></script>
+  <script src="/static/prognose-view.js?v=3"></script>
   <script src="/static/keys.js?v=4"></script>
 </body>
 </html>

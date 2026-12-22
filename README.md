@@ -6,7 +6,8 @@ Läufe, Radfahrten oder Schwimmeinheiten (Datum × Pace bzw. Tempo, Farbe = Ø H
 ## Stack
 
 - **Backend:** Python 3.12+, FastAPI. Liefert die Seite, Demodaten und einen
-  zustandslosen Proxy zur Garmin-API. Der Server speichert nichts.
+  Proxy zur Garmin-API. Der Server speichert je Konto nur Garmin-Schlüssel und
+  Einstellungen (verschlüsselt), keine Aktivitäten.
 - **Frontend:** natives HTML/CSS/JS mit [Apache ECharts](https://echarts.apache.org/)
   5.6.0, lokal unter `app/static/vendor/` abgelegt (keine CDN-Aufrufe). Für den
   PDF-Export dort außerdem jsPDF 2.5.2 und svg2pdf.js 2.2.4 (MIT, Lizenzen in
@@ -15,32 +16,37 @@ Läufe, Radfahrten oder Schwimmeinheiten (Datum × Pace bzw. Tempo, Farbe = Ø H
   Regler ohne Serverrundlauf in Echtzeit reagieren.
 - **Deployment:** AutoAppDeploy (`Branchenprimus/auto-app-deploy`): Tag `v*` →
   GitHub Actions → GHCR (arm64) → `apps/garmin-dashboard.yaml` → Argo CD → k3s
-  auf dem Pi, Namespace `apps`, öffentlich erreichbar, aber nur mit Einladungs-Link (siehe „Zugang“).
+  auf dem Pi, Namespace `apps`, erreichbar nach Google-Login über Cloudflare Access (siehe „Zugang und Konto“).
 
-## Zugang (Einladungen)
+## Zugang und Konto
 
-Die App ist öffentlich, kommt aber nur mit persönlichem Einladungs-Link rein
-(`https://garmin.darwin-labs.org/?invite=<token>`). Der Server setzt dann ein HttpOnly-Cookie
-(400 Tage) und leitet ohne Token in der Adresse weiter. Ohne gültiges Cookie gibt es eine
-Hinweisseite (403), die API antwortet mit 403.
+Vor der App sitzt Cloudflare Access: Anmeldung mit Google, rein kommen nur die Adressen aus der
+Gruppe „Garmin Dashboard: erlaubte Personen“ (Cloudflare-Dashboard → Zero Trust → Access controls →
+Policies → Rule groups). Personen dort eintragen oder entfernen, kein Deploy nötig. Die Anmeldung hält 30 Tage.
 
-- Einladungen liegen als `name:sha256(token)` im Secret `apps/garmin-dashboard-invites`
-  (eingehängt unter `INVITES_FILE`); der Token selbst wird nirgends gespeichert oder geloggt
-  (auch im Access-Log geschwärzt). Verwalten auf dem Pi:
-  `tools/invite.py add "Anna"` (Link wird einmal angezeigt), `tools/invite.py list`,
-  `tools/invite.py revoke "Anna"` (wirkt nach etwa einer Minute, ohne Neustart).
-- Ohne `INVITES_FILE` ist das Gate aus (lokal, Tests); fehlt die Datei, kommt niemand rein.
-- Rate Limits je Adresse (`CF-Connecting-IP`): 10 falsche Einladungs-Links je 15 Minuten,
-  60 Anfragen ohne Einladung je Minute; Garmin-Proxy 30 Aufrufe je Minute und Person.
-  Zusätzlich Traefik-Rate-Limit am Ingress (auto-app-deploy).
+- Die App prüft Cloudflares Token (`Cf-Access-Jwt-Assertion`) selbst: Signatur, Aussteller, `ACCESS_AUD`
+  und Ablauf (`app/access.py`). Ohne gültiges Token gibt es nur eine Hinweisseite (403).
+- Garmin-Schlüssel und Einstellungen gehören zur E-Mail-Adresse und gelten auf allen Geräten
+  (`app/accounts.py`): SQLite unter `ACCOUNTS_DB`, verschlüsselt mit dem Schlüssel aus `ACCOUNTS_KEY_FILE`
+  (Secret `apps/garmin-dashboard-accounts`). Geht dieses Secret verloren, sind die gespeicherten Schlüssel weg
+  und müssen neu eingegeben werden. Wer Zugriff auf Secret und Volume hat, kann sie entschlüsseln.
+- Der Browser bekommt gespeicherte Garmin-Schlüssel nicht zurück, nur einen Verweis (`ref:…`), den allein
+  dieses Konto benutzen kann. Ausnahme ist das Lese-Token der Körperdaten, das braucht der Browser selbst.
+- Beim ersten Login übernimmt `account.js` Schlüssel und Einstellungen, die der Browser schon hatte.
+  Meldet sich jemand anderes im selben Browser an, werden die lokalen Daten der vorigen Person gelöscht.
+- „Konto-Daten löschen“ in den Einstellungen entfernt alles vom Server. Wer nur aus der Gruppe fliegt, kommt nicht
+  mehr rein, die verschlüsselten Einträge bleiben aber liegen.
+- Rate Limits: 60 Anfragen ohne Anmeldung je Minute und Adresse, Garmin-Proxy 30 Aufrufe je Minute und
+  Person, dazu das Traefik-Limit am Ingress (auto-app-deploy).
+- Ohne `ACCESS_TEAM_DOMAIN` und `ACCESS_AUD` läuft die App ohne Anmeldung und ohne Konto (lokal, Tests):
+  dann bleibt alles im Browser. Nur eine von beiden Variablen: die App startet nicht.
 - `robots.txt` verbietet alles, `X-Robots-Tag: noindex, nofollow` an jeder Antwort.
-- Jede Person trägt im Setup ihren eigenen Garmin-Schlüssel ein; Daten bleiben in ihrem Browser.
 
 ## Körperdaten
 
 Die Daten kommen nicht von Garmin, sondern vom eigenen Health-Empfänger (z. B. auf dem Pi:
 Waage per Bluetooth, Kalorien und Makros per iOS-Kurzbefehl). In den Einstellungen unter
-„Körperdaten“ Adresse und **Lese-Token** eintragen; beides bleibt nur im Browser, der Browser
+„Körperdaten“ Adresse und **Lese-Token** eintragen; beides gehört zum Konto, der Browser
 holt die Daten direkt (`GET`, `Authorization: Bearer <token>`), dieser Server sieht sie nie.
 
 - Antwort: `{"days": [{"date": "2026-12-18", "weight_kg": 92.4, "body_fat_pct": 20.1,
@@ -313,20 +319,20 @@ beim ersten Besuch den Einrichtungs-Assistenten.
 
 ## Daten und Garmin-Sync
 
-**Alles liegt im Browser.** Schlüssel, Einstellungen und Ansicht stehen im
-`localStorage` des jeweiligen Browsers (`laufanalyse.key`, `.settings`, `.accounts`,
-`.active`, `.view`), die Aktivitäten je Konto in der IndexedDB `laufanalyse`
-(Rückfall auf `localStorage`, wo IndexedDB fehlt). Der Server hat keine Datenbank, kein Volume und keine Secrets; er leitet
-Anfragen an Garmin nur weiter, weil Garmin keine direkten Browser-Aufrufe (CORS)
-erlaubt. Folgen:
+**Was wo liegt.** Angemeldet gehören Garmin-Schlüssel und Einstellungen zum Konto auf dem Server
+(siehe „Zugang und Konto“); `localStorage` ist die Arbeitskopie (`laufanalyse.settings`, `.accounts`,
+`.key` als Verweis). Nur im Browser liegen die Aktivitäten (IndexedDB `laufanalyse`, Rückfall auf
+`localStorage`, wo IndexedDB fehlt) sowie Ansicht und Panelgrößen (`.view`, `.active`). Folgen:
 
-- Jedes Gerät/jeder Browser wird einmal eingerichtet und hat seinen eigenen Bestand.
+- Ein neues Gerät braucht nur die Anmeldung; seine Aktivitäten lädt es beim ersten Sync selbst.
+- Änderungen gehen kurz danach ans Konto. Klappt das nicht (offline), holt die Seite es später nach;
+  andere offene Geräte sehen sie nach dem Neuladen.
 - Auto-Sync läuft nur, solange die Seite offen ist (geprüft jede Minute und beim
   Zurückkehren in den Tab). Ist er aus, gibt es „Jetzt synchronisieren“.
-- Browserdaten löschen = abmelden; nach erneutem Einrichten lädt der erste Sync
+- Nach dem Löschen der Browserdaten lädt der erste Sync
   die gesamte Historie wieder von Garmin.
-- Updates und Redeploys behalten Schlüssel und Einstellungen: Sie liegen im Browser,
-  nicht im Container. Ändert sich das Datenformat (zuletzt für die Teilstücke von Multisport-Wettkämpfen, Datenversion 6), wird nur die Daten-Kopie
+- Updates und Redeploys behalten Schlüssel und Einstellungen: Sie liegen im Konto (Volume `/data`)
+  und im Browser, nicht im Container. Ändert sich das Datenformat (zuletzt für die Teilstücke von Multisport-Wettkämpfen, Datenversion 6), wird nur die Daten-Kopie
   verworfen und beim nächsten Sync neu geladen; `.key` und `.settings`
   werden nie umbenannt oder gelöscht. Voraussetzung: gleiche Adresse
   (`garmin.darwin-labs.org`), denn Browser-Speicher gilt je Domain.
@@ -363,7 +369,8 @@ Klick eine Liste zum Wechseln.
 offizieller Client [`garmin/connect-personal-api-python`](https://github.com/garmin/connect-personal-api-python)):
 
 - `POST /api/garmin/check {key}` tauscht den Schlüssel gegen ein Token und meldet
-  nur gültig/ungültig.
+  gültig/ungültig. Angemeldet speichert es einen gültigen Schlüssel im Konto und antwortet mit dem Verweis;
+  die übrigen Garmin-Endpunkte nehmen Verweis oder Schlüssel.
 - Datensätze enthalten, soweit Garmin sie liefert, auch VO2max, aeroben
   Trainingseffekt, Trainingsbelastung und Höhenmeter.
 - `POST /api/garmin/details {key, ids}` (bis 10 IDs) liest je Lauf den Leistungszustand
@@ -376,7 +383,7 @@ offizieller Client [`garmin/connect-personal-api-python`](https://github.com/gar
   Aktivität minus 3 Tage, damit nachträgliche Änderungen ankommen) und die
   HF-Zonen je Sportart; Antwort sind fertige Datensätze mit `sport`. Aktivitäten
   ohne Ø Herzfrequenz fehlen.
-- Schlüssel, Token und Garmin-Antworttexte werden nie geloggt oder gespeichert;
+- Schlüssel, Token und Garmin-Antworttexte werden nie geloggt, Token und Antworttexte nie gespeichert;
   Fehler kommen als kurze deutsche Meldung (401 Schlüssel ungültig/abgelaufen,
   429 Rate-Limit, 502 sonst).
 

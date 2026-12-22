@@ -40,8 +40,20 @@
     });
   }
 
+  // Activities whose key was changed or removed on another device (marked by account.js) must not
+  // mix with the new key's: they go before anything is read.
+  let dropped = null;
+  function dropStale() {
+    if (!dropped) {
+      const ids = Local.load("stale") || [];
+      dropped = Promise.all(ids.map(remove)).then(() => { if (ids.length) Local.remove("stale"); });
+    }
+    return dropped;
+  }
+
   // Data of an account, or null. Takes over data left in localStorage (older versions, fallback).
   async function get(id) {
+    await dropStale();
     let value = null;
     try {
       value = await run("readonly", (s) => s.get(id));
@@ -59,7 +71,7 @@
   // Writes are queued per account so an older state never lands after a newer one.
   const queue = new Map();
   function put(id, data) {
-    const prev = queue.get(id) || Promise.resolve();
+    const prev = queue.get(id) || dropStale();
     const next = prev.then(() => run("readwrite", (s) => s.put(data, id)).then(() => true, () => Local.save(legacyName(id), data)));
     queue.set(id, next);
     return next;
@@ -70,5 +82,6 @@
     try { await run("readwrite", (s) => s.delete(id)); } catch (e) { /* nothing stored there */ }
   }
 
+  dropStale();
   root.DataStore = { get, put, remove };
 })(typeof globalThis !== "undefined" ? globalThis : this);

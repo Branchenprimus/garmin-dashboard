@@ -20,7 +20,7 @@ def parse_origins(raw: str) -> tuple[str, ...]:
 
 @dataclass(frozen=True)
 class Settings:
-    """Server settings. The server keeps no data: the Garmin key comes with each request."""
+    """Server settings (login and account store: access.py, accounts.py)."""
 
     garmin_base_url: str = "https://personal.connectapi.garmin.com"
     page_size: int = 100

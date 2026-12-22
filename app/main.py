@@ -1,55 +1,40 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
-import re
 from datetime import date
 from functools import lru_cache
 from pathlib import Path
-from urllib.parse import urlencode
+from typing import Any
 
 import httpx
 from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from app.access import HEADER, AccessVerifier, verifier_from_env
+from app.accounts import REF, AccountError, AccountStore, Conflict, store_from_env
 from app.config import Settings
 from app.demo_data import DEMO_HR_ZONES, generate_activities, generate_predictions
 from app.garmin import GarminAuthError, GarminClient, GarminError, GarminRateLimited, performance_condition
-from app.invites import COOKIE, COOKIE_MAX_AGE, InviteStore, RateLimiter, store_from_env
+from app.limits import RateLimiter
 from app.proxy import fetch_predictions, fetch_runs
 
 STATIC_DIR = Path(__file__).parent / "static"
 GATE_HTML = (Path(__file__).parent / "gate.html").read_text(encoding="utf-8")
-# Reachable without an invite: what the gate page itself needs, health check, robots.txt.
+INDEX_HTML = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+ACCOUNT_SLOT = "<!--account-->"
+# Reachable without a login: what the gate page itself needs, health check, robots.txt.
 OPEN_PATHS = frozenset({
     "/healthz", "/robots.txt", "/favicon.ico", "/apple-touch-icon.png", "/apple-touch-icon-precomposed.png",
     "/static/theme.js", "/static/app.css", "/static/gate.css",
     "/static/favicon.svg", "/static/favicon-32.png", "/static/apple-touch-icon.png",
 })
-GATE_TEXT = {
-    "missing": "Diese Seite ist nur mit persönlicher Einladung erreichbar. Öffne den Link aus deiner Einladung.",
-    "invalid": "Dieser Einladungs-Link ist ungültig oder wurde gesperrt. Frag bei der Person nach, die dich eingeladen hat.",
-    "limited": "Zu viele Versuche. Bitte warte ein paar Minuten und versuche es dann erneut.",
-}
 if not logging.getLogger().handlers:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s:     %(name)s %(message)s")
 logging.getLogger("httpx").setLevel(logging.WARNING)
-
-
-class RedactInvite(logging.Filter):
-    """The access log must not show invite tokens (?invite=...)."""
-
-    PATTERN = re.compile(r"([?&]invite=)[^&\s\"]*")
-
-    def filter(self, record: logging.LogRecord) -> bool:
-        if record.args:
-            record.args = tuple(self.PATTERN.sub(r"\1***", a) if isinstance(a, str) else a for a in record.args)
-        return True
-
-
-logging.getLogger("uvicorn.access").addFilter(RedactInvite())
 
 
 @lru_cache(maxsize=1)
@@ -65,6 +50,11 @@ DETAILS_BATCH = 10  # activities per details call (one Garmin request each)
 
 class KeyBody(BaseModel):
     key: str = Field(min_length=8, max_length=512)
+
+
+class AccountBody(BaseModel):
+    rev: int = 0  # revision of the keys this change is based on
+    set: dict[str, Any]  # entry -> new value, null removes it
 
 
 class SyncBody(KeyBody):
@@ -92,64 +82,58 @@ def client_ip(request: Request) -> str:
     return request.headers.get("cf-connecting-ip") or (request.client.host if request.client else "?")
 
 
-def gate_page(reason: str, status: int) -> HTMLResponse:
-    return HTMLResponse(GATE_HTML.replace("{{message}}", GATE_TEXT[reason]), status_code=status)
+def account_block(owner: str, email: str, rev: int, data: dict) -> str:
+    """The account as inert JSON in the page: there before the first script runs, and unlike a
+    script or an API answer not readable from another site."""
+    payload = json.dumps({"owner": owner, "email": email, "rev": rev, "data": data})
+    return f'<script type="application/json" id="account-data">{payload.replace("<", "\\u003c")}</script>'
 
 
 def create_app(
     settings: Settings | None = None,
     transport: httpx.BaseTransport | None = None,
-    invites: InviteStore | None | bool = True,
+    access: AccessVerifier | None | bool = True,
+    accounts: AccountStore | None = None,
 ) -> FastAPI:
-    """invites: True = from the environment (INVITES_FILE), None/False = gate off, or a store."""
+    """access: True = from the environment, None/False = no login (everything stays in the browser),
+    or a verifier together with the account store."""
     settings = settings or Settings.from_env()
-    store = store_from_env() if invites is True else (invites or None)
-    failed_invites = RateLimiter(limit=10, window=15 * 60)  # wrong invite links per address
-    anonymous = RateLimiter(limit=60, window=60)  # requests without an invite per address
-    garmin_calls = RateLimiter(limit=30, window=60)  # Garmin proxy calls per invited person
-
-    def client(key: str) -> GarminClient:
-        return GarminClient(key.strip(), base_url=settings.garmin_base_url, transport=transport)
+    verifier = verifier_from_env() if access is True else (access or None)
+    if verifier and accounts is None:
+        accounts = store_from_env()
+    anonymous = RateLimiter(limit=60, window=60)  # requests without a login per address
+    garmin_calls = RateLimiter(limit=30, window=60)  # Garmin proxy calls per person
 
     app = FastAPI(title="Garmin Dashboard", docs_url=None, redoc_url=None, openapi_url=None)
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
+    def client(request: Request, key: str) -> GarminClient:
+        """key: as typed in, or the reference to one stored in the person's account."""
+        key = key.strip()
+        if key.startswith(REF):
+            key = accounts.key(request.state.owner, key) if verifier else None
+            if key is None:
+                raise GarminAuthError("Schlüssel nicht mehr im Konto gespeichert")
+        return GarminClient(key, base_url=settings.garmin_base_url, transport=transport)
+
     @app.middleware("http")
-    async def invite_gate(request: Request, call_next):
+    async def login(request: Request, call_next):
         path = request.url.path
-        if store is None or path in OPEN_PATHS:
+        if verifier is None or path in OPEN_PATHS:
             return await call_next(request)
-        ip = client_ip(request)
-        token = request.query_params.get("invite")
-        if token is not None:
-            if failed_invites.blocked(ip):
-                return gate_page("limited", 429)
-            name = store.name(token)
-            if name is None:
-                failed_invites.hit(ip)
-                _LOGGER.warning("Invite link rejected")
-                return gate_page("invalid", 403)
-            _LOGGER.info("Invite link opened: %s", name)
-            query = urlencode([(k, v) for k, v in request.query_params.multi_items() if k != "invite"])
-            target = path + (f"?{query}" if query else "")
-            response = RedirectResponse(target if target.startswith("/") and not target.startswith("//") else "/", 303)
-            response.set_cookie(
-                COOKIE, token, max_age=COOKIE_MAX_AGE, httponly=True, samesite="lax", path="/",
-                secure=request.url.hostname not in ("localhost", "127.0.0.1", "testserver"),
-            )
-            return response
-        cookie = request.cookies.get(COOKIE)
-        name = store.name(cookie)
-        if name is None:
-            if anonymous.hit(ip):
+        email = await asyncio.to_thread(verifier.email, request.headers.get(HEADER))
+        if email is None:
+            if anonymous.hit(client_ip(request)):
                 return PlainTextResponse("Zu viele Anfragen", 429)
             if path.startswith("/api/"):
-                return JSONResponse({"error": "Einladung ungültig oder gesperrt – Seite neu laden"}, status_code=403)
-            response = gate_page("invalid" if cookie else "missing", 403)
-            if cookie:
-                response.delete_cookie(COOKIE, path="/")
-            return response
-        if path.startswith("/api/garmin/") and garmin_calls.hit(name):
+                return JSONResponse({"error": "Anmeldung abgelaufen – Seite neu laden"}, status_code=403)
+            return HTMLResponse(GATE_HTML, status_code=403)
+        # The login cookie may travel with requests from other sites: the API only answers our page.
+        if path.startswith("/api/") and request.headers.get("sec-fetch-site", "same-origin") != "same-origin":
+            return JSONResponse({"error": "Nicht erlaubt"}, status_code=403)
+        request.state.email = email
+        request.state.owner = accounts.owner(email)
+        if path.startswith("/api/garmin/") and garmin_calls.hit(request.state.owner):
             return JSONResponse({"error": "Zu viele Anfragen, bitte kurz warten"}, status_code=429)
         return await call_next(request)
 
@@ -175,8 +159,36 @@ def create_app(
         return response
 
     @app.get("/")
-    def index() -> FileResponse:
-        return FileResponse(STATIC_DIR / "index.html")
+    def index(request: Request) -> HTMLResponse:
+        block = ""
+        if verifier:
+            rev, data = accounts.load(request.state.owner)
+            block = account_block(request.state.owner, request.state.email, rev, data)
+        return HTMLResponse(INDEX_HTML.replace(ACCOUNT_SLOT, block, 1))
+
+    if verifier:
+        @app.patch("/api/account")
+        def save_account(request: Request, body: AccountBody) -> JSONResponse:
+            try:
+                rev = accounts.update(request.state.owner, body.rev, body.set)
+            except Conflict:
+                return JSONResponse({"error": "Schlüssel wurden auf einem anderen Gerät geändert"}, status_code=409)
+            except AccountError as exc:
+                return JSONResponse({"error": str(exc)}, status_code=400)
+            return JSONResponse({"rev": rev})
+
+        @app.delete("/api/account")
+        def delete_account(request: Request) -> JSONResponse:
+            accounts.delete(request.state.owner)
+            return JSONResponse({"ok": True})
+
+        @app.post("/api/account/keys")
+        def add_key(request: Request, body: KeyBody) -> JSONResponse:
+            """Takes over a key a browser already has; new ones come through /api/garmin/check."""
+            try:
+                return JSONResponse({"key": accounts.add_key(request.state.owner, body.key)})
+            except AccountError as exc:
+                return JSONResponse({"error": str(exc)}, status_code=400)
 
     # Browsers (Safari, iOS home screen) ask for these at the root, ignoring the SVG link.
     @app.get("/favicon.ico", include_in_schema=False)
@@ -193,21 +205,27 @@ def create_app(
         return {"source": "demo", "runs": list(demo_runs()), "hr_zones": DEMO_HR_ZONES, "predictions": generate_predictions()}
 
     @app.post("/api/garmin/check")
-    async def check(body: KeyBody) -> JSONResponse:
+    async def check(request: Request, body: KeyBody) -> JSONResponse:
         def run() -> None:
-            with client(body.key) as c:
+            with client(request, body.key) as c:
                 c.verify()
 
         try:
             await asyncio.to_thread(run)
         except GarminError as exc:
             return garmin_error(exc)
-        return JSONResponse({"ok": True})
+        if not verifier or body.key.strip().startswith(REF):
+            return JSONResponse({"ok": True})
+        # Signed in: the key goes to the account, the browser keeps only its reference.
+        try:
+            return JSONResponse({"ok": True, "key": await asyncio.to_thread(accounts.add_key, request.state.owner, body.key)})
+        except AccountError as exc:
+            return JSONResponse({"error": str(exc)}, status_code=400)
 
     @app.post("/api/garmin/sync")
-    async def sync(body: SyncBody) -> JSONResponse:
+    async def sync(request: Request, body: SyncBody) -> JSONResponse:
         def run() -> dict:
-            with client(body.key) as c:
+            with client(request, body.key) as c:
                 return fetch_runs(c, page_size=settings.page_size, since=body.since)
 
         try:
@@ -217,11 +235,11 @@ def create_app(
         return JSONResponse(result)
 
     @app.post("/api/garmin/predictions")
-    async def predictions(body: PredictionsBody) -> JSONResponse:
+    async def predictions(request: Request, body: PredictionsBody) -> JSONResponse:
         """Garmin's race predictions (run) and cycling FTP for the Prognose chart; optional data."""
 
         def run() -> dict:
-            with client(body.key) as c:
+            with client(request, body.key) as c:
                 return fetch_predictions(c, start=body.since)
 
         try:
@@ -231,13 +249,13 @@ def create_app(
         return JSONResponse(result)
 
     @app.post("/api/garmin/details")
-    async def details(body: DetailsBody) -> JSONResponse:
+    async def details(request: Request, body: DetailsBody) -> JSONResponse:
         """Leistungszustand per run, read from each activity's streams (not in the search list)."""
 
         def run() -> dict:
             values: dict[str, dict | None] = {}
             failed: GarminError | None = None
-            with client(body.key) as c:
+            with client(request, body.key) as c:
                 for activity_id in body.ids:
                     if not activity_id.isdigit():
                         values[activity_id] = None

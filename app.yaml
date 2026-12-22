@@ -10,13 +10,17 @@ route:
   path: /
 homepage:
   name: Laufanalyse
-  description: Auswertung der Garmin-Trainingsdaten (nur mit Einladung)
-  # Jan's personal invite link, substituted by Homepage from the Secret apps/homepage-links.
-  href: "{{HOMEPAGE_VAR_GARMIN_INVITE_URL}}"
-# Public: no Cloudflare Access. The app itself only lets in people with a personal
-# invite link (see env/extraSecretMounts below), plus a Traefik rate limit per visitor.
+  description: Auswertung der Garmin-Trainingsdaten
+  # "/" answers 403 without a login, also inside the cluster.
+  monitorPath: /healthz
+# Google login through Cloudflare Access. Who may enter is a list of its own, edited in the
+# Cloudflare dashboard (rule group "Garmin Dashboard: erlaubte Personen").
 access:
-  enabled: false
+  enabled: true
+  name: Garmin Dashboard
+  policy_name: Garmin Dashboard Google login
+  own_group: true
+  session_duration: 720h
 resources:
   requests:
     cpu: 25m
@@ -24,19 +28,32 @@ resources:
   limits:
     cpu: 500m
     memory: 256Mi
-# The server is a stateless proxy to Garmin: the Garmin key, runs and settings live only in
-# each user's browser. Access: personal invite links (garmin-dashboard tools/invite.py keeps
-# name:sha256 lines in the Secret garmin-dashboard-invites; the app re-reads it on change).
+# The app checks Cloudflare's login token itself (app/access.py) and keeps Garmin keys and
+# settings per person, encrypted, in /data (app/accounts.py). The master key is the Secret
+# garmin-dashboard-accounts, created by hand; without it stored keys are lost. Activities stay
+# in each user's browser.
 env:
-  - name: INVITES_FILE
-    value: /run/invites/invites
+  - name: ACCESS_TEAM_DOMAIN
+    value: https://darwin-labs.cloudflareaccess.com
+  # Audience tag of the Access application (Terraform output protected_access_applications); not secret.
+  - name: ACCESS_AUD
+    value: "@@AUD@@"
+  - name: ACCOUNTS_DB
+    value: /data/accounts.sqlite
+  - name: ACCOUNTS_KEY_FILE
+    value: /run/accounts/key
   # Körper tab: the only health receiver browsers may read body data from (CSP connect-src).
   - name: BODY_SOURCE_ORIGINS
     value: https://health.darwin-labs.org
 extraSecretMounts:
-  - name: invites
-    secretName: garmin-dashboard-invites
-    mountPath: /run/invites
+  - name: accounts
+    secretName: garmin-dashboard-accounts
+    mountPath: /run/accounts
+persistence:
+  enabled: true
+  mountPath: /data
+  size: 1Gi
+  storageClassName: local-path
 rateLimit:
   enabled: true
   average: 120

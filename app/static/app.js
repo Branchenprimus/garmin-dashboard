@@ -1988,10 +1988,13 @@
         headers: { "Content-Type": "application/json", Accept: "application/json" },
         body: JSON.stringify(body),
         cache: "no-store",
+        redirect: "manual",
       });
     } catch (e) {
       throw new Error("Server nicht erreichbar – Verbindung prüfen");
     }
+    // Cloudflare sends expired logins to its sign-in page.
+    if (res.type === "opaqueredirect") throw new Error("Anmeldung abgelaufen – Seite neu laden");
     const json = await res.json().catch(() => ({}));
     if (!res.ok) {
       const message = typeof json.error === "string" ? json.error
@@ -2004,9 +2007,11 @@
     return json;
   }
 
-  // Validates a key with Garmin without storing anything.
-  function checkKey(key) {
-    return postJson("/api/garmin/check", { key: key.trim() });
+  // Validates a key with Garmin. Returns what to keep: signed in, the reference to the key now
+  // stored in the account; without a login the key itself.
+  async function checkKey(key) {
+    const res = await postJson("/api/garmin/check", { key: key.trim() });
+    return typeof res.key === "string" ? res.key : key.trim();
   }
 
   // Which account already has this key (keys are unique across accounts).
