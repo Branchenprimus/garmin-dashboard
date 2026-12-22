@@ -63,6 +63,7 @@ holt die Daten direkt (`GET`, `Authorization: Bearer <token>`), dieser Server si
 | Touchpad-Pinch / Strg+Mausrad / Cmd+Mausrad | ändert die Größe des Zeitfensters um den Cursor; mit Shift die Pace-Achse (Touchscreen-Pinch zoomt wie bisher beide Achsen). Safari-Gesten werden ebenfalls ausgewertet; `#debug-wheel` an der URL zeigt die rohen Wheel-Events zur Fehlersuche |
 | Linker / unterer Slider | Pace- bzw. Datumsfenster; die breiten Griffe an den Enden ändern die Größe, Fläche verschiebt |
 | Rand des Zeitfensters / Vergleichs im Diagramm | ziehen ändert die Länge direkt in der Grafik (alle Sportarten, auch Touch); der sichtbare Bereich bleibt dabei stehen |
+| Griff oben in der Mitte des Zeitfensters / Vergleichs | ziehen verschiebt den ganzen Zeitraum, die Länge bleibt |
 | Doppelklick auf die untere Zeitleiste | zeigt den ganzen Bereich (wie „Gesamt“ / Taste G), nochmal führt zurück |
 | Farbbalken oben | Farbskala der Ø Herzfrequenz und zugleich HF-Filter (zwei Griffe) |
 | km-Farbskalen (Wochen-km … Jahres-km) | nur in voller Größe; passt sie nicht in eine Zeile, wird sie ausgeblendet |

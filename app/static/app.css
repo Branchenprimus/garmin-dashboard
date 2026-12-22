@@ -475,6 +475,11 @@ body {
 .chart-ranges__edge.is-hot { width: 2px; color: var(--accent); }
 .chart-ranges__cmp .chart-ranges__edge.is-hot { color: var(--text-secondary); }
 .chart-ranges__edge.is-hot::after { width: 7px; margin-left: -3.5px; }
+/* Grip in the middle of the top line: moves the whole period (narrow bands: a smaller one). */
+.chart-ranges__grip { position: absolute; top: -5px; left: 50%; width: min(44px, 60%); height: 7px; transform: translateX(-50%); border-radius: 4px; background: var(--accent); }
+.chart-ranges__cmp .chart-ranges__grip { background: var(--text-secondary); }
+.chart-ranges__grip.is-hot { height: 9px; top: -6px; }
+.chart.is-grip, .chart.is-grip canvas { cursor: grab !important; }
 .chart.is-edge, .chart.is-edge canvas { cursor: ew-resize !important; }
 .chart-ranges__cmp { border-color: var(--text-secondary); background: color-mix(in srgb, var(--text-secondary) 9%, transparent); }
 .chart-ranges__label { position: absolute; top: 3px; right: 6px; font-size: 0.7rem; font-weight: 600; white-space: nowrap; }

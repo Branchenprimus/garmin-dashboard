@@ -2974,7 +2974,7 @@
     tintLanes(top);
     // Edges outside the visible part have no handle.
     for (const [node, range] of [[winBand, windowT()], [cmpBand, state.cmpRange]]) {
-      for (const edge of node.querySelectorAll("[data-edge]")) {
+      for (const edge of node.querySelectorAll("[data-edge=a], [data-edge=b]")) {
         const at = range ? x(range[edge.dataset.edge === "a" ? 0 : 1]) : -1;
         edge.hidden = !(at >= -1 && at <= top.width + 1);
       }
@@ -3014,8 +3014,18 @@
     const box = el.chart.getBoundingClientRect();
     const px = e.clientX - box.left;
     const py = e.clientY - box.top;
+    const touch = e.pointerType === "touch";
+    // The grip in the middle of the band's top line moves the whole period.
+    for (const [what, i] of [["win", 0], ["cmp", 1]]) {
+      const grip = rangesEl.children[i].querySelector("[data-edge=move]");
+      const g = grip.getBoundingClientRect();
+      const pad = touch ? 14 : 5;
+      if (g.width && e.clientX >= g.left - pad && e.clientX <= g.right + pad && e.clientY >= g.top - pad && e.clientY <= g.bottom + pad) {
+        return { what, edge: "move", d: 0, grab: 0 };
+      }
+    }
     if (py < r.top.y || py > r.bottom.y + r.bottom.height) return null;
-    const hit = e.pointerType === "touch" ? EDGE_HIT_TOUCH : EDGE_HIT;
+    const hit = touch ? EDGE_HIT_TOUCH : EDGE_HIT;
     let best = null;
     // The window first: where the comparison touches it, the shared edge is the window's.
     for (const [what, range] of [["win", windowT()], ["cmp", state.cmpRange]]) {
@@ -3031,7 +3041,8 @@
   }
 
   function markEdge(hit) {
-    el.chart.classList.toggle("is-edge", Boolean(hit));
+    el.chart.classList.toggle("is-edge", Boolean(hit) && hit.edge !== "move");
+    el.chart.classList.toggle("is-grip", Boolean(hit) && hit.edge === "move");
     for (const node of rangesEl.querySelectorAll("[data-edge]")) {
       node.classList.toggle("is-hot", Boolean(hit) && node.dataset.edge === hit.edge && node.parentElement.dataset.what === hit.what);
     }
@@ -3052,6 +3063,13 @@
     }
     const r = plotRects();
     if (!r) return;
+    if (d.edge === "move") {
+      const v = view;
+      d.last = Calc.shiftBar(d.range, ((e.clientX - d.x) * (v[1] - v[0])) / r.top.width, state.bounds.t);
+      applyEdge(d, false);
+      markEdgeText(d, (d.last[0] + d.last[1]) / 2);
+      return;
+    }
     const px = e.clientX - el.chart.getBoundingClientRect().left - d.grab;
     const t = chart.convertFromPixel({ xAxisIndex: 0 }, Math.max(r.top.x, Math.min(r.top.x + r.top.width, px)));
     const [lo, hi] = state.bounds.t;
@@ -3060,14 +3078,17 @@
     else b = Math.min(hi, Math.max(t, a + 7 * DAY));
     d.last = [a, b];
     applyEdge(d, false);
-    const at = d.edge === "a" ? a : b;
-    markTime({ t: at, text: `${d.what === "win" ? "Zeitfenster" : "Vergleich"} ${Calc.spanText(a, b)}` });
+    markEdgeText(d, d.edge === "a" ? a : b);
+  }
+
+  function markEdgeText(d, t) {
+    markTime({ t, text: `${d.what === "win" ? "Zeitfenster" : "Vergleich"} ${Calc.spanText(...d.last)}` });
   }
 
   function keepFromChart(e) { e.stopPropagation(); }
 
   function applyEdge(d, final) {
-    if (d.what === "win") LaufApp.setTimeWindow(d.last, true);
+    if (d.what === "win") LaufApp.setTimeWindow(d.last, d.edge !== "move");
     else if (compareHook) compareHook.setCustom(d.last, final);
   }
 
