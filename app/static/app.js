@@ -764,6 +764,7 @@
     const from = state.xPct.slice();
     const reduce = reduceMotion();
     const t0 = performance.now();
+    zoomUntil = t0 + 100; // from now on, not only from the first frame ("Gesamt" keeps its way back)
     const step = (now) => {
       const f = reduce ? 1 : Math.min(1, (now - t0) / ZOOM_MS);
       const e = 1 - (1 - f) ** 3;
@@ -869,10 +870,18 @@
   function isAll() {
     return !state.block && state.xPct[0] <= 0.01 && state.xPct[1] >= 99.99;
   }
+  function coversAxis([a, b]) {
+    const [lo, hi] = axisT();
+    return a <= lo + DAY && b >= hi - DAY;
+  }
   function allClick() {
     if (!chart || !state.bounds) return;
+    // Everything is in the window, but the plot is zoomed in by hand: first show it all.
+    const zoomedIn = isAll() && viewManual && !coversAxis(viewManual);
     viewManual = null;
-    if (isAll()) {
+    if (zoomedIn) {
+      applyView(true);
+    } else if (isAll()) {
       if (allRestore) animateWindow(allRestore);
       allRestore = null;
     } else {
@@ -2915,14 +2924,6 @@
   }
 
   // Sets the visible part by hand (frame in the slider, wheel on the plot).
-  // Double click on the frame (visible part): zoom in or out until the active window (and the
-  // comparison, when on) fills the view with its usual margin; a view set by hand is released.
-  function fitView() {
-    viewManual = null;
-    pinnedView = null;
-    applyView(true);
-  }
-
   function setViewManual(v) {
     const [lo, hi] = axisT();
     const span = Math.min(hi - lo, Math.max(7 * DAY, v[1] - v[0]));
@@ -2970,7 +2971,148 @@
     put(winBand, windowT());
     put(cmpBand, state.cmpRange);
     rangesEl.classList.toggle("is-compare", Boolean(state.cmpRange));
+    tintLanes(top);
+    // Edges outside the visible part have no handle.
+    for (const [node, range] of [[winBand, windowT()], [cmpBand, state.cmpRange]]) {
+      for (const edge of node.querySelectorAll("[data-edge]")) {
+        const at = range ? x(range[edge.dataset.edge === "a" ? 0 : 1]) : -1;
+        edge.hidden = !(at >= -1 && at <= top.width + 1);
+      }
+    }
   }
+
+  // Triathlon: the window fills each lane in its own sport's colour (single sports: app.css).
+  const laneFill = document.getElementById("chart-ranges-lanes");
+  function tintLanes(top) {
+    const lanes = isTri() ? state.lanes : [];
+    while (laneFill.children.length > lanes.length) laneFill.lastChild.remove();
+    lanes.forEach((lane, i) => {
+      const g = chart.getModel().getComponent("grid", i);
+      const r = g && g.coordinateSystem && g.coordinateSystem.getRect();
+      if (!r) return;
+      const node = laneFill.children[i] || laneFill.appendChild(document.createElement("span"));
+      node.dataset.sport = lane.sport;
+      node.style.top = `${r.y - top.y}px`;
+      node.style.height = `${r.height}px`;
+    });
+  }
+
+  // ---- Edges of window and comparison in the plot: drag them like the handles in the slider ----
+  // Hit-tested instead of covering the plot with handles: points right at an edge (the latest
+  // activity often is) keep their tooltip and click. Only the moves are kept from ECharts while an
+  // edge is dragged (it would pan the plot).
+
+  const EDGE_HIT = 6; // px on each side
+  const EDGE_HIT_TOUCH = 16;
+  let edgeDrag = null; // {what, edge, id, x, grab, range, moved, last, pinned}
+
+  function edgeAt(e) {
+    if (!chart || !state.bounds || !state.runs.length || rangesEl.hidden) return null;
+    if (e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return null; // marking a period (keys.js)
+    const r = plotRects();
+    if (!r) return null;
+    const box = el.chart.getBoundingClientRect();
+    const px = e.clientX - box.left;
+    const py = e.clientY - box.top;
+    if (py < r.top.y || py > r.bottom.y + r.bottom.height) return null;
+    const hit = e.pointerType === "touch" ? EDGE_HIT_TOUCH : EDGE_HIT;
+    let best = null;
+    // The window first: where the comparison touches it, the shared edge is the window's.
+    for (const [what, range] of [["win", windowT()], ["cmp", state.cmpRange]]) {
+      if (!range) continue;
+      range.forEach((t, i) => {
+        const at = chart.convertToPixel({ xAxisIndex: 0 }, t);
+        if (at < r.top.x - 1 || at > r.top.x + r.top.width + 1) return;
+        const d = Math.abs(px - at);
+        if (d <= hit && (!best || d < best.d - 1)) best = { what, edge: i ? "b" : "a", d, grab: px - at };
+      });
+    }
+    return best;
+  }
+
+  function markEdge(hit) {
+    el.chart.classList.toggle("is-edge", Boolean(hit));
+    for (const node of rangesEl.querySelectorAll("[data-edge]")) {
+      node.classList.toggle("is-hot", Boolean(hit) && node.dataset.edge === hit.edge && node.parentElement.dataset.what === hit.what);
+    }
+  }
+
+  function moveEdge(e) {
+    const d = edgeDrag;
+    if (!d || e.pointerId !== d.id) return;
+    e.stopPropagation();
+    if (!d.moved) {
+      if (Math.abs(e.clientX - d.x) < 3) return;
+      d.moved = true;
+      // The plot stands still under the pointer; the comparison's drag releases it at the end.
+      d.pinned = !viewManual;
+      pinView();
+      chart.dispatchAction({ type: "hideTip" });
+      queueHover(null);
+    }
+    const r = plotRects();
+    if (!r) return;
+    const px = e.clientX - el.chart.getBoundingClientRect().left - d.grab;
+    const t = chart.convertFromPixel({ xAxisIndex: 0 }, Math.max(r.top.x, Math.min(r.top.x + r.top.width, px)));
+    const [lo, hi] = state.bounds.t;
+    let [a, b] = d.range;
+    if (d.edge === "a") a = Math.max(lo, Math.min(t, b - 7 * DAY));
+    else b = Math.min(hi, Math.max(t, a + 7 * DAY));
+    d.last = [a, b];
+    applyEdge(d, false);
+    const at = d.edge === "a" ? a : b;
+    markTime({ t: at, text: `${d.what === "win" ? "Zeitfenster" : "Vergleich"} ${Calc.spanText(a, b)}` });
+  }
+
+  function keepFromChart(e) { e.stopPropagation(); }
+
+  function applyEdge(d, final) {
+    if (d.what === "win") LaufApp.setTimeWindow(d.last, true);
+    else if (compareHook) compareHook.setCustom(d.last, final);
+  }
+
+  function endEdge(e) {
+    const d = edgeDrag;
+    if (!d || (e && e.pointerId !== d.id)) return;
+    edgeDrag = null;
+    window.removeEventListener("pointermove", moveEdge, true);
+    window.removeEventListener("mousemove", keepFromChart, true);
+    window.removeEventListener("pointerup", endEdge, true);
+    window.removeEventListener("pointercancel", endEdge, true);
+    markEdge(null);
+    if (!d.moved) return;
+    if (d.last) applyEdge(d, true);
+    markTime(null);
+    if (d.what === "cmp" && d.pinned) {
+      viewManual = null;
+      pinnedView = null;
+      applyView(true);
+    }
+  }
+
+  el.chart.addEventListener("pointerdown", (e) => {
+    if (edgeDrag) { endEdge(); return; } // a second finger: pinch, not an edge
+    const hit = e.button === 0 ? edgeAt(e) : null;
+    if (!hit) return;
+    const range = hit.what === "win" ? windowT() : state.cmpRange.slice();
+    edgeDrag = { what: hit.what, edge: hit.edge, grab: hit.grab, id: e.pointerId, x: e.clientX, range, moved: false, last: null };
+    markEdge(hit);
+    window.addEventListener("pointermove", moveEdge, true);
+    window.addEventListener("mousemove", keepFromChart, true); // ECharts pans on mouse events
+    window.addEventListener("pointerup", endEdge, true);
+    window.addEventListener("pointercancel", endEdge, true);
+  }, true);
+  el.chart.addEventListener("pointermove", (e) => {
+    if (e.pointerType !== "touch") markEdge(e.buttons ? null : edgeAt(e));
+  });
+  el.chart.addEventListener("pointerleave", () => { if (!edgeDrag) markEdge(null); });
+  // Touch: no page scroll and no pan by ECharts (it listens to touch events) while an edge moves.
+  el.chart.addEventListener("touchstart", (e) => { if (edgeDrag && e.cancelable) e.preventDefault(); }, { capture: true, passive: false });
+  window.addEventListener("touchmove", (e) => {
+    if (!edgeDrag) return;
+    if (e.cancelable) e.preventDefault();
+    e.stopPropagation();
+  }, { capture: true, passive: false });
 
   // ---- Analysis: one "Trend" button under the cluster levels (global, saved) ----
   // A straight line per HR band through the window (Theil-Sen, robust), carried on past the
@@ -3255,7 +3397,7 @@
   // bar: { node, track (the lane's element, for its width), current() -> [a, b] | null,
   // scale() -> the lane's [lo, hi], bounds() -> [lo, hi], min, apply([a, b], final, resize) }.
   // Double click: half the length around the clicked day, again = back (Calc.zoomBar); a bar with
-  // fit() (the frame of the visible part) instead fits the view to the active window.
+  // onDouble() (the frame of the visible part) does that instead (the whole range, like "Gesamt").
   // -> { shift(px) }: the wheel over the lane moves the bar (px as on the lane).
   const BAR_GLIDE_MS = 220;
   function bindBar(bar) {
@@ -3280,7 +3422,7 @@
       if (!range) return;
       e.preventDefault();
       e.stopPropagation();
-      if (bar.fit) { cancelAnimationFrame(anim); bar.fit(); return; }
+      if (bar.onDouble) { cancelAnimationFrame(anim); bar.onDouble(); return; }
       const box = bar.track.getBoundingClientRect();
       const sc = bar.scale();
       const at = sc[0] + ((e.clientX - box.left) / Math.max(1, box.width)) * (sc[1] - sc[0]);
@@ -3397,7 +3539,7 @@
     place(slider.win, w);
     place(slider.cmp, state.cmpRange);
     if (view) place(slider.view, view, axisT());
-    if (view) slider.view.title = `Sichtbar ${Calc.spanText(view[0], view[1])}: Rahmen ziehen verschiebt, Kanten zoomen. Doppelklick zoomt auf das Zeitfenster; Mausrad verschiebt. Das Zeitfenster bleibt, wo es ist`;
+    if (view) slider.view.title = `Sichtbar ${Calc.spanText(view[0], view[1])}: Rahmen ziehen verschiebt, Kanten zoomen. Mausrad verschiebt, das Zeitfenster bleibt. Doppelklick zeigt den ganzen Bereich (wie „Gesamt“, G), nochmal zurück`;
     slider.win.title = `Zeitfenster ${Calc.spanText(w[0], w[1])}: ziehen zum Verschieben, Kanten für die Länge. Doppelklick halbiert, nochmal zurück; Mausrad verschiebt`;
     if (state.cmpRange) slider.cmp.title = `Vergleich ${Calc.spanText(...state.cmpRange)}: ziehen zum Verschieben, Kanten für die Länge. Doppelklick halbiert, nochmal zurück; Mausrad verschiebt`;
     if (slider.drag) showSliderTip();
@@ -3498,11 +3640,15 @@
         scale: () => (what === "view" ? axisT() : laneScale()),
         bounds: () => (what === "view" ? axisT() : state.bounds.t),
         min: MIN,
-        fit: what === "view" ? fitView : null,
+        onDouble: what === "view" ? allClick : null,
         apply: (r, final, resize) => apply(what, r, final, resize),
       });
     }
     const UPPER_LANE = 38; // px: the window lane is 34 high, the frame's lane starts at 42
+    // The frame's lane next to the frame: double click like on the frame.
+    slider.root.addEventListener("dblclick", (e) => {
+      if (e.clientY - slider.root.getBoundingClientRect().top >= UPPER_LANE) allClick();
+    });
     bindLaneWheel(slider.root, (e) => {
       if (!state.bounds || slider.drag) return null;
       if (!slider.cmp.hidden && slider.cmp.contains(e.target)) return bars.cmp;
@@ -3668,7 +3814,7 @@
     band.style.left = `${xa - top.x}px`;
     band.style.width = `${Math.max(0, xb - xa)}px`;
     line.style.left = `${xm - top.x}px`;
-    label.textContent = bin ? Calc.binText(bin) : shortDate.format(marked.t);
+    label.textContent = marked.text || (bin ? Calc.binText(bin) : shortDate.format(marked.t));
     // The date over the line, kept inside the plot.
     const w = label.offsetWidth;
     label.style.left = `${Math.max(0, Math.min(top.width - w, xm - top.x - w / 2))}px`;
@@ -3951,7 +4097,7 @@
     get view() { return view ? view.slice() : null; },
     setView: (v) => { if (chart && state.bounds) setViewManual(v); },
     // The lanes in "Entwicklung" zoom and move their bars like the slider under the plot.
-    bindBar, bindLaneWheel, fitView,
+    bindBar, bindLaneWheel, showAll: allClick,
     onViewFrame: (fn) => viewFrameListeners.add(fn),
     // For the keyboard and Shift/Alt drag (keys.js): the plot area in px relative to #chart (all
     // lanes in Triathlon), the time at an x of it, and the comparison set by dates.

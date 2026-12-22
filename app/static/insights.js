@@ -48,6 +48,7 @@
     const nums = values.concat(ref == null ? [] : [ref]).filter((v) => v != null);
     let lo = Math.min(...nums);
     let hi = Math.max(...nums);
+    svg.sparkRange = [lo, hi]; // for the axis labels
     if (hi - lo < 1e-9) { lo -= 1; hi += 1; }
     const x = (i) => (values.length === 1 ? 50 : (i / (values.length - 1)) * 100);
     const y = (v) => {
@@ -80,6 +81,15 @@
       });
       flush();
     };
+    for (const gy of [4, 40]) {
+      const line = document.createElementNS(SVG, "line");
+      line.setAttribute("x1", "0");
+      line.setAttribute("x2", "100");
+      line.setAttribute("y1", String(gy));
+      line.setAttribute("y2", String(gy));
+      line.setAttribute("class", "spark__grid");
+      svg.append(line);
+    }
     if (ref != null) {
       const line = document.createElementNS(SVG, "line");
       line.setAttribute("x1", "0");
@@ -91,6 +101,57 @@
     }
     draw(values);
     return svg;
+  }
+
+  // Value axis of a sparkline: the highest and the lowest value at their height (pace: the fastest
+  // on top); one label in the middle when both read the same.
+  function valueLabels(svg, f, info) {
+    const text = (v) => show(f, v, info)[0];
+    const [lo, hi] = svg.sparkRange;
+    const [top, bottom] = f.better === "down" ? [lo, hi] : [hi, lo];
+    return text(top) === text(bottom) ? [[text(top), 50]] : [[text(top), (4 / 44) * 100], [text(bottom), (40 / 44) * 100]];
+  }
+
+  const axisDay = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit" });
+  const axisMonth = new Intl.DateTimeFormat("de-DE", { month: "short", year: "2-digit" });
+  // Time axis under a graph of these bins: [text, position in %], the window's first day on the
+  // left, its last on the right, `inner` dates between them (bin starts). Over ten months: months.
+  function dateLabels(bins, last, inner = 0) {
+    if (!bins || !bins.length) return [];
+    const n = bins.length;
+    const first = bins[0][0];
+    const end = Math.min(bins[n - 1][1] - DAY / 2, last); // the last week may reach past the window
+    const fmt = end - first > 300 * DAY ? axisMonth : axisDay;
+    const out = [[fmt.format(first), 0]];
+    const steps = Math.min(inner + 1, Math.floor(n / 2));
+    for (let k = 1; k < steps; k++) {
+      const i = Math.round((k * n) / steps);
+      out.push([fmt.format(bins[i][0]), (i / n) * 100]);
+    }
+    out.push([fmt.format(end), 100]);
+    return out;
+  }
+
+  function fillAxis(node, labels, side) {
+    const sig = labels.map((l) => l.join("@")).join("|");
+    if (node.dataset.sig === sig) return;
+    node.dataset.sig = sig;
+    node.replaceChildren(...labels.map(([text, at]) => {
+      const s = el("span", at === 0 ? "is-first" : at === 100 ? "is-last" : null, text);
+      s.style[side] = `${at}%`;
+      return s;
+    }));
+  }
+
+  // A graph with its axes: values on the left, dates below.
+  function axisFrame(graph) {
+    const root = el("div", "axes");
+    const y = el("div", "axes__y");
+    const x = el("div", "axes__x");
+    y.setAttribute("aria-hidden", "true");
+    x.setAttribute("aria-hidden", "true");
+    root.append(y, graph, x);
+    return { root, y, x };
   }
 
   function el(tag, cls, text) {
@@ -210,7 +271,7 @@
     return f.sport && sportInfo ? sportInfo[f.sport] : info;
   }
 
-  function updateTile(f, all, cmp) {
+  function updateTile(f, all, cmp, res) {
     const t = tileFor(f.key);
     t.fig = f;
     const info = infoOf(f, all);
@@ -285,9 +346,17 @@
       t.sparkSig = ssig;
       const next = f.spark ? sparkline(f.spark, f.better === "down", f.sparkRef) : null;
       if (t.spark && next) t.spark.replaceWith(next);
-      else if (t.spark) t.spark.remove();
-      else if (next) t.root.append(next);
+      else if (t.spark) { t.axes.root.remove(); t.axes = null; }
+      else if (next) { t.axes = axisFrame(next); t.root.append(t.axes.root); }
       t.spark = next;
+    }
+    if (t.spark) {
+      const labels = valueLabels(t.spark, f, info);
+      fillAxis(t.axes.y, labels, "top");
+      // Reserves the column's width: the labels themselves are positioned.
+      const widest = labels.reduce((w, [s]) => (s.length > w.length ? s : w), "");
+      if (t.axes.y.dataset.widest !== widest) t.axes.y.dataset.widest = widest;
+      fillAxis(t.axes.x, dateLabels(res.bins, res.current[1]), "left");
     }
     return t.root;
   }
@@ -332,8 +401,12 @@
     const hide = hideKey ? hideButton(() => toggleHidden(hideKey)) : null;
     const head = el("div", "intensity__head");
     head.append(legend, ...(hide ? [hide] : []));
-    root.append(head, weeks, rows, note);
-    return { root, items, weeks, win, cmp, note, hide, weeksSig: "", levels, names, cls };
+    const axes = axisFrame(weeks);
+    axes.root.classList.add("axes--card");
+    fillAxis(axes.y, [["100 %", 0], ["50 %", 50], ["0 %", 100]], "top");
+    axes.y.dataset.widest = "100 %";
+    root.append(head, axes.root, rows, note);
+    return { root, axes, data: null, items, weeks, win, cmp, note, hide, weeksSig: "", levels, names, cls };
   }
   const card = makeCard(Trends.LEVELS, LEVEL_NAMES, "lv", CARD_KEY);
   const mixCard = makeCard(Trends.MIX, MIX_NAMES, "mx", null);
@@ -341,14 +414,14 @@
 
   const pctText = (v) => `${n0.format(v)} %`;
 
-  function setBar(card, row, shares, label) {
+  function setBar(card, row, shares, label, range) {
     setText(row.name, label);
     row.bar.classList.toggle("is-empty", !shares);
     card.levels.forEach((lv, i) => {
       const w = shares ? `${shares[lv]}%` : "0%";
       if (row.segs[i].style.width !== w) row.segs[i].style.width = w;
     });
-    const title = shares ? sharesText(card, shares) : "";
+    const title = shares ? `${range ? `${Calc.spanText(...range)}\n` : ""}${sharesText(card, shares)}` : "";
     if (row.bar.title !== title) row.bar.title = title;
   }
 
@@ -356,12 +429,28 @@
     return card.levels.map((lv) => `${card.names[lv]} ${pctText(shares[lv])}`).join(" · ");
   }
 
+  // Dates of a column's period [a, b), with year and number of weeks.
+  const binSpan = ([a, b]) => Calc.spanText(a, b - DAY / 2);
+
+  // Hover: legend and note show the column under the pointer, with its period.
+  function hoverCard(card, i, bin) {
+    if (!card.data || !card.root.isConnected) return;
+    const b = card.data.bins[i];
+    for (const lv of card.levels) setText(card.items[lv], b ? pctText(b[lv]) : "–");
+    const hours = b && b.hours != null ? ` · ${b.hours.toFixed(1).replace(".", ",")} h` : "";
+    setText(card.note, `${binSpan(bin)}${b ? hours : " · keine Daten"}`);
+    card.note.classList.add("is-hover");
+  }
+
   // Columns per bin, legend, window and comparison bars of a card.
   function fillCard(card, data, cmp, res, what) {
     const cur = data.current;
+    card.data = data;
+    fillAxis(card.axes.x, dateLabels(res.bins, res.current[1], 3), "left");
+    card.note.classList.remove("is-hover");
     for (const lv of card.levels) setText(card.items[lv], cur ? pctText(cur[lv]) : "–");
     // Weeks: one 100 % column per bin, the first level at the bottom (intensity: hard on top).
-    const sig = data.bins.map((b) => (b ? card.levels.map((lv) => b[lv].toFixed(1)).join("/") : "-")).join(",");
+    const sig = data.bins.map((b, i) => `${res.bins[i][0]}:${b ? card.levels.map((lv) => b[lv].toFixed(1)).join("/") : "-"}`).join(",");
     if (sig !== card.weeksSig) {
       card.weeksSig = sig;
       const n = data.bins.length;
@@ -380,7 +469,7 @@
         }
         const g = document.createElementNS(SVG, "g");
         const t = document.createElementNS(SVG, "title");
-        t.textContent = sharesText(card, b);
+        t.textContent = `${binSpan(res.bins[i])}\n${sharesText(card, b)}`;
         g.append(t);
         let y = 100;
         for (const lv of card.levels) {
@@ -399,8 +488,8 @@
       card.weeks.replaceChildren(...kids);
       card.weeks.setAttribute("aria-label", `${what} je ${data.bins.length > 1 && res.weeks / data.bins.length > 1.5 ? "Zeitabschnitt" : "Woche"} im Fenster`);
     }
-    setBar(card, card.win, cur, "Fenster");
-    setBar(card, card.cmp, data.previous, cmp ? cmp.short : "Vergleich");
+    setBar(card, card.win, cur, "Fenster", res.current);
+    setBar(card, card.cmp, data.previous, cmp ? cmp.short : "Vergleich", cmp && cmp.range);
   }
 
   function updateCard(data, cmp, info, res) {
@@ -501,7 +590,7 @@
         return sec;
       }));
     }
-    for (const g of secs) for (const f of g.figures) updateTile(f, info, cmp);
+    for (const g of secs) for (const f of g.figures) updateTile(f, info, cmp, res);
     if (res.intensity && !res.intensity.hidden) {
       updateCard(res.intensity, cmp, info, res);
       setHidden(card.hide, hiddenKeys.includes(CARD_KEY), "Intensitätskarte");
@@ -603,6 +692,7 @@
     for (const c of [card, mixCard]) {
       const cols = c.weeks.children;
       for (let k = 0; k < cols.length; k++) cols[k].classList.toggle("is-faded", k !== i);
+      hoverCard(c, i, bins[i]);
     }
   }
 
@@ -772,7 +862,7 @@
     ui.view.hidden = !v || !full;
     if (!v || !full) return;
     place(ui.view, v[0], v[1], full);
-    ui.view.title = `Sichtbar ${Calc.spanText(v[0], v[1])}: Rahmen ziehen verschiebt, Kanten zoomen. Doppelklick zoomt auf das Zeitfenster; Mausrad verschiebt`;
+    ui.view.title = `Sichtbar ${Calc.spanText(v[0], v[1])}: Rahmen ziehen verschiebt, Kanten zoomen. Mausrad verschiebt. Doppelklick zeigt den ganzen Bereich (wie „Gesamt“, G), nochmal zurück`;
   }
   app.onViewFrame(() => {
     if (!full) return;
@@ -977,8 +1067,8 @@
   draggable(ui.view, () => app.view, ([a, b]) => { app.setView([a, b]); }, null, "view", () => full);
 
   // Like the slider under the plot: double click zooms a bar, the wheel over its lane moves it.
-  const bar = (node, track, current, apply, scale, fit) => app.bindBar({
-    node, track, current, apply, fit, min: MIN_LEN,
+  const bar = (node, track, current, apply, scale, onDouble) => app.bindBar({
+    node, track, current, apply, onDouble, min: MIN_LEN,
     scale: () => scale() || full,
     bounds: () => full,
   });
@@ -994,9 +1084,11 @@
       const c = custom(a, b);
       if (c) setChoice(last.sport, c, final);
     }, () => extent),
-    // The frame: double click fits the view to the window (as under the plot).
-    view: bar(ui.view, ui.viewLine, () => app.view, ([a, b]) => app.setView([a, b]), () => full, app.fitView),
+    // The frame: double click shows the whole range (as under the plot).
+    view: bar(ui.view, ui.viewLine, () => app.view, ([a, b]) => app.setView([a, b]), () => full, app.showAll),
   };
+  // Next to the frame as well.
+  ui.viewLine.addEventListener("dblclick", () => { if (ready()) app.showAll(); });
   const ready = () => Boolean(full && extent && last && !dragging);
   app.bindLaneWheel(ui.line, (e) => (!ready() ? null : ui.band.contains(e.target) ? bars.cmp : bars.win));
   app.bindLaneWheel(ui.viewLine, () => (ready() && app.view ? bars.view : null));
