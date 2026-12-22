@@ -75,6 +75,7 @@
     if (!b) return;
     picked[app.sport === "tri" ? "tri" : app.sport] = b.dataset.event;
     try { localStorage.setItem("laufanalyse.prognoseEvent", JSON.stringify(picked)); } catch (err) { /* private mode */ }
+    if (window.Account) Account.changed("prognoseEvent");
     render();
   };
 
