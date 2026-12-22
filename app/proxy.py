@@ -84,6 +84,15 @@ def _multisport_parts(client: GarminClient, runs: list[dict], *, page_size: int,
         fetched += len(parents)
         for parent in parents:
             ids = child_ids(parent)
+            if not ids and parent.get("activityId") is not None:
+                # The activity search usually leaves childIds out; the race's own details have them.
+                fetched += 1
+                try:
+                    ids = child_ids(client.get_activity(parent["activityId"]) or {})
+                except GarminRateLimited:
+                    raise
+                except GarminError as exc:  # the other races still count
+                    _LOGGER.warning("Garmin multisport details not read: %s", exc)
             if not ids:
                 _LOGGER.warning("Garmin multisport activity without childIds, fields: %s", sorted(parent))
                 continue
