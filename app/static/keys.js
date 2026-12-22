@@ -209,7 +209,7 @@
 
   const KIND = {
     view: { name: "Zoom" },
-    win: { name: "Zeitfenster" },
+    win: { name: "Entwicklungszeitraum" },
     cmp: { name: "Vergleich" },
   };
   let drag = null;
