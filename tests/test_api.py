@@ -423,12 +423,14 @@ def test_multisport_part_ids_from_the_race_details_when_the_search_lacks_them():
     fake = FakeGarmin([activity(1, "2026-08-10"), race])
     fake.details = {
         "4000": {"activityId": 4000, "metadataDTO": {"childIds": [5001, 5002]}},
-        "5001": race_part(1, "road_biking", distance=90000.0, duration=10800.0, averageSpeed=90000 / 10800),
-        "5002": race_part(2, "running", distance=21100.0, duration=6600.0, averageSpeed=21100 / 6600),
+        "5001": race_part(1, "open_water_swimming", distance=1900.0, duration=2850.0, averageSpeed=1900 / 2850, averageSWOLF=60.0),
+        "5002": race_part(2, "running", distance=21100.0, duration=6600.0, averageSpeed=21100 / 6600) | {"activityName": "Laufen"},
     }
     with fake.app() as client:
         body = client.post("/api/garmin/sync", json={"key": API_KEY}).json()
     assert {r["id"]: r.get("multi") for r in body["runs"]} == {"1001": None, "5001": "4000", "5002": "4000"}
+    swim, run = (next(r for r in body["runs"] if r["id"] == i) for i in ("5001", "5002"))
+    assert swim["swolf"] == 60.0 and run["name"] == "Ironman 70.3"
 
 
 def test_multisport_problems_only_log_field_names(caplog):
