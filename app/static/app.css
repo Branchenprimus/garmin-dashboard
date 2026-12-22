@@ -453,13 +453,29 @@ body {
 .chart-ranges[hidden], .chart-ranges > [hidden] { display: none; }
 .chart-ranges__win, .chart-ranges__cmp { position: absolute; top: 0; bottom: 0; border-top: 3px solid; }
 .chart-ranges__win { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 5%, transparent); }
-/* The window fills in the sport's colour, like the plot background behind it; in triathlon only
-   its border, so the three lanes keep their own tint. */
+/* The window fills in the sport's colour, like the plot background behind it; in triathlon each
+   lane in its own (app.js, tintLanes). */
 .chart-ranges[data-sport="swim"] .chart-ranges__win { background: color-mix(in srgb, var(--sport-swim) 6%, transparent); }
 .chart-ranges[data-sport="bike"] .chart-ranges__win { background: color-mix(in srgb, var(--sport-bike) 6%, transparent); }
 .chart-ranges[data-sport="run"] .chart-ranges__win { background: color-mix(in srgb, var(--sport-run) 6%, transparent); }
 .chart-ranges[data-sport="body"] .chart-ranges__win { background: color-mix(in srgb, var(--sport-body) 6%, transparent); }
 .chart-ranges[data-sport="tri"] .chart-ranges__win { background: none; }
+.chart-ranges__lanes > span { position: absolute; left: 0; right: 0; margin-top: -3px; /* the band's top border */ }
+.chart-ranges__lanes > [data-sport="swim"] { background: color-mix(in srgb, var(--sport-swim) 6%, transparent); }
+.chart-ranges__lanes > [data-sport="bike"] { background: color-mix(in srgb, var(--sport-bike) 6%, transparent); }
+.chart-ranges__lanes > [data-sport="run"] { background: color-mix(in srgb, var(--sport-run) 6%, transparent); }
+/* Edges: a thin line with a grip; dragging is hit-tested in app.js (edgeAt). */
+.chart-ranges__edge { position: absolute; top: 0; bottom: 0; width: 1px; background: currentColor; color: color-mix(in srgb, var(--accent) 55%, transparent); }
+.chart-ranges__edge[hidden] { display: none; }
+.chart-ranges__cmp .chart-ranges__edge { color: color-mix(in srgb, var(--text-secondary) 55%, transparent); }
+.chart-ranges__edge[data-edge="a"] { left: 0; }
+.chart-ranges__edge[data-edge="b"] { right: 0; }
+.chart-ranges__edge::after { content: ""; position: absolute; left: 50%; top: 50%; width: 5px; height: 30px; margin: -15px 0 0 -2.5px; border-radius: 3px; background: var(--accent); }
+.chart-ranges__cmp .chart-ranges__edge::after { background: var(--text-secondary); }
+.chart-ranges__edge.is-hot { width: 2px; color: var(--accent); }
+.chart-ranges__cmp .chart-ranges__edge.is-hot { color: var(--text-secondary); }
+.chart-ranges__edge.is-hot::after { width: 7px; margin-left: -3.5px; }
+.chart.is-edge, .chart.is-edge canvas { cursor: ew-resize !important; }
 .chart-ranges__cmp { border-color: var(--text-secondary); background: color-mix(in srgb, var(--text-secondary) 9%, transparent); }
 .chart-ranges__label { position: absolute; top: 3px; right: 6px; font-size: 0.7rem; font-weight: 600; white-space: nowrap; }
 .chart-ranges__win .chart-ranges__label { color: var(--accent); }
@@ -1107,7 +1123,7 @@ body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-are
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--surface-2);
-  grid-template-rows: auto auto auto 46px; /* the sparkline row stays, with or without a line */
+  grid-template-rows: auto auto auto 60px; /* the graph row (line 46, dates 14) stays, with or without a line */
   min-width: 0;
 }
 .tile__label { color: var(--text-secondary); font-size: 0.85rem; line-height: 1.3; }
@@ -1120,6 +1136,19 @@ body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-are
 .tile__delta.is-bad b { color: var(--error); }
 .tile__delta.is-neutral b { color: var(--text-secondary); }
 .tile__spark { width: 100%; height: 44px; margin-top: 2px; color: var(--accent); }
+/* Axes of the graphs: values on the left, dates below. */
+.axes { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto 14px; column-gap: 5px; min-width: 0; font-size: 0.64rem; line-height: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.axes__y { position: relative; margin-top: 2px; }
+.axes__y::before { content: attr(data-widest); visibility: hidden; }
+.axes__y > span { position: absolute; right: 0; transform: translateY(-50%); }
+.axes__x { grid-column: 2; position: relative; height: 14px; }
+.axes__x > span { position: absolute; top: 2px; transform: translateX(-50%); }
+.axes__x > .is-first { transform: none; }
+.axes__x > .is-last { transform: translateX(-100%); }
+.axes--card { margin-top: 4px; }
+.axes--card .axes__y { margin-top: 0; }
+.tile__spark .spark__grid { stroke: var(--border); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.intensity__note.is-hover { color: var(--text-primary); font-weight: 600; }
 .tile__spark polyline { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 .tile__spark circle { fill: currentColor; }
 /* The comparison's normal level: a flat line, muted and dashed like the comparison band. */

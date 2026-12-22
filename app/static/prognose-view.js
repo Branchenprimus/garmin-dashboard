@@ -147,6 +147,13 @@
     drawChart(data, [a, b], cmp, ev);
   }
 
+  // German dates on the time axis: the year at its start, months, days in short windows.
+  function axisDate(t) {
+    const d = new Date(t);
+    if (d.getDate() !== 1) return d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" });
+    return d.getMonth() ? d.toLocaleDateString("de-DE", { month: "short" }) : String(d.getFullYear());
+  }
+
   function drawChart(data, win, cmp, ev) {
     if (!chart) {
       chart = echarts.init(ui.chart, null, { renderer: "canvas" });
@@ -178,7 +185,7 @@
     chart.setOption({
       animation: false,
       grid: { left: 52, right: 10, top: 8, bottom: 24 },
-      xAxis: { type: "time", min: win[0] - pad, max: win[1] + pad, axisLine: { lineStyle: { color: grid } }, axisLabel: { color: muted, fontSize: 10, hideOverlap: true }, splitLine: { show: false } },
+      xAxis: { type: "time", min: win[0] - pad, max: win[1] + pad, axisLine: { lineStyle: { color: grid } }, axisLabel: { color: muted, fontSize: 10, hideOverlap: true, formatter: axisDate }, splitLine: { show: false } },
       yAxis: { type: "value", inverse: true, min: lo - span * 0.12, max: hi + span * 0.12, splitNumber: 3, axisLabel: { color: muted, fontSize: 10, formatter: fmtAxis, showMinLabel: false, showMaxLabel: false }, splitLine: { lineStyle: { color: grid, opacity: 0.6 } } },
       tooltip: {
         trigger: "axis", backgroundColor: token("--surface-2"), borderColor: token("--border"), textStyle: { color: token("--text-primary"), fontSize: 12 },
