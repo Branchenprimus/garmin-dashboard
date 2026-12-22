@@ -355,6 +355,7 @@ _DETAIL_FIELDS = {
     "averageBikeCadence": "averageBikingCadenceInRevPerMinute",
     "averagePower": "avgPower",
     "averageSwolf": "averageSwolf",
+    "averageSWOLF": "averageSwolf",  # Garmin's spelling in the details
     "trainingEffect": "aerobicTrainingEffect",
     "activityTrainingLoad": "activityTrainingLoad",
 }
@@ -378,7 +379,8 @@ def item_from_detail(detail: dict, parent: dict | None = None) -> tuple[dict, st
     if isinstance(start, str):
         item["startTimeLocal"] = start.replace("T", " ").split(".")[0]
     item["activityId"] = detail.get("activityId")
-    name = detail.get("activityName") or (parent or {}).get("activityName")
+    # The parts are only called "Laufen" or "Radfahren"; the race's name tells them apart.
+    name = (parent or {}).get("activityName") or detail.get("activityName")
     if isinstance(name, str):
         item["activityName"] = name
     return item, sport
