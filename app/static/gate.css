@@ -1,4 +1,4 @@
-/* Invite gate (app/gate.html): one centred card on the app's own theme tokens. */
+/* Login gate (app/gate.html): one centred card on the app's own theme tokens. */
 body.gate {
   display: grid;
   place-items: center;

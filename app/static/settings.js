@@ -8,6 +8,8 @@
   const time = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
   const clock = new Intl.DateTimeFormat("de-DE", { hour: "2-digit", minute: "2-digit" });
 
+  const everywhere = window.Account ? "auf allen Geräten " : "in diesem Browser ";
+
   function setMsg(node, text, kind) {
     node.textContent = text || "";
     node.classList.toggle("setting__msg--error", kind === "error");
@@ -232,7 +234,7 @@
       remove.title = "Schlüssel und lokale Daten entfernen";
       remove.setAttribute("aria-label", `${a.alias} entfernen`);
       remove.addEventListener("click", () => {
-        if (!window.confirm(`Schlüssel „${a.alias}“ und seine lokal gespeicherten Aktivitäten in diesem Browser löschen?`)) return;
+        if (!window.confirm(`Schlüssel „${a.alias}“ und seine lokal gespeicherten Aktivitäten ${everywhere}löschen?`)) return;
         app.removeAccount(a.id);
       });
       li.append(radio, alias, hint, remove);
@@ -241,13 +243,13 @@
   }
 
   async function saveKey() {
-    const key = s.keyInput.value.trim();
+    let key = s.keyInput.value.trim();
     if (!key) { setMsg(s.keyMsg, "Bitte einen Schlüssel einfügen.", "error"); return; }
     const adding = !app.key || keyMode === "add";
     s.keySave.disabled = true;
     setMsg(s.keyMsg, "Prüfe bei Garmin …");
     try {
-      await app.checkKey(key);
+      key = await app.checkKey(key);
       if (adding) app.addAccount(key, s.keyAlias.value);
       else app.setKey(key);
       s.keyInput.value = "";
@@ -277,7 +279,7 @@
   });
   s.keyAlias.addEventListener("keydown", (e) => { if (e.key === "Enter") s.keyInput.focus(); });
   s.keyRemove.addEventListener("click", () => {
-    if (!window.confirm("Schlüssel und alle lokal gespeicherten Aktivitäten in diesem Browser löschen?")) return;
+    if (!window.confirm(`Schlüssel und alle lokal gespeicherten Aktivitäten ${everywhere}löschen?`)) return;
     keyMode = null;
     app.removeKey();
   });
@@ -403,12 +405,12 @@
   }
 
   async function wizardCheck() {
-    const key = w.key.value.trim();
+    let key = w.key.value.trim();
     if (!key) { setMsg(w.msg, "Bitte den Schlüssel aus Garmin Connect einfügen.", "error"); return; }
     w.check.disabled = true;
     setMsg(w.msg, "Prüfe bei Garmin …");
     try {
-      await app.checkKey(key);
+      key = await app.checkKey(key);
     } catch (e) {
       setMsg(w.msg, e.message, "error");
       w.check.disabled = false;
@@ -451,6 +453,29 @@
   };
 
   app.onChange(renderSettings);
+
+  // ---------------- Konto (only when signed in) ----------------
+
+  if (window.Account) {
+    const state = $("account-state");
+    const renderAccount = () => {
+      state.textContent = Account.error ? `Änderungen noch nicht im Konto gespeichert: ${Account.error}` : `Angemeldet als ${Account.email}`;
+      state.classList.toggle("setting__msg--error", Boolean(Account.error));
+      state.classList.toggle("setting__state--ok", !Account.error);
+    };
+    $("account-section").hidden = false;
+    $("account-delete").addEventListener("click", async () => {
+      if (!window.confirm("Alle Garmin-Schlüssel und Einstellungen aus deinem Konto löschen, dazu die Aktivitäten in diesem Browser? Deine Daten bei Garmin bleiben.")) return;
+      try {
+        await Account.remove();
+      } catch (e) {
+        setMsg($("account-msg"), `Nicht gelöscht: ${e.message}`, "error");
+      }
+    });
+    document.querySelectorAll("[data-signed-in]").forEach((n) => { n.textContent = n.dataset.signedIn; });
+    Account.onChange(renderAccount);
+    renderAccount();
+  }
 
   // ---------------- Körperdaten (Körper tab) ----------------
 

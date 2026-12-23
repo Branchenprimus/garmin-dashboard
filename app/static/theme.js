@@ -36,6 +36,7 @@
   function set(id) {
     id = valid(id);
     try { localStorage.setItem(KEY, JSON.stringify(id)); } catch (e) { /* private mode: not kept */ }
+    if (window.Account) Account.changed("theme");
     if (id === current) return;
     current = id;
     document.documentElement.dataset.theme = id;

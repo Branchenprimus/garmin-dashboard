@@ -1,4 +1,5 @@
-// Browser-side state: Garmin keys and settings in localStorage (synced runs: datastore.js).
+// Browser-side state: Garmin keys and settings in localStorage (synced runs: datastore.js; signed
+// in, account.js keeps both in step with the account and the keys are only references).
 // Pure helpers are exported for the Node tests; load/save/remove need a browser.
 (function (root) {
   "use strict";
@@ -205,6 +206,7 @@
   function save(name, value) {
     try {
       root.localStorage.setItem(PREFIX + name, JSON.stringify(value));
+      if (root.Account) root.Account.changed(name); // signed in: goes to the account as well
       return true;
     } catch (e) {
       return false;
@@ -213,6 +215,7 @@
 
   function remove(name) {
     try { root.localStorage.removeItem(PREFIX + name); } catch (e) { /* nothing stored */ }
+    if (root.Account) root.Account.changed(name);
   }
 
   const api = {
