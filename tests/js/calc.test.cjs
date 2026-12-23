@@ -341,7 +341,10 @@ test("main chart view: window (and comparison) plus 5 % each side, inside the ax
   assert.deepEqual(C.viewRange([100, 200], null, [0, 1000]), [95, 205]);
   assert.deepEqual(C.viewRange([100, 200], [0, 100], [-50, 1000]), [-10, 210]);
   assert.deepEqual(C.viewRange([0, 200], null, [0, 1000]), [0, 210]);
-  assert.deepEqual(C.axisRange([0, 1000]), [-50, 1050]);
+  assert.deepEqual(C.viewRange([100, 200], null, [0, 1000], 0.05, 0.12), [95, 212]);
+  assert.deepEqual(C.axisRange([0, 1000]), [-50, 1120]);
+  // Years of data: never more than 8 weeks of empty future.
+  assert.equal(C.axisRange([0, 2000 * C.DAY])[1], 2056 * C.DAY);
   // Panned by 10 and zoomed out to twice the span around the view's start.
   assert.deepEqual(C.followView([100, 200], [90, 210], [100, 340]), [120, 320]);
 });
@@ -466,4 +469,27 @@ test("bar double click: out to the whole range, again back", () => {
 test("bar wheel: a bar as long as the lane stays put", () => {
   closeAll(C.shiftBar([0, 10], 5, [0, 10]), [0, 10]);
   closeAll(C.shiftBar([2, 4], -5, [0, 10]), [0, 2]);
+});
+
+test("every HR zone has its own gradient around its colour", () => {
+  const stops = ["#5f656b", "#a7acb2", "#2f9bff", "#4cc35a", "#ff9a1f", "#ff3b4a"];
+  const ramps = C.zoneRamps(stops);
+  assert.equal(ramps.length, 6);
+  ramps.forEach((r, i) => {
+    assert.equal(r[1], stops[i]);
+    assert.equal(new Set(r).size, 3);
+    for (const c of r) assert.match(c, /^#[0-9a-f]{6}$/);
+  });
+  assert.equal(new Set(ramps.flat()).size, 18); // no colour shared by two zones
+});
+
+test("position of an HR inside its zone, open zones as wide as their neighbour", () => {
+  const bands = [
+    { lo: -Infinity, hi: 100 }, { lo: 100, hi: 120 }, { lo: 120, hi: 140 }, { lo: 140, hi: Infinity },
+  ];
+  assert.equal(C.zonePos(bands, 1, 110), 0.5);
+  assert.equal(C.zonePos(bands, 0, 90), 0.5);
+  assert.equal(C.zonePos(bands, 0, 40), 0);
+  assert.equal(C.zonePos(bands, 3, 150), 0.5);
+  assert.equal(C.zonePos(bands, 3, 200), 1);
 });
