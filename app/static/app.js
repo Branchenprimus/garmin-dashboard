@@ -121,8 +121,11 @@
       zones: ["--hr-0", "--hr-1", "--hr-2", "--hr-3", "--hr-4", "--hr-5"].map(token),
       // Ramp over the five zone colours, filled in along the hue (only without personal zones).
       ramp: Calc.hueRamp(["--hr-1", "--hr-2", "--hr-3", "--hr-4", "--hr-5"].map(token)),
+      zoneRamps: Calc.zoneRamps(["--hr-0", "--hr-1", "--hr-2", "--hr-3", "--hr-4", "--hr-5"].map(token)),
       sport: { swim: token("--sport-swim"), bike: token("--sport-bike"), run: token("--sport-run"), body: token("--sport-body") },
     });
+    // The same gradients for HTML (zone table in the settings).
+    theme.zoneRamps.forEach((c, i) => document.documentElement.style.setProperty(`--hr-ramp-${i}`, `linear-gradient(90deg, ${c.join(", ")})`));
     const accent = hexToRgb(theme.accent);
     theme.filler = `rgba(${accent.join(", ")}, 0.18)`;
     theme.volume = volumeRamp(theme.bg, theme.accent, theme.light);
@@ -222,12 +225,13 @@
   function layout() {
     const narrow = isNarrow();
     const top = 64;
+    const left = plotLeft();
     return {
-      grid: Object.assign({ left: narrow ? 48 : 76, right: narrow ? 12 : 20, top, bottom: 116 + stripBelow() },
+      grid: Object.assign({ left, right: narrow ? 12 : 20, top, bottom: 116 + stripBelow() },
         isLanes() ? {} : sportTint(state.sport)),
       yZoom: { left: narrow ? 4 : 8, width: narrow ? 22 : 26, top, bottom: 72 + stripBelow() },
       // Time slider (HTML): a lane for window and comparison over the frame of the visible part.
-      xZoom: { left: narrow ? 48 : 76, right: narrow ? 12 : 20, bottom: 12, height: 72 },
+      xZoom: { left, right: narrow ? 12 : 20, bottom: 12, height: 72 },
       // HR zones right-aligned like the triathlon's "HF-Zone" key, the Ø HF slider left of them.
       // Phones: the zones in a row of their own, names only (the bpm range is in the tooltip).
       visualMap: { right: 20, top: 14, itemHeight: 150 }, // hidden: colours only
@@ -235,9 +239,20 @@
         ? { right: 8, left: "auto", top: 18, formatter: (name) => name.split(" ")[0] }
         : { right: 20, left: "auto", top: 18, formatter: "{name}" },
       zoneLabel: narrow ? { right: 8 + zoneKeyWidth(true) + 6, top: 22 } : { right: 20 + zoneKeyWidth() - 62 + 8, top: 22 },
-      // On phones the slider sits where the axis title would be.
-      yName: narrow ? "" : sp().axis,
     };
+  }
+
+  // Plot's left edge: just enough for the widest y label (over the whole value range, so it doesn't
+  // change while zooming) and "EZ" / "SB" beside the time bars.
+  const Y_LABEL_GAP = 8;
+  function yLabelWidth() {
+    const b = state.bounds;
+    if (!b) return 30;
+    const axes = isLanes() && b.lanes ? state.lanes.map((lane) => [lane.info, b.lanes[lane.key]]) : [[sp(), b.pace]];
+    return Math.ceil(Math.max(...axes.flatMap(([info, range]) => range.map((v) => textWidth(info.axisFmt(v))))));
+  }
+  function plotLeft() {
+    return Math.max(36, Y_LABEL_GAP + yLabelWidth() + 6);
   }
 
   // Width of the zone key (legend + "HF-Zone" label), measured with the chart's font.
@@ -255,11 +270,22 @@
 
   // "HF-Zone" in front of the legend, as in the triathlon key.
   function zoneLabelGraphic(l) {
-    if (isLanes() || !(state.legend || []).length) return [{ id: "zone-label", type: "text", invisible: true, style: { text: "" } }];
-    return [{
+    if (isLanes()) return [];
+    const title = axisTitle(l);
+    if (!(state.legend || []).length) return [title, { id: "zone-label", type: "text", invisible: true, style: { text: "" } }];
+    return [title, {
       id: "zone-label", type: "text", invisible: false, right: l.zoneLabel.right, top: l.zoneLabel.top,
       style: { text: "HF-Zone", fill: theme.text2, font: `13px ${FONT}` }, silent: true,
     }];
+  }
+
+  // What the y axis shows, in the plot's top left corner like the lane titles: a rotated title
+  // beside the axis would cost plot width.
+  function axisTitle(l) {
+    return {
+      id: "axis-title", type: "text", left: l.grid.left + 8, top: l.grid.top + 6, silent: true, z: 10,
+      style: { text: sp().axis, fill: theme.sport[state.sport], font: `600 12px ${FONT}` },
+    };
   }
 
   // Triathlon: the plot area split into three lanes (swim, bike, run) with the grid's left/right.
@@ -275,9 +301,9 @@
       .map((g, i) => Object.assign({ left: l.grid.left, right: l.grid.right, top: g.top, height: g.height }, sportTint(state.lanes[i].sport)));
   }
 
-  // Lane titles in each lane's top left corner, in the sport's colour (also on phones, where the
-  // y axes have no name).
-  function laneTitles(grids) {
+  // Lane titles with the unit in each lane's top left corner, in the sport's colour (the y axes
+  // have no name of their own).
+  function laneTitles(grids, unit = true) {
     return grids.map((g, i) => ({
       id: `lane-${state.lanes[i].key}`,
       type: "text",
@@ -285,7 +311,7 @@
       top: g.top + 4,
       silent: true,
       z: 10,
-      style: { text: state.lanes[i].title, fill: theme.sport[state.lanes[i].sport], font: `600 12px ${FONT}` },
+      style: { text: [state.lanes[i].title, unit && state.lanes[i].info.unit].filter(Boolean).join(" · "), fill: theme.sport[state.lanes[i].sport], font: `600 12px ${FONT}` },
     }));
   }
 
@@ -622,7 +648,7 @@
     const lane = c.lane != null ? state.lanes[c.lane] : null;
     const bands = lane ? state.laneBands[lane.key] : state.bands;
     const band = bands[c.band];
-    const zone = band ? `<span><i class="tt__zone" style="background:${bandColor(band)}"></i>${escapeHtml(bandName(band))}</span>` : "";
+    const zone = band ? `<span><svg class="tt__zone" aria-hidden="true"><rect width="100%" height="100%" fill="${pointColor(bands, c.band, c.hr)}"/></svg>${escapeHtml(bandName(band))}</span>` : "";
     const s = lane ? lane.info : sp();
     const metric = lane ? lane.metric : selectedMetrics()[0];
     const unit = s.unit ? ` ${s.unit}` : "";
@@ -1003,6 +1029,25 @@
     return rampColor((a + b) / 2);
   }
 
+  // Each zone has its own gradient: a point's colour shows how high its HR lies inside the zone.
+  function pointColor(bands, i, hr) {
+    const z = /^z([0-5])$/.exec(bands[i] ? bands[i].key : "");
+    if (!z || !(hr > 0)) return bands[i] ? bandColor(bands[i]) : theme.muted;
+    return `rgb(${Calc.rampAt(theme.zoneRamps[Number(z[1])], Calc.zonePos(bands, i, hr)).join(",")})`;
+  }
+
+  // A zone's gradient (low -> high HR) for the colour keys.
+  function zoneGradient(i) {
+    const c = theme.zoneRamps[i];
+    return new echarts.graphic.LinearGradient(0, 0, 1, 0, c.map((color, k) => ({ offset: k / (c.length - 1), color })));
+  }
+
+  function legendData() {
+    return state.bands.map((band) => ({ name: bandName(band), z: /^z([0-5])$/.exec(band.key) }))
+      .filter((x) => state.legend.includes(x.name))
+      .map(({ name, z }) => (z ? { name, itemStyle: { color: zoneGradient(Number(z[1])) } } : { name }));
+  }
+
   // Series 0: faint single runs; then per HR band one scatter (points) and one line (trend).
   function seriesDefs() {
     const defs = [
@@ -1016,7 +1061,7 @@
         itemStyle: { color: theme.muted, opacity: 0.35 },
       },
     ];
-    state.bands.forEach((band) => {
+    state.bands.forEach((band, i) => {
       const name = bandName(band);
       const color = bandColor(band);
       defs.push({
@@ -1028,7 +1073,8 @@
         z: 3,
         color,
         // Nearly opaque (saturated colours) with a surface ring, so overlapping points stay apart.
-        itemStyle: { opacity: 0.95, borderColor: theme.surface, borderWidth: 1 },
+        itemStyle: Object.assign({ opacity: 0.95, borderColor: theme.surface, borderWidth: 1 },
+          zoneBands() ? { color: (p) => pointColor(state.bands, i, p.value && p.value[3]) } : {}),
         emphasis: { scale: 1.35, itemStyle: { borderColor: theme.text, borderWidth: 2 } },
       });
       defs.push({
@@ -1082,8 +1128,6 @@
   }
 
   // Per lane: context dots, then per zone points and line (13 series), then the strips.
-  const LANE_SERIES = 1 + ZONE_NAMES.length * 2;
-
   function triSeriesDefs() {
     const defs = [];
     state.lanes.forEach((lane, li) => {
@@ -1095,7 +1139,7 @@
         const name = `${lane.title} ${zone}`;
         defs.push(Object.assign({
           id: `pts-${k}-z${z}`, name, type: "scatter", data: [], symbolSize, z: 3, color,
-          itemStyle: { opacity: 0.95, borderColor: theme.surface, borderWidth: 1 },
+          itemStyle: { opacity: 0.95, borderColor: theme.surface, borderWidth: 1, color: lane.sport === BODY ? color : (p) => pointColor(state.laneBands[k], z, p.value && p.value[3]) },
           emphasis: { scale: 1.35, itemStyle: { borderColor: theme.text, borderWidth: 2 } },
         }, axes));
         defs.push(Object.assign({
@@ -1105,10 +1149,6 @@
       });
     });
     return defs.concat(stripDefs(state.lanes.length - 1));
-  }
-
-  function triScatterIndices() {
-    return state.lanes.flatMap((_, li) => ZONE_NAMES.map((__, z) => li * LANE_SERIES + 1 + 2 * z));
   }
 
   function tooltipOption() {
@@ -1157,9 +1197,8 @@
           max: b.lanes[lane.key][1],
           inverse: s.inverse, // faster on top in every lane
           splitNumber: 3,
-          name: narrow ? "" : s.unit,
+          name: "", // the unit stands in the lane title
           nameLocation: "middle",
-          nameGap: 44,
           nameTextStyle: { color: theme.text2, fontSize: 12 },
           axisLine: { show: false },
           splitLine: { lineStyle: { color: theme.grid } },
@@ -1186,9 +1225,9 @@
         right: narrow ? 8 : 20,
         top: narrow ? 12 : 18,
         dimension: 5,
-        seriesIndex: triScatterIndices(),
+        seriesIndex: [], // key and filter only: the points bring their own colour (pointColor)
         show: !isBody(), // body lanes: one colour, no zones
-        pieces: ZONE_NAMES.map((label, i) => ({ value: i, label: triZoneLabel(i, label), color: isBody() ? theme.sport.body : zoneColor(i) })),
+        pieces: ZONE_NAMES.map((label, i) => ({ value: i, label: triZoneLabel(i, label), color: isBody() ? theme.sport.body : zoneGradient(i) })),
         selected: zoneSelected(),
         selectedMode: "multiple",
         itemWidth: 14,
@@ -1261,7 +1300,7 @@
   }
 
   // Points the visualMap colours along the HR ramp: only with fixed 10-bpm bands. With zones every
-  // point keeps its zone's colour (series colour), as in the triathlon and the zone table.
+  // point takes its colour from its zone's own gradient (pointColor), as in the triathlon.
   function scatterIndices() {
     if (zoneBands() || isBody()) return [];
     return state.bands.map((_, i) => 1 + i * 2);
@@ -1335,9 +1374,8 @@
         type: "value",
         min: fittedY()[0],
         max: fittedY()[1],
-        name: l.yName,
+        name: "", // see axisTitle
         nameLocation: "middle",
-        nameGap: 44,
         nameTextStyle: { color: theme.text2, fontSize: 13 },
         axisLine: { show: false },
         splitLine: { lineStyle: { color: theme.grid } },
@@ -1488,7 +1526,7 @@
     state.series = series;
     state.legend = legend;
     const l = layout();
-    chart.setOption({ series, legend: { data: legend, selected: legendSelected() }, visualMap: { right: l.visualMap.right }, graphic: zoneLabelGraphic(l) }, { silent: true });
+    chart.setOption({ series, legend: { data: legendData(), selected: legendSelected() }, visualMap: { right: l.visualMap.right }, graphic: zoneLabelGraphic(l) }, { silent: true });
     anaKey = "";
     updateAnalysis();
     fitY();
@@ -2484,6 +2522,7 @@
     // Options first (lazy), then resize: one render instead of two.
     const onResizeNow = () => {
       chartWidth = el.chart.clientWidth;
+      scheduleAnalysis();
       const lazy = { lazyUpdate: true };
       if (isLanes() && state.bounds) {
         // Lanes follow the height; another width class rebuilds the whole option.
@@ -2504,7 +2543,6 @@
         narrow = !narrow;
         chart.setOption({
           grid: l.grid,
-          yAxis: { name: l.yName },
           dataZoom: [Object.assign({ id: "dzX" }, l.xZoom)],
           visualMap: Object.assign({ range: hrRange().slice() }, l.visualMap),
           legend: l.legend,
@@ -2737,8 +2775,9 @@
       }
       chart.setOption({ series: stripSeries });
       chart.setOption({
+        grid: layout().grid,
         xAxis: { min: axisT()[0], max: axisT()[1] },
-        yAxis: Object.assign({ name: layout().yName }, yAxisSport()),
+        yAxis: yAxisSport(),
         visualMap: { min: bounds.hr[0], max: bounds.hr[1], range: hrRange().slice(), right: layout().visualMap.right },
         legend: layout().legend,
         graphic: zoneLabelGraphic(layout()),
@@ -2804,8 +2843,7 @@
   }
 
   function axisT() {
-    const fc = forecastEnd();
-    return Calc.axisRange(fc ? [state.bounds.t[0], Math.max(state.bounds.t[1], fc)] : state.bounds.t);
+    return Calc.axisRange(state.bounds.t);
   }
 
   function windowT() {
@@ -2825,8 +2863,9 @@
       const ax = axisT();
       return [Math.max(ax[0], Math.min(w[0], c ? c[0] : w[0]) - m), Math.min(ax[1], Math.max(w[1], c ? c[1] : w[1]) + m)];
     }
-    const fw = itemOf("forecast") ? [w[0], Math.max(w[1], Math.min(w[1], Date.now()) + FORECAST_DAYS * DAY)] : w;
-    return Calc.viewRange(fw, state.cmpRange, axisT());
+    // A little room after the window for the trend's label, the same with the trend on or off:
+    // the button must not move anything (Jan).
+    return Calc.viewRange(w, state.cmpRange, axisT(), 0.05, Calc.FUTURE_PAD);
   }
 
   // The window or comparison moved: a view set by hand follows just far enough to show them.
@@ -2899,6 +2938,7 @@
     view = v;
     if (!viewFrame) viewFrame = requestAnimationFrame(flushView);
     scheduleFitY();
+    scheduleAnalysis();
     for (const fn of viewFrameListeners) fn();
   }
 
@@ -2924,6 +2964,7 @@
     view = [range[0], range[1]];
     viewManual = view.slice();
     scheduleFitY();
+    scheduleAnalysis();
     for (const fn of viewFrameListeners) fn();
     drawRanges();
     renderSlider();
@@ -3145,7 +3186,8 @@
 
   // ---- Analysis: one "Trend" button under the cluster levels (global, saved) ----
   // A straight line per HR band through the window (Theil-Sen, robust), carried on past the
-  // window's end by FORECAST_DAYS (dashed), labelled with its change per month.
+  // window's end by up to FORECAST_DAYS (dashed, as far as the plot reaches), labelled with its
+  // change per month right after the window. On/off only adds or removes lines: axis and view stay.
 
   const FORECAST_DAYS = 91;
   const analysis = { trend: Boolean((Local.load("analysis") || {}).trend) };
@@ -3153,16 +3195,12 @@
   let anaIds = new Set();
   let anaKey = "";
 
-  function itemOf(k) {
-    return k === "trend" && analysis.trend ? { v: "linear" } : k === "forecast" && analysis.trend ? { v: "real" } : null;
-  }
-
   function renderAnalysisButtons() {
     for (const b of anaButtons) {
       b.setAttribute("aria-pressed", String(analysis.trend));
       b.title = analysis.trend
-        ? "Trend an: gerade Linie je HF-Zone durch den Entwicklungszeitraum, gestrichelt 3 Monate fortgeführt. Klick: aus"
-        : "Trend: gerade Linie je HF-Zone durch den Entwicklungszeitraum (robuste Regression), 3 Monate fortgeführt";
+        ? "Trend an: gerade Linie je HF-Zone durch den Entwicklungszeitraum, gestrichelt fortgeführt. Klick: aus"
+        : "Trend: gerade Linie je HF-Zone durch den Entwicklungszeitraum (robuste Regression), gestrichelt fortgeführt";
     }
   }
 
@@ -3172,23 +3210,8 @@
       Local.save("analysis", analysis);
       renderAnalysisButtons();
       anaKey = "";
-      applyAxis();
       updateAnalysis();
     });
-  }
-
-  // Forecast on: the time axis reaches past the data by the forecast; the view follows.
-  function forecastEnd() {
-    return itemOf("forecast") ? Math.min(state.bounds.t[1], Date.now()) + FORECAST_DAYS * DAY : null;
-  }
-
-  function applyAxis() {
-    if (!chart || !state.bounds) return;
-    const [a, b] = axisT();
-    chart.setOption({ xAxis: (isLanes() ? state.lanes : [0]).map(() => ({ min: a, max: b })) });
-    viewManual = null;
-    applyView(true);
-    renderSlider();
   }
 
   // The bands of the chart: [{key, color, runs, axis, lineId}] (triathlon: per lane and zone).
@@ -3334,7 +3357,10 @@
   function updateAnalysis() {
     if (!chart || !state.bounds) return;
     const w = windowT();
-    const key = [state.sig, state.filtered.length, state.group, w.map(Math.round), analysis.trend, [...state.hiddenBands], [...state.zonesOff], theme.bg].join("|");
+    const v = shownT();
+    const plot = layout().grid;
+    const width = el.chart.clientWidth - plot.left - plot.right;
+    const key = [state.sig, state.filtered.length, state.group, w.map(Math.round), analysis.trend, analysis.trend && [...v.map(Math.round), width], [...state.hiddenBands], [...state.zonesOff], theme.bg].join("|");
     if (key === anaKey) return;
     anaKey = key;
     const series = [];
@@ -3352,16 +3378,28 @@
       const fid = `ana-fc-${b.key}`;
       ids.add(id);
       ids.add(fid);
-      trendLabels.push({ id: fid, axis: b.axis, y: line.at(end) });
+      const text = Calc.slopeText(line.slope, b.inverse, b.unit, b.relative ? line.at(winEnd) : null);
+      // The label starts right after the window's end; without room there it ends at the plot's edge.
+      const msPx = (v[1] - v[0]) / Math.max(1, width);
+      const at = Math.min(end, v[1] - 2 * msPx, Math.max(winEnd, v[0]) + (textWidth(text) + 18) * msPx);
+      const lid = `ana-lb-${b.key}`;
+      if (at > w[0] && at > v[0]) {
+        ids.add(lid);
+        trendLabels.push({ id: lid, axis: b.axis, y: line.at(at) });
+        series.push(Object.assign({
+          id: lid, type: "line", data: [[Math.max(w[0], v[0]), line.at(Math.max(w[0], v[0]))], [at, line.at(at)]], z: 5, silent: true, symbol: "none",
+          lineStyle: { color: b.color, opacity: 0 }, emphasis: { disabled: true }, animation: false,
+          endLabel: { show: true, formatter: text, color: b.color, fontSize: 11, fontWeight: 600, backgroundColor: theme.surface, borderRadius: 4, padding: [2, 5], align: "right", verticalAlign: "bottom", offset: [-4, -6] },
+        }, axes));
+      }
       series.push(Object.assign({
         id, type: "line", data: [[w[0], line.at(w[0])], [winEnd, line.at(winEnd)]], z: 4, silent: true, symbol: "none",
         lineStyle: { color: b.color, width: 2.5, type: [7, 4] }, emphasis: { disabled: true }, animation: false,
       }, axes));
-      // Carried on: finer dashes, the label at its end (inside the plot, see spreadTrendLabels).
+      // Carried on: finer dashes.
       series.push(Object.assign({
         id: fid, type: "line", data: [[winEnd, line.at(winEnd)], [end, line.at(end)]], z: 4, silent: true, symbol: "none",
         lineStyle: { color: b.color, width: 2, opacity: 0.8, type: [2, 4], cap: "round" }, emphasis: { disabled: true }, animation: false,
-        endLabel: { show: true, formatter: Calc.slopeText(line.slope, b.inverse, b.unit, b.relative ? line.at(winEnd) : null), color: b.color, fontSize: 11, fontWeight: 600, backgroundColor: theme.surface, borderRadius: 4, padding: [2, 5], align: "right", verticalAlign: "bottom", offset: [-4, -6] },
       }, axes));
     }
     for (const id of anaIds) {
@@ -3372,6 +3410,14 @@
     const offs = trendLabelOffsets();
     for (const sr of series) if (offs.has(sr.id) && sr.endLabel) sr.endLabel.offset = [-4, offs.get(sr.id)];
     chart.setOption({ series }, { silent: true, lazyUpdate: true });
+  }
+
+  // The labels stay beside the window while the plot is dragged, zoomed or resized: once it rests.
+  let anaTimer = 0;
+  function scheduleAnalysis() {
+    if (!analysis.trend) return;
+    clearTimeout(anaTimer);
+    anaTimer = setTimeout(updateAnalysis, 80);
   }
 
   // Trend labels sit over the line ends; ends close together (bike zones) would stack the labels:
@@ -4036,7 +4082,7 @@
       top: title ? 66 : 24,
       width: EXPORT_W - left - 430,
       formatter: "{name}",
-      data: state.legend.slice(),
+      data: legendData(),
       selected: legendSelected(),
     });
     if (title) {
@@ -4045,7 +4091,7 @@
     const data = new Map(state.series.map((x) => [x.id, x.data]));
     for (const x of stripData()) data.set(x.id, x.data);
     opt.series = opt.series.map((x) => Object.assign({}, x, { data: data.get(x.id) || [], silent: true }));
-    if (state.volumeRef) opt.graphic = exportVolumeKeys(right);
+    opt.graphic = state.volumeRef ? exportVolumeKeys(right) : [];
     return opt;
   }
 
@@ -4091,7 +4137,7 @@
     }));
     opt.yAxis = opt.yAxis.map((y, i) => Object.assign({}, y, { name: y.name || state.lanes[i].info.unit }));
     Object.assign(opt.visualMap, { right, top: title ? 26 : 18 });
-    const graphic = laneTitles(grids);
+    const graphic = laneTitles(grids, false);
     if (title) {
       opt.title = { text: title, left, top: 20, textStyle: { color: theme.text, fontSize: 22, fontWeight: 600, fontFamily: FONT } };
     }

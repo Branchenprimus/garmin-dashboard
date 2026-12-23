@@ -95,7 +95,7 @@
       name.scope = "row";
       const swatch = document.createElement("span");
       swatch.className = "zones__swatch";
-      swatch.style.background = `var(--hr-${i + 1})`; // follows the theme
+      swatch.style.background = `var(--hr-ramp-${i + 1})`; // follows the theme
       name.append(swatch, `Z${i + 1}`);
       const bpm = document.createElement("td");
       bpm.textContent = i < 4 ? `${lo}–${zones.floors[i + 1] - 1}` : max ? `${lo}–${max}` : `≥ ${lo}`;

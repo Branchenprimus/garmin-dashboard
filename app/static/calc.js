@@ -273,6 +273,34 @@
     return out;
   }
 
+  // One gradient per HR zone [low, middle, high] from the zone colours [below Z1, Z1 .. Z5]: the
+  // zone's own colour in the middle, leaning towards its neighbours at both ends (40 % of the way
+  // along the hue), so zones stay apart and a colour still shows how high the HR lies. The ends
+  // have no neighbour: below Z1 starts darker, Z5 runs into a deep crimson.
+  function zoneRamps(stops, lean = 0.4) {
+    const hsl = stops.map((c) => rgbToHsl(hexToRgb(c)));
+    const first = hsl[0];
+    const last = hsl[hsl.length - 1];
+    const ends = [[first[0], first[1], first[2] * 0.7], ...hsl, [last[0] - 40, last[1] * 0.9, last[2] * 0.7]];
+    const mix = (a, b) => {
+      let [ha, hb] = [a[0], b[0]];
+      if (a[1] < 0.12) ha = hb; // grey has no hue of its own
+      else if (b[1] < 0.12) hb = ha;
+      const dh = ((hb - ha + 540) % 360) - 180;
+      return hslToHex([(ha + dh * lean + 360) % 360, a[1] + (b[1] - a[1]) * lean, a[2] + (b[2] - a[2]) * lean]);
+    };
+    return stops.map((c, i) => [mix(ends[i + 1], ends[i]), c.toLowerCase(), mix(ends[i + 1], ends[i + 2])]);
+  }
+
+  // Where an HR lies in band i (0 = lower edge, 1 = upper). The open bands (below Z1, Z5) count as
+  // wide as their neighbour.
+  function zonePos(bands, i, hr) {
+    let { lo, hi } = bands[i];
+    if (!Number.isFinite(lo)) lo = hi - (bands[i + 1].hi - bands[i + 1].lo);
+    if (!Number.isFinite(hi)) hi = lo + (bands[i - 1].hi - bands[i - 1].lo);
+    return Math.max(0, Math.min(1, (hr - lo) / (hi - lo)));
+  }
+
   // Strip colour: km relative to the reference on the ramp; null (no cell colour) without km.
   function volumeColor(km, ref, ramp) {
     if (!(km > 0)) return null;
@@ -485,20 +513,22 @@
   }
 
   // What the main chart shows: the window (and the comparison, when it is on) with `pad` of
-  // their span on each side, inside the axis [lo, hi]. -> [a, b]
-  function viewRange(win, cmp, axis, pad = 0.05) {
+  // their span on each side (`padEnd` after it), inside the axis [lo, hi]. -> [a, b]
+  function viewRange(win, cmp, axis, pad = 0.05, padEnd = pad) {
     let a = win[0];
     let b = win[1];
     if (cmp) { a = Math.min(a, cmp[0]); b = Math.max(b, cmp[1]); }
-    const p = (b - a) * pad;
-    return [Math.max(axis[0], a - p), Math.min(axis[1], b + p)];
+    return [Math.max(axis[0], a - (b - a) * pad), Math.min(axis[1], b + (b - a) * padEnd)];
   }
 
-  // The chart's time axis: the data's range with `pad` of it on each side, so the padded view of
-  // a window at the data's edge still fits.
-  function axisRange(t, pad = 0.05) {
-    const p = (t[1] - t[0]) * pad;
-    return [t[0] - p, t[1] + p];
+  // The chart's time axis: the data's range with 5 % of it before and a small future after it
+  // (12 %, at most 8 weeks: room for the trend's label), so the padded view of a window at the
+  // data's edge still fits. The same whether the trend is on or not.
+  const FUTURE_PAD = 0.12;
+  const FUTURE_MAX = 56 * DAY;
+  function axisRange(t) {
+    const span = t[1] - t[0];
+    return [t[0] - span * 0.05, t[1] + Math.min(FUTURE_MAX, span * FUTURE_PAD)];
   }
 
   // The plot moved by hand from view `from` to `to` (drag or pinch on the plot): the window
@@ -765,9 +795,9 @@
 
   const api = {
     DAY, MONTHS, fmtPace, windowValues, pctOf, quantile, stripRef, yearRef, computeBounds, rebaseWindow,
-    pickPace, optionalNumber, parseRuns, outliers, stripRows, symbolSize, hexToRgb, rampAt, hueRamp, volumeColor,
+    pickPace, optionalNumber, parseRuns, outliers, stripRows, symbolSize, hexToRgb, rampAt, hueRamp, zoneRamps, zonePos, volumeColor,
     shiftUnit, blockRange, presetEnd, canStep, quarterName, blockLabel, blockLabelShort,
-    show, changeText, binText, hoverText, lanes, sportHours, hoursText, monthTicks, pillLayout, rangeText, weeksText, spanText, viewRange, axisRange, followView, keepVisible, theilSen, rollingMedian, slopeText, median, fitRange, fitTrend, forecast, zoomBar, wholeBar, shiftBar,
+    show, changeText, binText, hoverText, lanes, sportHours, hoursText, monthTicks, pillLayout, rangeText, weeksText, spanText, viewRange, axisRange, FUTURE_PAD, followView, keepVisible, theilSen, rollingMedian, slopeText, median, fitRange, fitTrend, forecast, zoomBar, wholeBar, shiftBar,
   };
   if (typeof module === "object" && module.exports) {
     module.exports = api;
