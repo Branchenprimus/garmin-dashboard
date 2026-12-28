@@ -11,7 +11,7 @@
   <!--account-->
   <script src="/static/account.js?v=1"></script>
   <script src="/static/theme.js?v=2"></script>
-  <link rel="stylesheet" href="/static/app.css?v=74">
+  <link rel="stylesheet" href="/static/app.css?v=75">
 </head>
 <body>
   <header class="bar">
@@ -84,6 +84,7 @@
         <span class="time-slider__tip" id="time-slider-tip" hidden></span>
       </div>
       <div class="chart-cursor" id="chart-cursor" aria-hidden="true" hidden><span class="chart-cursor__band"></span><span class="chart-cursor__line"></span><span class="chart-cursor__label"></span></div>
+      <div class="line-card" id="line-card" aria-hidden="true" hidden></div>
       <div class="strip-grip" id="strip-grip" role="separator" aria-orientation="horizontal" aria-label="Höhe der km-Leisten" aria-valuemin="60" aria-valuemax="250" aria-valuenow="100" tabindex="0" title="Ziehen: Höhe der km-Leisten ändern · Doppelklick: Standard" hidden></div>
       <p class="empty" id="empty" aria-live="polite">Lade Aktivitäten …</p>
     </section>
@@ -482,7 +483,7 @@
           <dt><kbd data-mod>Strg</kbd> <kbd>Umschalt</kbd> + Ziehen</dt><dd>Markierter Zeitraum wird der Vergleich</dd>
           <dt><kbd>Esc</kbd></dt><dd>Markieren abbrechen</dd>
           <dt>Griff oben ziehen</dt><dd>Entwicklungszeitraum oder Vergleich verschieben</dd>
-          <dt>Auf eine Linie zeigen</dt><dd>Nur diese Linie mit ihren Punkten hervorheben</dd>
+          <dt>Auf eine Linie zeigen</dt><dd>Nur diese Linie hervorheben, mit Kennzahlen und Veränderung</dd>
           <dt>Rand ziehen</dt><dd>Entwicklungszeitraum oder Vergleich direkt im Diagramm verlängern / kürzen</dd>
         </dl>
       </section>
@@ -578,15 +579,15 @@
   <script src="/static/view.js?v=4"></script>
   <script src="/static/local.js?v=18"></script>
   <script src="/static/datastore.js?v=2"></script>
-  <script src="/static/trends.js?v=18"></script>
-  <script src="/static/calc.js?v=26"></script>
+  <script src="/static/trends.js?v=19"></script>
+  <script src="/static/calc.js?v=27"></script>
   <script src="/static/metrics.js?v=4"></script>
   <script src="/static/body.js?v=1"></script>
-  <script src="/static/app.js?v=80"></script>
+  <script src="/static/app.js?v=81"></script>
   <script src="/static/panel.js?v=6"></script>
   <script src="/static/settings.js?v=15"></script>
   <script src="/static/export.js?v=3"></script>
-  <script src="/static/insights.js?v=41"></script>
+  <script src="/static/insights.js?v=42"></script>
   <script src="/static/prognose.js?v=1"></script>
   <script src="/static/prognose-view.js?v=3"></script>
   <script src="/static/keys.js?v=6"></script>

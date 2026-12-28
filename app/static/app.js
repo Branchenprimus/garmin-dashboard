@@ -1299,10 +1299,10 @@
     const finder = { xAxisIndex: axis, yAxisIndex: axis };
     const [x0, y0] = chart.convertFromPixel(finder, [0, 0]);
     const [x1, y1] = chart.convertFromPixel(finder, [1000, 1000]);
-    const lines = [];
+    const lines = []; // point radius with its hover growth: ECharts shows the tooltip up to there
     for (const [id, l] of isoLines) {
       if (l.axis !== axis || (!isLanes() && state.hiddenBands.has(id.replace(/^line-/, "")))) continue;
-      lines.push({ id, pts: l.points.map((p) => [(p[0] - x0) / (x1 - x0) * 1000, (p[1] - y0) / (y1 - y0) * 1000, symbolSize(p) / 2]) });
+      lines.push({ id, pts: l.points.map((p) => [(p[0] - x0) / (x1 - x0) * 1000, (p[1] - y0) / (y1 - y0) * 1000, (symbolSize(p) / 2) * 1.35 + 1]) });
     }
     return Calc.lineAt(lines, x, y, ISO_TOLERANCE);
   }
@@ -1313,6 +1313,7 @@
     isoWant = id;
     if (id === isoId || !chart) return;
     isoId = id;
+    fillLineCard(id && isoLines.get(id));
     const line = id && isoLines.get(id);
     // After a rebuild (other sport or theme) the previous series are gone: never address those.
     const existing = new Set(chart.getModel().getSeries().map((s) => s.id));
@@ -1349,6 +1350,71 @@
     return c ? pointColor(c.lane != null ? state.laneBands[state.lanes[c.lane].key] : state.bands, c.band, c.hr) : theme.muted;
   }
 
+  // ---- Card beside the pointer: basics of the isolated line and what changed along it ----
+  // On a point its own tooltip shows instead.
+
+  const lineCard = document.getElementById("line-card");
+  const LINE_LABELS = {
+    paceAvg: null, kmAvg: "Ø Distanz", cadence: null, stride: "Schrittlänge", gct: "Bodenkontakt", power: "Leistung", swolf: "SWOLF",
+    hrAvg: "Ø HF", pc: "Leistungszustand", temp: "Temperatur", durationAvg: "Ø Dauer", climbPerKm: "Höhenmeter je km",
+    weightAvg: "Gewicht", bodyFatAvg: "Körperfett", kcalAvg: "Kalorien", proteinAvg: "Protein", carbsAvg: "Kohlenhydrate", fatAvg: "Fett",
+  };
+  let linePointer = null; // {x, y, onPoint}: the pointer in the chart, px
+
+  function fillLineCard(line) {
+    if (!line) { lineCard.replaceChildren(); placeLineCard(); return; }
+    const clusters = line.points.map((p) => state.clusters[p[4]]);
+    const lane = clusters[0].lane != null ? state.lanes[clusters[0].lane] : null;
+    const sport = lane ? lane.sport : state.sport;
+    const info = SPORTS[sport];
+    // Only the time window counts, like Trend and "Entwicklung"; a line wholly outside: all of it.
+    const w = windowT();
+    const members = clusters.flatMap((c) => c.members).map((r) => r.base || r);
+    const inWin = members.filter((r) => r.t >= w[0] && r.t <= w[1]);
+    const runs = inWin.length ? inWin : members;
+    const { count, part, figures } = Trends.lineFigures({ runs, sport, inverse: info.inverse, metric: lane ? lane.metric : selectedMetrics()[0] });
+    const el2 = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls, textContent: text });
+    const bands = lane ? state.laneBands[lane.key] : state.bands;
+    const name = sport === BODY ? "Körper" : clusters[0].hrStep ? `HF ${clusters[0].hrStep} bpm` : bandName(bands[clusters[0].band]);
+    const head = el2("strong", "line-card__head", name);
+    const key = el2("span", "line-card__key", "");
+    key.style.background = line.color;
+    head.prepend(key);
+    const ts = runs.map((r) => r.t);
+    const span = Calc.spanText(Math.min(...ts), Math.max(...ts) + 1);
+    const km = runs.reduce((sum, r) => sum + (r.distance || 0), 0);
+    const many = count === 1 ? info.one : info.many;
+    const sub = el2("span", "line-card__sub", `${count} ${many}${sport === BODY ? "" : ` · ${number1.format(km)} km`}`);
+    const table = document.createElement("div");
+    table.className = "line-card__rows";
+    for (const f of figures) {
+      const label = f.key === "paceAvg" ? info.metric : f.key === "cadence" ? (sport === "bike" ? "Trittfrequenz" : "Kadenz") : LINE_LABELS[f.key];
+      const [v, unit] = Calc.show(f, f.value, info);
+      const c = Trends.change(f);
+      const mark = c && Calc.changeMark(f, c, info);
+      table.append(el2("span", "line-card__label", label), el2("b", "line-card__value", unit ? `${v} ${unit}` : v),
+        el2("span", `line-card__change ${mark ? mark.cls : "is-neutral"}`, mark ? `${mark.arrow} ${mark.text}` : ""));
+    }
+    const foot = el2("span", "line-card__foot", part ? `letzte ${part} gegen erste ${part} ${info.many} · ≈ übliche Schwankung` : `Pfeile ab 9 ${sport === BODY ? "Tagen" : info.many === "Läufe" ? "Läufen" : info.many}`);
+    lineCard.replaceChildren(head, sub, el2("span", "line-card__sub", span), table, foot);
+    placeLineCard();
+  }
+
+  // Beside the pointer, inside the chart; on the other side near the right or lower edge.
+  function placeLineCard() {
+    const on = Boolean(isoId && linePointer && !linePointer.onPoint && lineCard.childElementCount);
+    lineCard.hidden = !on;
+    if (!on) return;
+    const GAP = 16;
+    const W = el.chart.clientWidth;
+    const H = el.chart.clientHeight;
+    const { offsetWidth: w, offsetHeight: h } = lineCard;
+    const x = linePointer.x + GAP + w <= W - 4 ? linePointer.x + GAP : linePointer.x - GAP - w;
+    const y = linePointer.y + GAP + h <= H - 4 ? linePointer.y + GAP : linePointer.y - GAP - h;
+    lineCard.style.left = `${el.chart.offsetLeft + Math.max(4, Math.min(W - w - 4, x))}px`;
+    lineCard.style.top = `${el.chart.offsetTop + Math.max(4, Math.min(H - h - 4, y))}px`;
+  }
+
   function wantIsolated(id) {
     if (id === isoWant) return;
     isoWant = id;
@@ -1364,7 +1430,10 @@
       isoFrame = 0;
       if (!chart || !state.bounds || !isoLines.size || state.dataFrame) return;
       const r = el.chart.getBoundingClientRect();
-      wantIsolated(isoLineAt(e.clientX - r.left, e.clientY - r.top));
+      const hit = isoLineAt(e.clientX - r.left, e.clientY - r.top);
+      linePointer = hit && { x: e.clientX - r.left, y: e.clientY - r.top, onPoint: hit.onPoint };
+      wantIsolated(hit && hit.id);
+      placeLineCard();
     });
   }
   // While dragging, ECharts suppresses the mouse events; a tap (touch) only sends those.
@@ -1373,6 +1442,8 @@
   el.chart.addEventListener("mouseleave", () => {
     cancelAnimationFrame(isoFrame);
     isoFrame = 0;
+    linePointer = null;
+    placeLineCard();
     wantIsolated(null);
   });
 

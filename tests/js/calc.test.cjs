@@ -500,9 +500,9 @@ test("lineAt: closest line within the tolerance, a point under the pointer wins"
     { id: "a", pts: [[0, 0, 4], [100, 0, 4]] },
     { id: "b", pts: [[0, 50, 4], [50, 6, 8], [100, 50, 4]] },
   ];
-  assert.equal(lineAt(lines, 20, 3, 5), "a");
+  assert.deepEqual(lineAt(lines, 20, 3, 5), { id: "a", onPoint: false });
   assert.equal(lineAt(lines, 20, 12, 5), null);
-  assert.equal(lineAt(lines, 50, 0, 5), "b"); // on a's line, but inside b's point
+  assert.deepEqual(lineAt(lines, 50, 0, 5), { id: "b", onPoint: true }); // on a's line, but inside b's point
   assert.equal(lineAt(lines, 120, 0, 5), null); // beyond the end
   assert.equal(lineAt([], 0, 0, 5), null);
 });
