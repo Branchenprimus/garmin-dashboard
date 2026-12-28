@@ -493,3 +493,16 @@ test("position of an HR inside its zone, open zones as wide as their neighbour",
   assert.equal(C.zonePos(bands, 3, 150), 0.5);
   assert.equal(C.zonePos(bands, 3, 200), 1);
 });
+
+test("lineAt: closest line within the tolerance, a point under the pointer wins", () => {
+  const { lineAt } = require("../../app/static/calc.js");
+  const lines = [
+    { id: "a", pts: [[0, 0, 4], [100, 0, 4]] },
+    { id: "b", pts: [[0, 50, 4], [50, 6, 8], [100, 50, 4]] },
+  ];
+  assert.equal(lineAt(lines, 20, 3, 5), "a");
+  assert.equal(lineAt(lines, 20, 12, 5), null);
+  assert.equal(lineAt(lines, 50, 0, 5), "b"); // on a's line, but inside b's point
+  assert.equal(lineAt(lines, 120, 0, 5), null); // beyond the end
+  assert.equal(lineAt([], 0, 0, 5), null);
+});

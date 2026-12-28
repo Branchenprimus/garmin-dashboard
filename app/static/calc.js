@@ -209,6 +209,32 @@
     return n <= 1 ? 9 : Math.min(36, 9 + 3.4 * Math.sqrt(n - 1));
   }
 
+  function segmentDistance(x, y, a, b) {
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const len = dx * dx + dy * dy;
+    const f = len > 0 ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / len)) : 0;
+    return Math.hypot(x - a[0] - f * dx, y - a[1] - f * dy);
+  }
+
+  // The line under the pointer: lines = [{id, pts: [[x, y, radius], ...]}] in px. A point under the
+  // pointer wins over any line crossing it; otherwise the closest line within `tolerance`.
+  function lineAt(lines, x, y, tolerance) {
+    let best = null;
+    let bestD = Infinity;
+    for (const { id, pts } of lines) {
+      for (const p of pts) {
+        const d = Math.hypot(x - p[0], y - p[1]) - p[2];
+        if (d <= 0 && d - 1e6 < bestD) { best = id; bestD = d - 1e6; }
+      }
+      for (let i = 1; bestD > 0 && i < pts.length; i++) {
+        const d = segmentDistance(x, y, pts[i - 1], pts[i]);
+        if (d <= tolerance && d < bestD) { best = id; bestD = d; }
+      }
+    }
+    return best;
+  }
+
   function hexToRgb(hex) {
     const v = parseInt(hex.slice(1), 16);
     return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
@@ -795,7 +821,7 @@
 
   const api = {
     DAY, MONTHS, fmtPace, windowValues, pctOf, quantile, stripRef, yearRef, computeBounds, rebaseWindow,
-    pickPace, optionalNumber, parseRuns, outliers, stripRows, symbolSize, hexToRgb, rampAt, hueRamp, zoneRamps, zonePos, volumeColor,
+    pickPace, optionalNumber, parseRuns, outliers, stripRows, symbolSize, lineAt, hexToRgb, rampAt, hueRamp, zoneRamps, zonePos, volumeColor,
     shiftUnit, blockRange, presetEnd, canStep, quarterName, blockLabel, blockLabelShort,
     show, changeText, binText, hoverText, lanes, sportHours, hoursText, monthTicks, pillLayout, rangeText, weeksText, spanText, viewRange, axisRange, FUTURE_PAD, followView, keepVisible, theilSen, rollingMedian, slopeText, median, fitRange, fitTrend, forecast, zoomBar, wholeBar, shiftBar,
   };
