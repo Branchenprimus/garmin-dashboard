@@ -1046,7 +1046,7 @@
   function legendData() {
     return state.bands.map((band) => ({ name: bandName(band), z: /^z([0-5])$/.exec(band.key) }))
       .filter((x) => state.legend.includes(x.name))
-      .map(({ name, z }) => (z ? { name, itemStyle: { color: zoneGradient(Number(z[1])) } } : { name }));
+      .map(({ name, z }) => ({ name, itemStyle: Object.assign({ opacity: 1 }, z && { color: zoneGradient(Number(z[1])) }) })); // opacity 1: the key stays while a line is isolated
   }
 
   // Series 0: faint single runs; then per HR band one scatter (points) and one line (trend).
@@ -1276,9 +1276,107 @@
 
   // A line needs at least two points; it connects all points of its group in time, across any
   // gap (Jan: always connected, however far apart). "Linien" off: no lines.
-  function linePoints(points) {
-    return analysis.lines && points.length > 1 ? points.map((v) => [v[0], v[1]]) : [];
+  // The drawn lines are kept in isoLines for hovering (isolateLine).
+  function linePoints(points, id, axis, color) {
+    if (!analysis.lines || points.length < 2) return [];
+    isoLines.set(id, { points, axis, color });
+    return points.map((v) => [v[0], v[1]]);
   }
+
+  // ---- Hovering a line isolates it: the line and its points stay, everything else fades ----
+  // The hovered line is drawn once more on top (iso-line, pts-iso: the same values, so tooltip and
+  // click work as on the original points) while the other series get a low opacity.
+
+  const ISO_DELAY = 70; // ms the pointer rests on a line first: crossing the plot does not flicker
+  const ISO_TOLERANCE = 5; // px beside a line that still count
+  const isoLines = new Map(); // series id -> {points, axis, color}
+  let isoId = null;
+  let isoWant = null;
+  let isoTimer = 0;
+
+  function isoLineAt(x, y) {
+    const axis = (isLanes() ? state.lanes : [0]).findIndex((_, i) => chart.containPixel({ gridIndex: i }, [x, y]));
+    if (axis < 0) return null;
+    // Both axes are linear: two reference points give the pixel of every value.
+    const finder = { xAxisIndex: axis, yAxisIndex: axis };
+    const [x0, y0] = chart.convertFromPixel(finder, [0, 0]);
+    const [x1, y1] = chart.convertFromPixel(finder, [1000, 1000]);
+    const lines = [];
+    for (const [id, l] of isoLines) {
+      if (l.axis !== axis || (!isLanes() && state.hiddenBands.has(id.replace(/^line-/, "")))) continue;
+      lines.push({ id, pts: l.points.map((p) => [(p[0] - x0) / (x1 - x0) * 1000, (p[1] - y0) / (y1 - y0) * 1000, symbolSize(p) / 2]) });
+    }
+    return Calc.lineAt(lines, x, y, ISO_TOLERANCE);
+  }
+
+  function isolateLine(id) {
+    clearTimeout(isoTimer);
+    isoTimer = 0;
+    isoWant = id;
+    if (id === isoId || !chart) return;
+    isoId = id;
+    const line = id && isoLines.get(id);
+    // After a rebuild (other sport or theme) the previous series are gone: never address those.
+    const existing = new Set(chart.getModel().getSeries().map((s) => s.id));
+    const series = [];
+    const fade = (sid, kind, normal, faded) => series.push({ id: sid, [kind]: { opacity: line ? faded : normal } });
+    for (const { id: sid } of state.series) {
+      if (sid.startsWith("context")) fade(sid, "itemStyle", 0.35, 0.12);
+      else if (sid.startsWith("pts-")) fade(sid, "itemStyle", 0.95, 0.1);
+      else if (sid.startsWith("line-")) fade(sid, "lineStyle", 0.9, 0.08);
+      else if (sid.startsWith("hrline-") && isoLines.has(sid)) fade(sid, "lineStyle", 0.85, 0.08);
+    }
+    // Trend lines and labels fade too, except the one of the isolated zone.
+    for (const sid of anaIds) {
+      const own = line && sid.replace(/^ana-(trend|fc|lb)-/, "line-") === id;
+      if (sid.startsWith("ana-lb-")) series.push({ id: sid, endLabel: { opacity: line && !own ? 0.15 : 1 } });
+      else series.push({ id: sid, lineStyle: { opacity: line && !own ? 0.1 : sid.startsWith("ana-fc-") ? 0.8 : 1 } });
+    }
+    const axes = line ? { xAxisIndex: line.axis, yAxisIndex: line.axis } : {};
+    series.push(Object.assign({
+      id: "iso-line", type: "line", z: 5, silent: true, symbol: "none", animation: false, emphasis: { disabled: true },
+      data: line ? line.points.map((p) => [p[0], p[1]]) : [], lineStyle: { color: line ? line.color : theme.muted, width: 3, opacity: 1 },
+    }, axes));
+    series.push(Object.assign({
+      id: "pts-iso", type: "scatter", z: 6, symbolSize, animation: false, data: line ? line.points : [],
+      itemStyle: { opacity: 1, borderColor: theme.surface, borderWidth: 1, color: isoPointColor },
+      emphasis: { scale: 1.35, itemStyle: { borderColor: theme.text, borderWidth: 2 } },
+    }, axes));
+    const update = series.filter((s) => existing.has(s.id) || (line && (s.id === "iso-line" || s.id === "pts-iso")));
+    if (update.length) chart.setOption({ series: update }, { silent: true, lazyUpdate: true });
+  }
+
+  function isoPointColor(p) {
+    const c = p.value && state.clusters[p.value[4]];
+    return c ? pointColor(c.lane != null ? state.laneBands[state.lanes[c.lane].key] : state.bands, c.band, c.hr) : theme.muted;
+  }
+
+  function wantIsolated(id) {
+    if (id === isoWant) return;
+    isoWant = id;
+    clearTimeout(isoTimer);
+    isoTimer = id === isoId ? 0 : setTimeout(() => isolateLine(id), ISO_DELAY);
+  }
+
+  let isoFrame = 0;
+  function hoverLine(e) {
+    if (e.buttons) { isolateLine(null); return; } // dragging the plot, an edge or a period
+    if (isoFrame) return;
+    isoFrame = requestAnimationFrame(() => {
+      isoFrame = 0;
+      if (!chart || !state.bounds || !isoLines.size || state.dataFrame) return;
+      const r = el.chart.getBoundingClientRect();
+      wantIsolated(isoLineAt(e.clientX - r.left, e.clientY - r.top));
+    });
+  }
+  // While dragging, ECharts suppresses the mouse events; a tap (touch) only sends those.
+  el.chart.addEventListener("pointermove", hoverLine);
+  el.chart.addEventListener("mousemove", hoverLine);
+  el.chart.addEventListener("mouseleave", () => {
+    cancelAnimationFrame(isoFrame);
+    isoFrame = 0;
+    wantIsolated(null);
+  });
 
   // "Gleiche HF": groups activities in time per HR step. The points stay in the series of their
   // zone (colour, legend and zone filter as before); each step has a line of its own, coloured
@@ -1296,12 +1394,14 @@
         byZone[z].push(point);
         return point;
       });
-      const data = linePoints(points);
-      if (!data.length) return;
+      if (!points.length) return;
       const hr = clusters.reduce((sum, c) => sum + c.hr, 0) / clusters.length;
       const color = pointColor(zones, Math.max(0, RunCluster.bandIndex(hr, zones)), hr);
+      const id = `hrline-${prefix}${steps[i].key}`;
+      const data = linePoints(points, id, axis, color);
+      if (!data.length) return;
       lines.push({
-        id: `hrline-${prefix}${steps[i].key}`, type: "line", data, z: 2, silent: true, symbol: "none", color,
+        id, type: "line", data, z: 2, silent: true, symbol: "none", color,
         xAxisIndex: axis, yAxisIndex: axis, lineStyle: { color, width: 1.75, opacity: 0.85 }, emphasis: { disabled: true },
       });
     });
@@ -1348,7 +1448,8 @@
           return [c.t, c.pace, c.n, c.hr, state.clusters.length - 1, z];
         });
         series.push({ id: `pts-${k}-z${z}`, data: points });
-        series.push({ id: `line-${k}-z${z}`, data: linePoints(points) });
+        const id = `line-${k}-z${z}`;
+        series.push({ id, data: linePoints(points, id, li, lane.sport === BODY ? theme.sport.body : zoneColor(z)) });
       });
     });
     dropHrLines(series);
@@ -1560,6 +1661,8 @@
     state.dataFrame = 0;
     syncLevels();
     renderAnalysisButtons();
+    if (state.series) isolateLine(null); // the lines change: back to normal first
+    isoLines.clear();
     if (isLanes()) {
       recomputeTri();
       updateStats();
@@ -1588,7 +1691,8 @@
         return [c.t, c.pace, c.n, c.hr, state.clusters.length - 1];
       });
       series.push({ id: `pts-${band.key}`, data: points });
-      series.push({ id: `line-${band.key}`, data: linePoints(points) });
+      const id = `line-${band.key}`;
+      series.push({ id, data: linePoints(points, id, 0, bandColor(band)) });
       if (points.length && band.key !== BODY_BAND.key) legend.push(bandName(band));
     });
     dropHrLines(series);
@@ -3490,12 +3594,12 @@
         series.push(Object.assign({
           id: lid, type: "line", data: [[Math.max(w[0], v[0]), line.at(Math.max(w[0], v[0]))], [at, line.at(at)]], z: 5, silent: true, symbol: "none",
           lineStyle: { color: b.color, opacity: 0 }, emphasis: { disabled: true }, animation: false,
-          endLabel: { show: true, formatter: text, color: b.color, fontSize: 11, fontWeight: 600, backgroundColor: theme.surface, borderRadius: 4, padding: [2, 5], align: "right", verticalAlign: "bottom", offset: [-4, -6] },
+          endLabel: { show: true, formatter: text, color: b.color, opacity: 1, fontSize: 11, fontWeight: 600, backgroundColor: theme.surface, borderRadius: 4, padding: [2, 5], align: "right", verticalAlign: "bottom", offset: [-4, -6] },
         }, axes));
       }
       series.push(Object.assign({
         id, type: "line", data: [[w[0], line.at(w[0])], [winEnd, line.at(winEnd)]], z: 4, silent: true, symbol: "none",
-        lineStyle: { color: b.color, width: 2.5, type: [7, 4] }, emphasis: { disabled: true }, animation: false,
+        lineStyle: { color: b.color, width: 2.5, opacity: 1, type: [7, 4] }, emphasis: { disabled: true }, animation: false,
       }, axes));
       // Carried on: finer dashes.
       series.push(Object.assign({
