@@ -187,7 +187,9 @@
     let done = false;
     if (key === "z") done = app.hasChart && press($("reset"));
     else if (key === "v") done = app.hasChart && (e.shiftKey ? press($("compare-all")) : press($("compare-toggle"), false));
-    else if (key === "a") done = app.hasChart && press(document.querySelector("#analysis [data-ana]"));
+    else if (key === "a") done = app.hasChart && press(document.querySelector('#analysis [data-ana="trend"]'));
+    else if (key === "n" && !e.shiftKey) done = app.hasChart && press(document.querySelector('#analysis [data-ana="lines"]'));
+    else if (key === "h" && !e.shiftKey) done = app.hasChart && press(document.querySelector('#analysis [data-ana="hr"]'));
     else if (PRESET_KEYS[key] && !e.shiftKey) done = press(document.querySelector(`#presets .preset[data-unit="${PRESET_KEYS[key]}"] .preset__main`));
     else if (SPORT_KEYS[key] && !e.shiftKey) done = press(document.querySelector(`#sports [data-sport="${SPORT_KEYS[key]}"]`));
     else if (PANEL_KEYS[key] && !e.shiftKey) done = press($(PANEL_KEYS[key]));

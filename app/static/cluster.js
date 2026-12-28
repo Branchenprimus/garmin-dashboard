@@ -150,11 +150,25 @@
       });
       return bands;
     }
+    return hrSteps(10, hrMin, hrMax);
+  }
+
+  // Bands of equal width (bpm) from multiples of the width: 5 -> 140–144, 145–149, ...
+  function hrSteps(width, hrMin, hrMax) {
     const bands = [];
-    for (let lo = Math.floor(hrMin / 10) * 10; lo <= hrMax; lo += 10) {
-      bands.push({ key: `b${lo}`, label: `${lo}–${lo + 9}`, lo, hi: lo + 10 });
+    for (let lo = Math.floor(hrMin / width) * width; lo <= hrMax; lo += width) {
+      bands.push({ key: `b${lo}`, label: width === 1 ? String(lo) : `${lo}–${lo + width - 1}`, lo, hi: lo + width });
     }
     return bands;
+  }
+
+  // Zone of a group that may span two zones: by its mean HR, unless that zone is hidden (groups
+  // only hold activities of shown zones); then the zone of the member closest to the mean.
+  function groupZone(c, zones, isHidden) {
+    const z = bandIndex(c.hr, zones);
+    if (z >= 0 && !isHidden(z)) return z;
+    const near = c.members.reduce((a, b) => (Math.abs(b.hr - c.hr) < Math.abs(a.hr - c.hr) ? b : a));
+    return bandIndex(near.hr, zones);
   }
 
   function bandIndex(hr, bands) {
@@ -290,7 +304,7 @@
     return years;
   }
 
-  const api = { clusterByTime, filterRuns, hrBands, bandIndex, clusterByBand, weekStart, isoWeek, weeklyVolume, monthlyVolume, quarterlyVolume, yearlyVolume };
+  const api = { clusterByTime, filterRuns, hrBands, hrSteps, groupZone, bandIndex, clusterByBand, weekStart, isoWeek, weeklyVolume, monthlyVolume, quarterlyVolume, yearlyVolume };
   if (typeof module === "object" && module.exports) {
     module.exports = api;
   } else {

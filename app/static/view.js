@@ -136,7 +136,14 @@
     };
   }
 
-  const api = { LEVELS, nearestLevel, panWindow, zoomWindow, normalizeHr, encodeWindow, decodeWindow, encodeView, decodeView };
+  // Right bar "Analyse" (saved per browser/account): lines on, grouped by zone, unless stored otherwise.
+  const HR_WIDTHS = [1, 2, 3, 5, 8, 13, 21]; // Fibonacci, bpm
+  function normalizeAnalysis(raw) {
+    const a = raw && typeof raw === "object" ? raw : {};
+    return { lines: a.lines !== false, hr: a.hr === true, hrWidth: HR_WIDTHS.includes(a.hrWidth) ? a.hrWidth : 5, trend: Boolean(a.trend) };
+  }
+
+  const api = { HR_WIDTHS, normalizeAnalysis, LEVELS, nearestLevel, panWindow, zoomWindow, normalizeHr, encodeWindow, decodeWindow, encodeView, decodeView };
   if (typeof module === "object" && module.exports) {
     module.exports = api;
   } else {

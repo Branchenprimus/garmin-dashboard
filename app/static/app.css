@@ -566,7 +566,7 @@ body {
   overflow-y: auto;
 }
 .cluster__label { color: var(--text-secondary); font-size: 0.72rem; text-align: center; }
-.cluster__levels { display: flex; flex-direction: column; gap: 3px; flex: 1 1 auto; min-height: 0; }
+.cluster__levels { display: flex; flex-direction: column; gap: 3px; flex: 1 0 auto; }
 
 .level {
   position: relative;
@@ -602,6 +602,12 @@ body {
 .analysis__btn svg .dash { stroke-dasharray: 2.5 2.5; }
 .analysis__q { display: grid; place-items: center; width: 22px; height: 22px; margin: 1px; border: 2px solid currentColor; border-radius: 50%; font-size: 0.85rem; font-weight: 700; line-height: 1; }
 .analysis__help { margin-top: 4px; }
+.analysis__btn[hidden], .analysis__width[hidden] { display: none; }
+/* Width of an HR group: the native picker lies invisibly over the pill (16 px: no iOS zoom). */
+.analysis__width { position: relative; display: block; padding: 3px 0; border: 1px solid var(--accent); border-radius: 8px; background: var(--surface-2); color: var(--accent); font-size: 0.66rem; font-weight: 600; text-align: center; white-space: nowrap; cursor: pointer; }
+.analysis__width:hover { color: var(--text-primary); }
+.analysis__width:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+.analysis__width select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px; cursor: pointer; }
 .analysis__variant { font-size: 0.55rem; font-weight: 500; opacity: 0.85; min-height: 0.7rem; }
 .analysis__btn > span { max-width: 100%; overflow: hidden; white-space: nowrap; }
 .analysis__btn[aria-expanded="true"] { color: var(--text-primary); background: var(--surface-2); border-color: var(--text-muted); }
@@ -637,6 +643,7 @@ body {
   .metric svg { width: 19px; height: 19px; }
   .analysis__btn { font-size: 0.5rem; letter-spacing: -0.03em; }
   .analysis__variant { font-size: 0.46rem; }
+  .analysis__width { font-size: 0.56rem; letter-spacing: -0.02em; }
   .level svg { max-width: 26px; }
   .cluster__label { font-size: 0.6rem; letter-spacing: -0.01em; }
 }
