@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const M = require("../../app/static/metrics.js");
 const { clusterByTime } = require("../../app/static/cluster.js");
 const { parseRuns, computeBounds } = require("../../app/static/calc.js");
-const { mergeRuns, needsFullSync, emptyData, normalizeData, FIELDS } = require("../../app/static/local.js");
+const { airMissing, mergeRuns, needsFullSync, emptyData, normalizeData, FIELDS } = require("../../app/static/local.js");
 
 const RUN = { label: "Laufen", one: "Lauf", many: "Läufe", metric: "Pace", unit: "min/km", inverse: true, fmt: String, axisFmt: String, step: 0.25, pad: 0.1, slowPad: 0.75, minSpan: 0.25, weekRef: 5 };
 
@@ -71,7 +71,7 @@ test("clusters of other metrics: by time or plain mean, not the pace weighting",
 
 test("parseRuns reads temperature, ground contact and Leistungszustand", () => {
   const sports = { run: { one: "Lauf" } };
-  const [r] = parseRuns({ runs: [{ id: "1", sport: "run", start: "2026-11-10T07:00:00", avg_hr: 140, pace_min_km: 5.5, temp_min: -1, temp_max: 7, gct_ms: 250, pc: 2.5, pc_end: -1 }] }, sports, true);
+  const [r] = parseRuns({ runs: [{ id: "1", sport: "run", start: "2026-11-10T07:00:00", avg_hr: 140, pace_min_km: 5.5, temp_min: -1, temp_max: 7, air: 3, gct_ms: 250, pc: 2.5, pc_end: -1 }] }, sports, true);
   assert.equal(r.temp, 3);
   assert.equal(r.gct, 250);
   assert.equal(r.pc, 2.5);
@@ -106,4 +106,24 @@ test("stores from before temperature and ground contact get one full sync", () =
   assert.equal(needsFullSync({ complete: true }), true); // synced before the new fields
   assert.equal(needsFullSync(normalizeData(Object.assign(emptyData(), { complete: true }))), true); // as read back from storage
   assert.equal(needsFullSync({ complete: true, fields: FIELDS }), false);
+});
+
+test("temperature: weather data for runs and rides, the watch only in open water; shown in whole degrees", () => {
+  const sports = { run: { one: "Lauf" }, swim: { one: "Schwimmen" } };
+  const base = { start: "2026-11-10T07:00:00", avg_hr: 140, pace_min_km: 5.5, pace_min_100m: 2, temp_min: 20, temp_max: 24 };
+  const [run, swim, cold] = parseRuns({ runs: [{ id: "1", sport: "run", ...base }, { id: "2", sport: "swim", ...base }, { id: "3", sport: "run", ...base, air: 0 }] }, sports, true);
+  assert.equal(run.temp, null);
+  assert.equal(swim.temp, 22);
+  assert.equal(cold.temp, 0);
+  assert.equal(M.info("temp", "run", RUN).fmt(12.6), "13");
+});
+
+test("missing air temperatures: one place at a time, the newest activity's first; full syncs keep them", () => {
+  const run = (id, day, place, more) => ({ id, start: `2026-11-${day}T07:00:00`, place, ...more });
+  const runs = [run("1", "01", [50.9, 7]), run("2", "02", [48.1, 11.6]), run("3", "03", [50.9, 7]), run("4", "04", undefined), run("5", "05", [48.1, 11.6], { air: 0 })];
+  assert.deepEqual(airMissing(runs, new Set(), 50).map((r) => r.id), ["3", "1"]);
+  assert.deepEqual(airMissing(runs, new Set(), 1).map((r) => r.id), ["3"]);
+  assert.deepEqual(airMissing(runs, new Set(["1", "3"]), 50).map((r) => r.id), ["2"]);
+  assert.deepEqual(airMissing(runs, new Set(["1", "2", "3"]), 50), []);
+  assert.equal(mergeRuns(runs, [run("5", "05", [48.1, 11.6])], true)[0].air, 0);
 });

@@ -358,6 +358,8 @@ _DETAIL_FIELDS = {
     "averageSWOLF": "averageSwolf",  # Garmin's spelling in the details
     "trainingEffect": "aerobicTrainingEffect",
     "activityTrainingLoad": "activityTrainingLoad",
+    "startLatitude": "startLatitude",
+    "startLongitude": "startLongitude",
 }
 
 
@@ -546,6 +548,27 @@ def zone_seconds(item: dict) -> list[float] | None:
     return secs if sum(secs) > 0 else None
 
 
+# Start places leave the server only rounded (0.1 degrees, about 10 km): enough for the weather,
+# which is no finer itself, and no hint to the person's address.
+PLACE_DECIMALS = 1
+_INDOOR = ("indoor", "treadmill", "virtual", "lap_swimming")
+
+
+def rough_place(item: dict) -> list[float] | None:
+    """[lat, lon] of an outdoor activity's start, rounded; None indoors and without GPS."""
+    act_type = item.get("activityType")
+    type_key = act_type.get("typeKey") if isinstance(act_type, dict) else None
+    if isinstance(type_key, str) and any(word in type_key.lower() for word in _INDOOR):
+        return None
+    place = []
+    for field, limit in (("startLatitude", 90), ("startLongitude", 180)):
+        value = item.get(field)
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not -limit <= value <= limit:
+            return None
+        place.append(round(float(value), PLACE_DECIMALS))
+    return place if any(place) else None  # 0/0: no GPS fix
+
+
 def activity_from_item(item: dict, sport: str = "run") -> dict | None:
     """Map one activity-search item to the shape the browser stores.
 
@@ -586,6 +609,11 @@ def activity_from_item(item: dict, sport: str = "run") -> dict | None:
         value = item.get(field)
         if isinstance(value, (int, float)) and not isinstance(value, bool) and -40 <= value <= 60:
             out[key] = round(float(value), 1)
+    # Runs and rides get the air temperature from weather data (weather.py); in open water the
+    # watch measures the water, which matters more there.
+    place = rough_place(item) if sport != "swim" else None
+    if place:
+        out["place"] = place
     zones = zone_seconds(item)
     if zones:
         out["zone_s"] = zones

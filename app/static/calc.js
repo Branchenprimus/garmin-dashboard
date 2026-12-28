@@ -153,11 +153,12 @@
           power: optionalNumber(r.power_w),
           swolf: optionalNumber(r.swolf),
           gct: optionalNumber(r.gct_ms),
-          // Watch sensor (warmed by the wrist); the mean of min and max stands for the activity.
-          tempMin: optionalNumber(r.temp_min),
-          tempMax: optionalNumber(r.temp_max),
-          temp: Number.isFinite(Number(r.temp_min)) && Number.isFinite(Number(r.temp_max)) && r.temp_min != null && r.temp_max != null
-            ? (Number(r.temp_min) + Number(r.temp_max)) / 2 : null,
+          // Air temperature at place and time from weather data (runs, rides); in open water the
+          // watch's own sensor (mean of min and max), which measures the water there.
+          temp: sport === "swim"
+            ? (r.temp_min != null && r.temp_max != null && Number.isFinite(Number(r.temp_min)) && Number.isFinite(Number(r.temp_max))
+              ? (Number(r.temp_min) + Number(r.temp_max)) / 2 : null)
+            : optionalNumber(r.air),
           // Garmin's Leistungszustand (runs; fetched per activity from its details).
           pc: optionalNumber(r.pc),
           pcEnd: optionalNumber(r.pc_end),
