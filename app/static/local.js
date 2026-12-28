@@ -32,12 +32,25 @@
   // New fields the server reads from Garmin's activity list. A store from before gets one full
   // sync (its data stays shown and the Leistungszustand stays; see mergeRuns) instead of being
   // emptied like a DATA_VERSION change. 2: temperature and ground contact time.
-  const FIELDS = 4; // 3: activity type, race flag and multisport race id (race prediction); 4: race parts whose ids only the race's details list
+  const FIELDS = 5; // 5: rough start place for the weather; 3: activity type, race flag and multisport race id (race prediction); 4: race parts whose ids only the race's details list
 
   // Full sync: never done, or the stored activities lack fields added since (incremental syncs
   // only fetch the last days, so older activities would never get them).
   function needsFullSync(data) {
     return !data || !data.complete || (Number(data.fields) || 1) < FIELDS;
+  }
+
+  // Next activities without an air temperature that have a place (outdoor runs and rides), one
+  // place at a time and in time order, so one call needs few weather requests; the place of the
+  // newest activity first. skip: ids already asked for in this session without a result.
+  function airMissing(runs, skip, limit) {
+    const open = (runs || []).filter((r) => isRun(r) && Array.isArray(r.place) && !Number.isFinite(r.air) && !(skip && skip.has(r.id)));
+    if (!open.length) return [];
+    const newest = open.reduce((a, b) => (b.start > a.start ? b : a));
+    return open
+      .filter((r) => r.place.join() === newest.place.join())
+      .sort((a, b) => (a.start < b.start ? 1 : -1))
+      .slice(0, limit);
   }
 
   function validMaxHr(value) {
@@ -81,8 +94,9 @@
     return r && typeof r === "object" && typeof r.id === "string" && typeof r.start === "string";
   }
 
-  // Fetched per activity after the sync (Leistungszustand; pc_none: Garmin has none).
-  const DETAIL_KEYS = ["pc", "pc_end", "pc_none"];
+  // Fetched per activity after the sync (Leistungszustand; pc_none: Garmin has none; air: air
+  // temperature from weather data).
+  const DETAIL_KEYS = ["pc", "pc_end", "pc_none", "air"];
 
   // A full sync replaces everything (runs deleted in Garmin disappear); otherwise merge by id.
   function mergeRuns(existing, incoming, full) {
@@ -221,7 +235,7 @@
   const api = {
     INTERVALS, ZONE_PCT, MAX_HR_RANGE, DEFAULT_SETTINGS, SPORTS, DATA_VERSION,
     validMaxHr, zonesFromMax, normalizeSettings, effectiveZones, mergeRuns, syncSince, isDue, keyHint,
-    emptyData, normalizeData, load, save, remove, needsFullSync, FIELDS,
+    emptyData, normalizeData, load, save, remove, needsFullSync, FIELDS, airMissing,
     UNITS, normalizeUnits, PERSONAL, MAX_ACCOUNTS, ALIAS_MAX, cleanAlias, personalOf, normalizeAccounts, serializeAccounts, newAccountId, accountSettings,
   };
   if (typeof module === "object" && module.exports) {

@@ -74,7 +74,7 @@ holt die Daten direkt (`GET`, `Authorization: Bearer <token>`), dieser Server si
 | Farbbalken oben | Farbskala der Ø Herzfrequenz und zugleich HF-Filter (zwei Griffe) |
 | km-Farbskalen (Wochen-km … Jahres-km) | nur in voller Größe; passt sie nicht in eine Zeile, wird sie ausgeblendet |
 | Legende | Garmin-HF-Zonen ein-/ausblenden. Jede Zone hat einen eigenen Farbverlauf: Die Punktfarbe zeigt, wie hoch die Ø HF innerhalb der Zone liegt |
-| Linke Leiste „Kennzahl“ | Was die Y-Achse zeigt: Pace/Tempo (oben), HF, Schrittlänge, Kadenz, Leistung, Relative Leistung (Garmins Leistungszustand), Bodenkontaktzeit, SWOLF, Distanz, Dauer, Höhenmeter, Temperatur (Uhrsensor), Trainingsbelastung, je nach Sportart. Klick: nur diese Kennzahl; Umschalt+Klick (Touch: lange drücken): weitere dazu oder weg, bis zu 4 Spuren untereinander mit gemeinsamer Zeitachse. Triathlon: eine Kennzahl für alle drei Sportarten. Knöpfe ohne Werte sind ausgegraut. Gespeichert je Sportart; „Entwicklung“ zeigt die gewählten Kennzahlen oben unter „Im Diagramm“ |
+| Linke Leiste „Kennzahl“ | Was die Y-Achse zeigt: Pace/Tempo (oben), HF, Schrittlänge, Kadenz, Leistung, Relative Leistung (Garmins Leistungszustand), Bodenkontaktzeit, SWOLF, Distanz, Dauer, Höhenmeter, Temperatur (Laufen/Rad: Luft laut Wetterdaten, Freiwasser: Uhrsensor), Trainingsbelastung, je nach Sportart. Klick: nur diese Kennzahl; Umschalt+Klick (Touch: lange drücken): weitere dazu oder weg, bis zu 4 Spuren untereinander mit gemeinsamer Zeitachse. Triathlon: eine Kennzahl für alle drei Sportarten. Knöpfe ohne Werte sind ausgegraut. Gespeichert je Sportart; „Entwicklung“ zeigt die gewählten Kennzahlen oben unter „Im Diagramm“ |
 | Rechte Leiste | 10 Cluster-Stufen (1, 2, 3, 4, 5, 6, 8, 10, 15, 20) als Mini-Grafik mit *n* Punkten; Klick auf Stufe *n* fasst je *n* zeitlich aufeinanderfolgende Aktivitäten **innerhalb einer HF-Zone** zusammen. Tastatur: 1–9 und 0 wählen die Stufen der Reihe nach (1→1 … 6→6, 7→8, 8→10, 9→15, 0→20) |
 | Analyse (unter den Cluster-Stufen) | **Linien** (N): Verbindungslinien an/aus, Standard an. **= HF** (gleiche HF, H): Linien und Cluster gruppieren nach gleicher Ø Herzfrequenz statt nach HF-Zone; die Breite einer Gruppe ist darunter wählbar (1, 2, 3, 5, 8, 13, 21 bpm, Standard 5: 140–144, 145–149, …). Unabhängig von „Linien“. Punktfarben, Legende und Zonenfilter bleiben nach HF-Zone, ebenso **Trend** (A). Gilt für alle Sportarten (Körper: nur Linien und Trend), gespeichert im Browser bzw. Konto |
 | Auf eine Linie zeigen | hebt sie mit ihren Punkten hervor, alles andere wird blass (je HF-Zone, bei „= HF“ je HF-Gruppe; alle Sportarten) |
@@ -380,6 +380,11 @@ offizieller Client [`garmin/connect-personal-api-python`](https://github.com/gar
   aus den Aktivitätsdetails (Stream `directPerformanceCondition`, Ø und Endwert); die
   Aktivitätsliste enthält ihn nicht. Der Browser holt ihn nach dem Sync für Läufe ohne
   Wert, neueste zuerst, mit Pausen, und speichert ihn mit dem Lauf.
+- `POST /api/weather {items}` (bis 50 Aktivitäten) liefert die Lufttemperatur je Lauf und
+  Radfahrt aus den historischen Wetterdaten von [Open-Meteo](https://open-meteo.com/) (CC BY 4.0,
+  nicht kommerziell): Mittel über die Dauer aus den Stundenwerten. An Open-Meteo gehen nur der auf
+  0,1° (etwa 10 km) gerundete Startort und ein Zeitraum in Tagen. Der Browser holt fehlende Werte
+  nach dem Sync und speichert sie mit der Aktivität. Indoor und ohne GPS gibt es keinen Wert.
 - `POST /api/garmin/sync {key, since}` holt ein Token, liest je Sportart
   (`activityType` running, cycling, swimming – samt Untertypen wie Trail, Rolle,
   Freiwasser) seitenweise (ohne `since` die ganze Historie, sonst ab der neuesten

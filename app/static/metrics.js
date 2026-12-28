@@ -104,9 +104,10 @@
       step: 10, pad: 5, slowPad: 80, minSpan: 20,
     },
     temp: {
-      label: "Temperatur", short: "Temp.", metric: "Temperatur", unit: "°C", axis: "Temperatur (°C, Uhrsensor)",
-      title: "Temperatur: Mittel aus Min und Max des Uhrsensors (am Handgelenk oft etwas zu warm)",
-      get: (r) => finite(r.temp), fmt: f1, axisFmt: f0, inverse: false, weight: "mean", relative: false,
+      label: "Temperatur", short: "Temp.", metric: "Temperatur", unit: "°C", axis: "Lufttemperatur (°C)",
+      axisBy: { run: "Lufttemperatur (°C)", bike: "Lufttemperatur (°C)", swim: "Wassertemperatur (°C, Uhrsensor)", tri: "Temperatur (°C)" },
+      title: "Temperatur: Laufen und Rad Luft laut Wetterdaten von Open-Meteo (Ort und Uhrzeit), Freiwasser laut Uhr",
+      get: (r) => finite(r.temp), fmt: f0, axisFmt: f0, inverse: false, weight: "mean", relative: false,
       step: 1, pad: 1, slowPad: 5, minSpan: 3,
     },
     load: {

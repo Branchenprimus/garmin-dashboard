@@ -92,6 +92,8 @@ def _add_metric_extras(items: list[dict]) -> None:
             low = season + rng.gauss(0, 3) + (6 if sport == "swim" else 0)
             item["temp_min"] = round(low, 1)
             item["temp_max"] = round(low + rng.uniform(4, 11), 1)
+            if sport != "swim" and item["name"] != "Rolle locker":
+                item["air"] = round(low, 1)  # the watch reads a few degrees above the air
         if sport == "run":
             item["power_w"] = round(250 + 70 * intensity + rng.gauss(0, 10))
             item["gct_ms"] = round(265 - 30 * intensity + rng.gauss(0, 6))

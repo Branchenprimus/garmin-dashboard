@@ -666,9 +666,7 @@
           ? ` <span>(${useGap() ? "real" : "höhenbereinigt"} ${fmtPace(other)})</span>` : "";
         line = `<span>${s.metric} <b>${s.fmt(r.pace)}</b>${unit}${real}</span>`;
       } else {
-        const extra = metric === "temp" && Number.isFinite(r.tempMin) && Number.isFinite(r.tempMax)
-          ? ` <span>(${s.fmt(r.tempMin)} bis ${s.fmt(r.tempMax)}, Uhrsensor)</span>`
-          : metric === "pc" && Number.isFinite(r.pcEnd) ? ` <span>(am Ende ${s.fmt(r.pcEnd)})</span>` : "";
+        const extra = metric === "pc" && Number.isFinite(r.pcEnd) ? ` <span>(am Ende ${s.fmt(r.pcEnd)})</span>` : "";
         line = `<span>${s.metric} <b>${s.fmt(r.pace)}</b>${unit}${extra}</span>`
           + `<span>${own.metric} <b>${own.fmt(base.pace)}</b> ${own.unit}</span>`;
       }
@@ -2080,6 +2078,7 @@
       showData();
       checkAutoSync();
       loadPerformance();
+      loadAir();
       if (store.data.runs.length) loadPredictions();
     });
   }
@@ -2392,7 +2391,7 @@
     notify();
     if (store.data === data) showData();
     else checkAutoSync(); // the account now shown may be due as well
-    if (result.ok) { loadPredictions(); loadPerformance(); }
+    if (result.ok) { loadPredictions(); loadPerformance(); loadAir(); }
     return result;
   }
 
@@ -2503,6 +2502,51 @@
       await new Promise((resolve) => setTimeout(resolve, PC_PAUSE_MS));
     }
     pcState.loading = false;
+    if (found && store.data === data) showData();
+    else renderMetricBar();
+  }
+
+  // ---- Air temperature: historical weather for the rough start place and the time of a run or
+  // ride. Fetched once per activity through our server and kept with it in the browser. ----
+
+  const AIR_BATCH = 50; // = the server's limit per call
+  const AIR_PAUSE_MS = 3000;
+  const airState = { loading: false, asked: new Set() };
+
+  async function loadAir() {
+    if (airState.loading || !store.key || store.loading || sync.running) return;
+    const data = store.data;
+    const id = store.active;
+    const key = store.key;
+    let batch = Local.airMissing(data.runs, airState.asked, AIR_BATCH);
+    if (!batch.length) return;
+    airState.loading = true;
+    renderMetricBar();
+    let calls = 0;
+    let found = 0;
+    while (batch.length && store.data === data && store.key === key) {
+      let body;
+      try {
+        body = await postJson("/api/weather", {
+          items: batch.map((r) => ({ id: String(r.id), lat: r.place[0], lon: r.place[1], start: r.start, minutes: Math.min(2880, r.duration_min || 0) })),
+        });
+      } catch (e) {
+        break; // weather service or rate limit: the next sync tries again
+      }
+      const values = (body && body.values) || {};
+      // By id: a sync meanwhile may have replaced the activities.
+      const ids = new Set(batch.map((r) => r.id));
+      for (const r of data.runs) {
+        if (!ids.has(r.id)) continue;
+        if (Number.isFinite(values[r.id])) { r.air = values[r.id]; found += 1; } else airState.asked.add(r.id);
+      }
+      saveData(id, data);
+      calls += 1;
+      if (found && calls % 5 === 0 && store.data === data) showData();
+      batch = Local.airMissing(data.runs, airState.asked, AIR_BATCH);
+      if (batch.length) await new Promise((resolve) => setTimeout(resolve, AIR_PAUSE_MS));
+    }
+    airState.loading = false;
     if (found && store.data === data) showData();
     else renderMetricBar();
   }
@@ -2823,7 +2867,7 @@
     const keys = Metrics.list(sport);
     const shown = new Set(state.metricsShown || ["speed"]);
     const have = state.metricCounts || {};
-    const sig = `${sport}|${keys.map((k) => `${k}:${have[k] > 0 ? 1 : 0}:${shown.has(k) ? 1 : 0}`).join()}|${pcState.loading ? 1 : 0}`;
+    const sig = `${sport}|${keys.map((k) => `${k}:${have[k] > 0 ? 1 : 0}:${shown.has(k) ? 1 : 0}`).join()}|${pcState.loading ? 1 : 0}${airState.loading ? 1 : 0}`;
     if (metricsEl.dataset.sig === sig) return;
     metricsEl.dataset.sig = sig;
     const list = metricsEl.querySelector(".metrics__list");
@@ -2837,9 +2881,9 @@
       btn.setAttribute("aria-pressed", String(shown.has(k)));
       const none = !(have[k] > 0);
       btn.disabled = none;
-      const loading = k === "pc" && none && pcState.loading;
+      const loading = none && (k === "pc" ? pcState.loading && "Garmin" : k === "temp" && airState.loading && "Open-Meteo");
       btn.title = none
-        ? `${b.title}: ${loading ? "wird von Garmin geladen …" : "keine Werte in diesen Aktivitäten"}`
+        ? `${b.title}: ${loading ? `wird von ${loading} geladen …` : "keine Werte in diesen Aktivitäten"}`
         : `${b.title}${combine}`;
       btn.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">${b.icon}</svg><span>${escapeHtml(b.short)}</span>`;
       return btn;

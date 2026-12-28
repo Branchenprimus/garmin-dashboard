@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-from datetime import date
+from datetime import date, datetime
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -18,9 +18,12 @@ from app.access import HEADER, AccessVerifier, verifier_from_env
 from app.accounts import REF, AccountError, AccountStore, Conflict, store_from_env
 from app.config import Settings
 from app.demo_data import DEMO_HR_ZONES, generate_activities, generate_predictions
-from app.garmin import GarminAuthError, GarminClient, GarminError, GarminRateLimited, performance_condition
+from app.garmin import (
+    PLACE_DECIMALS, GarminAuthError, GarminClient, GarminError, GarminRateLimited, performance_condition,
+)
 from app.limits import RateLimiter
 from app.proxy import fetch_predictions, fetch_runs
+from app.weather import WeatherError, temperatures
 
 STATIC_DIR = Path(__file__).parent / "static"
 GATE_HTML = (Path(__file__).parent / "gate.html").read_text(encoding="utf-8")
@@ -69,6 +72,21 @@ class DetailsBody(KeyBody):
     ids: list[str] = Field(min_length=1, max_length=DETAILS_BATCH)
 
 
+WEATHER_BATCH = 50  # activities per weather call
+
+
+class WeatherItem(BaseModel):
+    id: str = Field(min_length=1, max_length=40)
+    lat: float = Field(ge=-90, le=90)
+    lon: float = Field(ge=-180, le=180)
+    start: datetime  # local time, as in the activity
+    minutes: float = Field(ge=0, le=2880)
+
+
+class WeatherBody(BaseModel):
+    items: list[WeatherItem] = Field(min_length=1, max_length=WEATHER_BATCH)
+
+
 def garmin_error(exc: GarminError) -> JSONResponse:
     status = 401 if isinstance(exc, GarminAuthError) else 429 if isinstance(exc, GarminRateLimited) else 502
     if status == 502:
@@ -103,6 +121,7 @@ def create_app(
         accounts = store_from_env()
     anonymous = RateLimiter(limit=60, window=60)  # requests without a login per address
     garmin_calls = RateLimiter(limit=30, window=60)  # Garmin proxy calls per person
+    weather_calls = RateLimiter(limit=30, window=60)  # weather calls per person
 
     app = FastAPI(title="Garmin Dashboard", docs_url=None, redoc_url=None, openapi_url=None)
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
@@ -134,6 +153,8 @@ def create_app(
         request.state.email = email
         request.state.owner = accounts.owner(email)
         if path.startswith("/api/garmin/") and garmin_calls.hit(request.state.owner):
+            return JSONResponse({"error": "Zu viele Anfragen, bitte kurz warten"}, status_code=429)
+        if path == "/api/weather" and weather_calls.hit(request.state.owner):
             return JSONResponse({"error": "Zu viele Anfragen, bitte kurz warten"}, status_code=429)
         return await call_next(request)
 
@@ -278,6 +299,25 @@ def create_app(
         except GarminError as exc:
             return garmin_error(exc)
         return JSONResponse(result)
+
+    @app.post("/api/weather")
+    async def weather(body: WeatherBody) -> JSONResponse:
+        """Air temperature per activity from historical weather data."""
+        # Rounded again here: whatever the browser sends, no exact place reaches the weather service.
+        items = [
+            {"id": i.id, "lat": round(i.lat, PLACE_DECIMALS), "lon": round(i.lon, PLACE_DECIMALS),
+             "start": i.start.replace(tzinfo=None), "minutes": i.minutes}
+            for i in body.items
+        ]
+
+        def run() -> dict:
+            with httpx.Client(timeout=30.0, transport=transport) as http:
+                return temperatures(http, items)
+
+        try:
+            return JSONResponse(await asyncio.to_thread(run))
+        except WeatherError as exc:
+            return JSONResponse({"error": str(exc)}, status_code=502)
 
     @app.get("/robots.txt", include_in_schema=False)
     def robots() -> PlainTextResponse:

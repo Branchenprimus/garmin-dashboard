@@ -326,7 +326,7 @@
           ...(sport === "swim" ? [{ key: "swolf", label: "Ø SWOLF", format: "num0", unit: "", better: "down", delta: "abs", needs: "swolf", hint: "Sekunden plus Züge je Bahn: kleiner ist effizienter", minChange: { abs: 1 }, value: (rs) => mean(rs.map((r) => r.swolf).filter(has)), samples: (rs) => rs.map((r) => r.swolf).filter(has) }] : []),
           // Running power or a power meter on the bike; only when Garmin has it.
           { key: "power", label: "Ø Leistung", format: "num0", unit: "W", better: "up", delta: "pct", needs: "power", minChange: { rel: 0.03 }, value: (rs) => mean(rs.map((r) => r.power).filter(has)), samples: (rs) => rs.map((r) => r.power).filter(has) },
-          { key: "temp", label: "Ø Temperatur", hint: "Uhrsensor, Mittel aus Min und Max (am Handgelenk oft etwas zu warm)", format: "num1", unit: "°C", better: "none", delta: "abs", needs: "temp", minChange: { abs: 1 }, value: (rs) => mean(rs.map((r) => r.temp).filter(has)), samples: (rs) => rs.map((r) => r.temp).filter(has) },
+          { key: "temp", label: "Ø Temperatur", hint: sport === "swim" ? "Wassertemperatur, Uhrsensor" : "Lufttemperatur zu Ort und Uhrzeit, Wetterdaten von Open-Meteo", format: "num0", unit: "°C", better: "none", delta: "abs", needs: "temp", minChange: { abs: 1 }, value: (rs) => mean(rs.map((r) => r.temp).filter(has)), samples: (rs) => rs.map((r) => r.temp).filter(has) },
         ],
       },
     ];
