@@ -354,3 +354,33 @@ test("comparison switched off: none, and comparisonFor agrees with compute", () 
   const c = T2.comparisonFor({ runs, window, sport: "run", now, compare: { mode: "auto" } });
   assert.deepEqual(c.range, res.comparison.range);
 });
+
+test("lineFigures: last third against first third, scatter rule and missing data", () => {
+  const { lineFigures, change } = require("../../app/static/trends.js");
+  const day = 864e5;
+  // 12 runs, unsorted input: faster along the way, the same distance, cadence only on two runs.
+  const runs = Array.from({ length: 12 }, (_, i) => ({
+    t: i * day, pace: 6 - i * 0.05 + (i % 2) * 0.01, distance: 10, duration: 60, hr: 145, stride: 1 + (i % 3) * 0.05, cadence: i > 9 ? 170 : null,
+  })).reverse();
+  const res = lineFigures({ runs, sport: "run", inverse: true, metric: "speed" });
+  assert.equal(res.count, 12);
+  assert.equal(res.part, 4);
+  const by = Object.fromEntries(res.figures.map((f) => [f.key, f]));
+  assert.ok(Math.abs(by.paceAvg.value - (6 - 9.5 * 0.05 + 0.005)) < 1e-9); // the four newest
+  assert.ok(Math.abs(by.paceAvg.prev - (6 - 1.5 * 0.05 + 0.005)) < 1e-9); // the four oldest
+  assert.equal(change(by.paceAvg).good, true);
+  assert.equal(change(by.kmAvg).diff, 0);
+  assert.equal(change(by.stride).level, true); // within the scatter
+  assert.equal(change(by.cadence), null); // a value, but nothing to compare with
+  assert.equal(by.gct, undefined);
+});
+
+test("lineFigures: few activities give values without a change, the plotted metric is listed", () => {
+  const { lineFigures, change } = require("../../app/static/trends.js");
+  const runs = Array.from({ length: 8 }, (_, i) => ({ t: i, pace: 6 - i * 0.1, distance: 10, duration: 60, hr: 140 + i }));
+  const res = lineFigures({ runs, sport: "run", inverse: true, metric: "hr" });
+  assert.equal(res.part, 0);
+  assert.deepEqual(res.figures.map((f) => f.key), ["paceAvg", "kmAvg", "hrAvg"]);
+  assert.ok(res.figures.every((f) => change(f) === null));
+  assert.deepEqual(lineFigures({ runs: [], sport: "swim", inverse: true }).figures, []);
+});
