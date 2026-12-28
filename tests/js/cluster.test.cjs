@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { clusterByTime, filterRuns, hrBands, bandIndex, clusterByBand, weekStart, isoWeek, weeklyVolume } = require("../../app/static/cluster.js");
+const { clusterByTime, filterRuns, hrBands, hrSteps, groupZone, bandIndex, clusterByBand, weekStart, isoWeek, weeklyVolume } = require("../../app/static/cluster.js");
 
 // Deliberately unsorted input; t = day index.
 const runs = [3, 0, 6, 1, 5, 2, 4].map((t) => ({ t, pace: 6 - t * 0.1, hr: 130 + t, distance: 10 }));
@@ -202,4 +202,20 @@ test("volume blocks widen to a given span (sparse sources keep the strips under 
   assert.equal(months.filter((m) => m.runs).length, 1);
   assert.equal(yearlyVolume([], [t(2022, 1, 1), t(2023, 1, 1)]).length, 2);
   assert.deepEqual(yearlyVolume([]), []);
+});
+
+test("HR steps: equal widths from multiples of the width, every HR in exactly one", () => {
+  assert.deepEqual(hrSteps(5, 142, 151).map((b) => b.label), ["140–144", "145–149", "150–154"]);
+  assert.deepEqual(hrSteps(1, 142, 143).map((b) => b.label), ["142", "143"]);
+  for (const w of [1, 2, 3, 5, 8, 13, 21]) {
+    const steps = hrSteps(w, 118, 187);
+    for (let hr = 118; hr <= 187; hr += 0.5) assert.equal(steps.filter((b) => hr >= b.lo && hr < b.hi).length, 1, `${w}: ${hr}`);
+  }
+});
+
+test("a group across two zones takes its mean's zone, or a shown one if that is hidden", () => {
+  const zones = [{ lo: 0, hi: 140 }, { lo: 140, hi: 150 }, { lo: 150, hi: Infinity }];
+  const c = { hr: 145, members: [{ hr: 138 }, { hr: 151 }] };
+  assert.equal(groupZone(c, zones, () => false), 1);
+  assert.equal(groupZone(c, zones, (z) => z === 1), 2); // 151 is closer to 145 than 138
 });

@@ -649,6 +649,7 @@
     const bands = lane ? state.laneBands[lane.key] : state.bands;
     const band = bands[c.band];
     const zone = band ? `<span><svg class="tt__zone" aria-hidden="true"><rect width="100%" height="100%" fill="${pointColor(bands, c.band, c.hr)}"/></svg>${escapeHtml(bandName(band))}</span>` : "";
+    const step = c.hrStep ? `<span>HF-Gruppe ${c.hrStep} bpm</span>` : "";
     const s = lane ? lane.info : sp();
     const metric = lane ? lane.metric : selectedMetrics()[0];
     const unit = s.unit ? ` ${s.unit}` : "";
@@ -673,13 +674,13 @@
       }
       return `<div class="tt"><strong>${escapeHtml(dayFormat.format(r.t))}</strong>`
         + `<span>${escapeHtml(r.name)}</span>${line}`
-        + (metric === "hr" ? "" : `<span>Ø HF <b>${Math.round(r.hr)}</b> bpm</span>`) + zone
+        + (metric === "hr" ? "" : `<span>Ø HF <b>${Math.round(r.hr)}</b> bpm</span>`) + zone + step
         + `<span>${number1.format(r.distance)} km</span>${clickHint(1)}</div>`;
     }
     const many = lane ? SPORTS[lane.sport].many : s.many;
     return `<div class="tt"><strong>${c.n} ${many} · ${shortDate.format(c.tMin)} – ${shortDate.format(c.tMax)}</strong>`
       + `<span>Ø ${s.metric.replace(/^Ø /, "")} <b>${s.fmt(c.pace)}</b>${unit} (${s.fmt(c.paceMin)}–${s.fmt(c.paceMax)})</span>`
-      + (metric === "hr" ? "" : `<span>Ø HF <b>${Math.round(c.hr)}</b> bpm (${Math.round(c.hrMin)}–${Math.round(c.hrMax)})</span>`) + zone
+      + (metric === "hr" ? "" : `<span>Ø HF <b>${Math.round(c.hr)}</b> bpm (${Math.round(c.hrMin)}–${Math.round(c.hrMax)})</span>`) + zone + step
       + `<span>Ø ${number1.format(c.distance)} km je ${s.one} · ${number1.format(c.totalDistance)} km gesamt</span>${clickHint(c.n)}</div>`;
   }
 
@@ -1268,6 +1269,58 @@
     return { t: base.t, hr: base.hr, pace: lanes[state.lanes[0].key], lanes };
   }
 
+  // Points and lines group by HR zone, or ("Gleiche HF") by steps of analysis.hrWidth bpm.
+  function byHr() {
+    return analysis.hr && !isBody();
+  }
+
+  // A line needs at least two points; it connects all points of its group in time, across any
+  // gap (Jan: always connected, however far apart). "Linien" off: no lines.
+  function linePoints(points) {
+    return analysis.lines && points.length > 1 ? points.map((v) => [v[0], v[1]]) : [];
+  }
+
+  // "Gleiche HF": groups activities in time per HR step. The points stay in the series of their
+  // zone (colour, legend and zone filter as before); each step has a line of its own, coloured
+  // by the mean HR of its points. runs: only activities of shown zones.
+  function hrGroupSeries(runs, zones, opts, { prefix, zoneKey, isHidden, axis, extra }) {
+    const steps = RunCluster.hrSteps(analysis.hrWidth, state.bounds.hr[0], state.bounds.hr[1]);
+    const byZone = zones.map(() => []);
+    const lines = [];
+    RunCluster.clusterByBand(runs, steps, state.group, opts).forEach((clusters, i) => {
+      const points = clusters.map((c) => {
+        const z = RunCluster.groupZone(c, zones, isHidden);
+        Object.assign(c, { band: z, hrStep: steps[i].label }, extra);
+        state.clusters.push(c);
+        const point = [c.t, c.pace, c.n, c.hr, state.clusters.length - 1, z];
+        byZone[z].push(point);
+        return point;
+      });
+      const data = linePoints(points);
+      if (!data.length) return;
+      const hr = clusters.reduce((sum, c) => sum + c.hr, 0) / clusters.length;
+      const color = pointColor(zones, Math.max(0, RunCluster.bandIndex(hr, zones)), hr);
+      lines.push({
+        id: `hrline-${prefix}${steps[i].key}`, type: "line", data, z: 2, silent: true, symbol: "none", color,
+        xAxisIndex: axis, yAxisIndex: axis, lineStyle: { color, width: 1.75, opacity: 0.85 }, emphasis: { disabled: true },
+      });
+    });
+    return zones.flatMap((_, z) => [{ id: `pts-${zoneKey(z)}`, data: byZone[z] }, { id: `line-${zoneKey(z)}`, data: [] }]).concat(lines);
+  }
+
+  // Empties the HR step lines of the previous draw that this one no longer has.
+  let hrLineIds = [];
+  function dropHrLines(series) {
+    const ids = series.filter((s) => s.id.startsWith("hrline-")).map((s) => s.id);
+    for (const id of hrLineIds) if (!ids.includes(id)) series.push({ id, type: "line", data: [] });
+    hrLineIds = ids;
+  }
+
+  // HR step lines for the export: they are not part of seriesDefs().
+  function exportHrLines() {
+    return state.series.filter((s) => s.id.startsWith("hrline-") && s.data.length);
+  }
+
   // Lanes: per sport its activities in the zones not filtered out, grouped in time per zone.
   function recomputeTri() {
     state.clusters = [];
@@ -1279,7 +1332,14 @@
       const runs = state.laneRuns[li].filter((r) => inPaceBounds(r) && (lane.sport === BODY || !state.zonesOff.has(RunCluster.bandIndex(r.hr, bands))));
       state.filtered.push(...runs);
       series.push({ id: `context-${k}`, data: state.group > 1 ? runs.map((r) => [r.t, r.pace]) : [] });
-      const perBand = RunCluster.clusterByBand(runs, bands, state.group, { inverse: lane.info.inverse, weight: Metrics.weight(lane.metric, lane.sport) });
+      const opts = { inverse: lane.info.inverse, weight: Metrics.weight(lane.metric, lane.sport) };
+      if (byHr() && lane.sport !== BODY) {
+        series.push(...hrGroupSeries(runs, bands, opts, {
+          prefix: `${k}-`, zoneKey: (z) => `${k}-z${z}`, isHidden: (z) => state.zonesOff.has(z), axis: li, extra: { lane: li },
+        }));
+        return;
+      }
+      const perBand = RunCluster.clusterByBand(runs, bands, state.group, opts);
       perBand.forEach((clusters, z) => {
         const points = clusters.map((c) => {
           c.band = z;
@@ -1288,9 +1348,10 @@
           return [c.t, c.pace, c.n, c.hr, state.clusters.length - 1, z];
         });
         series.push({ id: `pts-${k}-z${z}`, data: points });
-        series.push({ id: `line-${k}-z${z}`, data: points.length > 1 ? points.map((v) => [v[0], v[1]]) : [] });
+        series.push({ id: `line-${k}-z${z}`, data: linePoints(points) });
       });
     });
+    dropHrLines(series);
     state.series = series;
     state.legend = [];
     chart.setOption({ series }, { silent: true });
@@ -1498,6 +1559,7 @@
   function recompute() {
     state.dataFrame = 0;
     syncLevels();
+    renderAnalysisButtons();
     if (isLanes()) {
       recomputeTri();
       updateStats();
@@ -1506,11 +1568,19 @@
     const hr = hrRange();
     state.filtered = state.plotRuns.filter((r) => (isBody() || (r.hr >= hr[0] && r.hr <= hr[1])) && inPaceBounds(r));
 
-    const perBand = RunCluster.clusterByBand(state.filtered, state.bands, state.group, { inverse: sp().inverse, weight: Metrics.weight(selectedMetrics()[0], state.sport) });
+    const opts = { inverse: sp().inverse, weight: Metrics.weight(selectedMetrics()[0], state.sport) };
     state.clusters = [];
     const series = [{ id: "context", data: state.group > 1 ? state.filtered.map((r) => [r.t, r.pace]) : [] }];
     const legend = [];
-    perBand.forEach((clusters, b) => {
+    if (byHr()) {
+      const isHidden = (z) => state.hiddenBands.has(state.bands[z].key);
+      const zoneOf = (r) => RunCluster.bandIndex(r.hr, state.bands);
+      const present = new Set(state.filtered.map(zoneOf));
+      const shown = state.filtered.filter((r) => zoneOf(r) >= 0 && !isHidden(zoneOf(r)));
+      series.push(...hrGroupSeries(shown, state.bands, opts, { prefix: "", zoneKey: (z) => state.bands[z].key, isHidden, axis: 0 }));
+      // Hidden zones keep their legend entry, so they can be switched on again.
+      state.bands.forEach((band, z) => { if (present.has(z)) legend.push(bandName(band)); });
+    } else RunCluster.clusterByBand(state.filtered, state.bands, state.group, opts).forEach((clusters, b) => {
       const band = state.bands[b];
       const points = clusters.map((c) => {
         c.band = b;
@@ -1518,11 +1588,10 @@
         return [c.t, c.pace, c.n, c.hr, state.clusters.length - 1];
       });
       series.push({ id: `pts-${band.key}`, data: points });
-      // A line needs at least two points; it connects all of the band's points in time, across
-      // any gap (Jan: always connected, however far apart).
-      series.push({ id: `line-${band.key}`, data: points.length > 1 ? points.map((v) => [v[0], v[1]]) : [] });
+      series.push({ id: `line-${band.key}`, data: linePoints(points) });
       if (points.length && band.key !== BODY_BAND.key) legend.push(bandName(band));
     });
+    dropHrLines(series);
     state.series = series;
     state.legend = legend;
     const l = layout();
@@ -1651,6 +1720,7 @@
       if (on === false) state.hiddenBands.add(band.key);
       else if (on === true) state.hiddenBands.delete(band.key);
     }
+    if (byHr()) scheduleRecompute(); // HR steps span zones: group again without the hidden ones
     updateAnalysis();
     fitY();
     scheduleStats();
@@ -3184,33 +3254,64 @@
     e.stopPropagation();
   }, { capture: true, passive: false });
 
-  // ---- Analysis: one "Trend" button under the cluster levels (global, saved) ----
+  // ---- Analysis: "Linien", "Gleiche HF" and "Trend" under the cluster levels (global, saved) ----
+  // Linien: the lines between the points on/off. Gleiche HF: points, clusters and lines group by
+  // HR steps (width: Fibonacci) instead of zones; independent of Linien. Trend, always per zone:
   // A straight line per HR band through the window (Theil-Sen, robust), carried on past the
   // window's end by up to FORECAST_DAYS (dashed, as far as the plot reaches), labelled with its
   // change per month right after the window. On/off only adds or removes lines: axis and view stay.
 
   const FORECAST_DAYS = 91;
-  const analysis = { trend: Boolean((Local.load("analysis") || {}).trend) };
+  const analysis = RunView.normalizeAnalysis(Local.load("analysis"));
   const anaButtons = [...document.querySelectorAll("#analysis [data-ana]")];
+  const hrWidthBox = document.getElementById("hr-width");
+  const hrWidthSelect = hrWidthBox.querySelector("select");
   let anaIds = new Set();
   let anaKey = "";
 
   function renderAnalysisButtons() {
+    const width = `${analysis.hrWidth} bpm`;
+    const titles = {
+      lines: analysis.lines
+        ? "Linien an: verbindet die Punkte je Gruppe. Klick: aus (Taste N)"
+        : "Linien: verbindet die Punkte je Gruppe (Taste N)",
+      hr: analysis.hr
+        ? `Gleiche HF an: Linien und Cluster in Schritten von ${width}. Klick: zurück zu HF-Zonen (Taste H)`
+        : "Gleiche HF: Linien und Cluster nach gleicher Ø Herzfrequenz statt nach HF-Zone (Taste H)",
+      trend: analysis.trend
+        ? "Trend an: gerade Linie je HF-Zone durch den Entwicklungszeitraum, gestrichelt fortgeführt. Klick: aus (Taste A)"
+        : "Trend: gerade Linie je HF-Zone durch den Entwicklungszeitraum (robuste Regression), gestrichelt fortgeführt (Taste A)",
+    };
     for (const b of anaButtons) {
-      b.setAttribute("aria-pressed", String(analysis.trend));
-      b.title = analysis.trend
-        ? "Trend an: gerade Linie je HF-Zone durch den Entwicklungszeitraum, gestrichelt fortgeführt. Klick: aus"
-        : "Trend: gerade Linie je HF-Zone durch den Entwicklungszeitraum (robuste Regression), gestrichelt fortgeführt";
+      const k = b.dataset.ana;
+      b.setAttribute("aria-pressed", String(analysis[k]));
+      b.title = titles[k];
+      if (k === "hr") b.hidden = isBody(); // body data has no heart rate
     }
+    hrWidthBox.hidden = isBody() || !analysis.hr;
+    hrWidthBox.querySelector("span").textContent = width;
+    hrWidthSelect.value = String(analysis.hrWidth);
   }
+
+  function analysisChanged(regroup) {
+    Local.save("analysis", analysis);
+    renderAnalysisButtons();
+    if (regroup) { if (state.bounds) scheduleRecompute(); return; }
+    anaKey = "";
+    updateAnalysis();
+  }
+
+  hrWidthSelect.replaceChildren(...RunView.HR_WIDTHS.map((w) => new Option(`${w} bpm`, String(w))));
+  hrWidthSelect.addEventListener("change", () => {
+    analysis.hrWidth = Number(hrWidthSelect.value);
+    analysisChanged(true);
+  });
 
   for (const b of anaButtons) {
     b.addEventListener("click", () => {
-      analysis.trend = !analysis.trend;
-      Local.save("analysis", analysis);
-      renderAnalysisButtons();
-      anaKey = "";
-      updateAnalysis();
+      const k = b.dataset.ana;
+      analysis[k] = !analysis[k];
+      analysisChanged(k !== "trend");
     });
   }
 
@@ -4040,6 +4141,7 @@
     if (isLanes() && state.zonesOff.size) {
       parts.push(`HF-Zonen ${ZONE_NAMES.filter((_, i) => !state.zonesOff.has(i)).join(", ")}`);
     } else if (!isLanes() && state.hrRange) parts.push(`HF ${Math.round(hr[0])}–${Math.round(hr[1])}`);
+    if (byHr()) parts.push(`gleiche HF (${analysis.hrWidth} bpm)`);
     if (state.group > 1) parts.push(`${state.group} ${s.many} je Punkt`);
     return parts.join(" · ");
   }
@@ -4090,7 +4192,7 @@
     }
     const data = new Map(state.series.map((x) => [x.id, x.data]));
     for (const x of stripData()) data.set(x.id, x.data);
-    opt.series = opt.series.map((x) => Object.assign({}, x, { data: data.get(x.id) || [], silent: true }));
+    opt.series = opt.series.map((x) => Object.assign({}, x, { data: data.get(x.id) || [], silent: true })).concat(exportHrLines());
     opt.graphic = state.volumeRef ? exportVolumeKeys(right) : [];
     return opt;
   }
@@ -4143,7 +4245,7 @@
     }
     const data = new Map(state.series.map((x) => [x.id, x.data]));
     for (const x of stripData()) data.set(x.id, x.data);
-    opt.series = opt.series.map((x) => Object.assign({}, x, { data: data.get(x.id) || [], silent: true }));
+    opt.series = opt.series.map((x) => Object.assign({}, x, { data: data.get(x.id) || [], silent: true })).concat(exportHrLines());
     // Metric lanes: the km keys as in one plot; triathlon: a sport key (strip colours) bottom right.
     if (!isTri()) {
       opt.graphic = graphic.concat(state.volumeRef ? exportVolumeKeys(right) : []);
