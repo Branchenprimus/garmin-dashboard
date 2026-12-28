@@ -221,7 +221,7 @@
   // pointer wins over any line crossing it; otherwise the closest line within `tolerance`.
   function lineAt(lines, x, y, tolerance) {
     let best = null;
-    let bestD = Infinity;
+    let bestD = Infinity; // negative: inside a point
     for (const { id, pts } of lines) {
       for (const p of pts) {
         const d = Math.hypot(x - p[0], y - p[1]) - p[2];
@@ -232,7 +232,7 @@
         if (d <= tolerance && d < bestD) { best = id; bestD = d; }
       }
     }
-    return best;
+    return best == null ? null : { id: best, onPoint: bestD < 0 };
   }
 
   function hexToRgb(hex) {
@@ -464,6 +464,20 @@
         return `${sign}${v}${unit ? ` ${unit}` : ""}`;
       }
     }
+  }
+
+  // How a change is marked everywhere: arrow, text and class. Pace: the arrow points up when
+  // faster, like the chart (faster on top). Within the usual scatter: "≈" and no colour.
+  function changeMark(f, c, info) {
+    const text = changeText(f, c, info);
+    const same = text === "unverändert";
+    const up = f.format === "metric" && info.inverse ? c.diff < 0 : c.diff > 0;
+    return {
+      text,
+      arrow: same ? "=" : c.level ? "≈" : up ? "▲" : "▼",
+      cls: !same && c.good === true ? "is-good" : !same && c.good === false ? "is-bad" : "is-neutral",
+      scatter: Boolean(c.level) && !same,
+    };
   }
 
   // Bin [start, end) as "01.12." or "01.12.–07.12.".
@@ -823,7 +837,7 @@
     DAY, MONTHS, fmtPace, windowValues, pctOf, quantile, stripRef, yearRef, computeBounds, rebaseWindow,
     pickPace, optionalNumber, parseRuns, outliers, stripRows, symbolSize, lineAt, hexToRgb, rampAt, hueRamp, zoneRamps, zonePos, volumeColor,
     shiftUnit, blockRange, presetEnd, canStep, quarterName, blockLabel, blockLabelShort,
-    show, changeText, binText, hoverText, lanes, sportHours, hoursText, monthTicks, pillLayout, rangeText, weeksText, spanText, viewRange, axisRange, FUTURE_PAD, followView, keepVisible, theilSen, rollingMedian, slopeText, median, fitRange, fitTrend, forecast, zoomBar, wholeBar, shiftBar,
+    show, changeText, changeMark, binText, hoverText, lanes, sportHours, hoursText, monthTicks, pillLayout, rangeText, weeksText, spanText, viewRange, axisRange, FUTURE_PAD, followView, keepVisible, theilSen, rollingMedian, slopeText, median, fitRange, fitTrend, forecast, zoomBar, wholeBar, shiftBar,
   };
   if (typeof module === "object" && module.exports) {
     module.exports = api;

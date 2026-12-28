@@ -33,7 +33,7 @@
   const JUMP_TEXT = { qoq: "die letzten 3 Monate", mom: "den letzten Monat", wow: "die letzten 7 Tage" };
   const MODES = ["auto", "base", "prev", "yoy", "qoq", "mom", "wow", "custom"];
   // Formats and change texts: calc.js (unit tested).
-  const { show, changeText, hoverText } = Calc;
+  const { show, changeMark, hoverText } = Calc;
   let sportInfo = null; // SPORTS of the app (per-sport figures in triathlon), set per render
 
   // Sparkline: higher always means better (pace-like figures are flipped). Weeks without a value
@@ -314,14 +314,10 @@
     let rest = "";
     let scatter = false;
     if (c) {
-      const text = changeText(f, c, info);
-      // Pace: the arrow points up when faster, like the chart (faster on top).
-      const up = f.format === "metric" && info.inverse ? c.diff < 0 : c.diff > 0;
-      // Within the usual scatter: the size is shown, but "≈" and no colour (not a real change).
-      const arrow = text === "unverändert" ? "=" : c.level ? "≈" : up ? "▲" : "▼";
-      if (text !== "unverändert") cls = c.good === true ? "is-good" : c.good === false ? "is-bad" : "is-neutral";
-      strong = `${arrow} ${text}`;
-      if (c.level && text !== "unverändert") scatter = true;
+      const mark = changeMark(f, c, info);
+      cls = mark.cls;
+      strong = `${mark.arrow} ${mark.text}`;
+      scatter = mark.scatter;
     }
     if (f.prev != null) {
       const [pv, pu] = show(f, f.prev, info);

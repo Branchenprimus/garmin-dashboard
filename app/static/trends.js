@@ -772,7 +772,41 @@
     return { diff, rel, level, good };
   }
 
-  const api = { compute, comparisonFor, binsFor, change, chooseComparison, earlierAvailable, calendarBlock, EARLIER, KIND_UNIT, shiftMonths, shiftDays, pieces, significant, efficiencyBand, streak, longestBreak, weekStart, intensity, LEVELS, mix, MIX };
+  // Hovered line in the main chart: what its activities look like now and what changed along it.
+  // The first third of the activities against the last third (at least MIN_COUNT each; fewer: only
+  // the values, no change), with the figures, weighting and "more than the usual scatter" rule of
+  // "Entwicklung". Figures without data are left out.
+  const LINE_FIGURES = {
+    run: ["paceAvg", "kmAvg", "cadence", "stride", "gct"],
+    bike: ["paceAvg", "kmAvg", "cadence", "power"],
+    swim: ["paceAvg", "kmAvg", "swolf"],
+    body: ["weightAvg", "bodyFatAvg", "kcalAvg", "proteinAvg"],
+  };
+  // The figure of a metric of the left bar, so the plotted one is always listed.
+  const METRIC_FIGURE = { hr: "hrAvg", power: "power", pc: "pc", temp: "temp", duration: "durationAvg", elevation: "climbPerKm", carbs: "carbsAvg", fat: "fatAvg" };
+
+  function lineFigures({ runs, sport, inverse, metric }) {
+    const rs = runs.slice().sort((a, b) => a.t - b.t);
+    const n = Math.floor(rs.length / 3);
+    const part = n >= MIN_COUNT ? n : 0;
+    const first = part ? rs.slice(0, part) : [];
+    const last = part ? rs.slice(-part) : rs;
+    const all = definitions(sport, inverse, null, false, null).flatMap((g) => g.figures);
+    const extra = METRIC_FIGURE[metric];
+    const keys = LINE_FIGURES[sport].concat(extra && !LINE_FIGURES[sport].includes(extra) ? [extra] : []);
+    const figures = keys.map((key) => all.find((f) => f.key === key)).filter(Boolean).flatMap((f) => {
+      const value = last.length ? f.value(last) : null;
+      if (!has(value)) return [];
+      const prev = first.length ? f.value(first) : null;
+      // Both sides need enough activities that have this value (e.g. cadence is often missing).
+      const [sa, sb] = [f.samples(last), f.samples(first)];
+      const enough = has(prev) && sa.length >= MIN_COUNT && sb.length >= MIN_COUNT;
+      return [Object.assign({}, f, { value, prev: enough ? prev : null, level: enough ? !significant(f, value, prev, sa, sb) : null })];
+    });
+    return { count: rs.length, part, figures };
+  }
+
+  const api = { lineFigures, compute, comparisonFor, binsFor, change, chooseComparison, earlierAvailable, calendarBlock, EARLIER, KIND_UNIT, shiftMonths, shiftDays, pieces, significant, efficiencyBand, streak, longestBreak, weekStart, intensity, LEVELS, mix, MIX };
   if (typeof module === "object" && module.exports) {
     module.exports = api;
   } else {
