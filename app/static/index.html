@@ -11,7 +11,7 @@
   <!--account-->
   <script src="/static/account.js?v=1"></script>
   <script src="/static/theme.js?v=2"></script>
-  <link rel="stylesheet" href="/static/app.css?v=75">
+  <link rel="stylesheet" href="/static/app.css?v=76">
 </head>
 <body>
   <header class="bar">
@@ -97,6 +97,7 @@
         <button type="button" class="analysis__btn" data-ana="hr" aria-label="Gleiche Herzfrequenz" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 20 4.6 12.6a4.6 4.6 0 0 1 6.5-6.5l.9.9.9-.9a4.6 4.6 0 0 1 6.5 6.5Z" class="stroke"/><path d="M8.7 11h6.6M8.7 14h6.6" class="stroke"/></svg><span>= HF</span></button>
         <label class="analysis__width" id="hr-width" title="Breite einer HF-Gruppe: so weit darf die Ø Herzfrequenz auseinanderliegen" hidden><span aria-hidden="true">5 bpm</span><select aria-label="Breite einer Herzfrequenz-Gruppe"></select></label>
         <button type="button" class="analysis__btn" data-ana="trend" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="4.5" cy="17" r="1.5"/><circle cx="8.5" cy="13" r="1.5"/><circle cx="12" cy="14.5" r="1.5"/><path d="M3 18.5 14 11.5" class="stroke"/><path d="M14 11.5 21 7" class="stroke dash"/></svg><span>Trend</span></button>
+        <button type="button" class="analysis__btn" data-ana="weight" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3.5" y="4.5" width="17" height="15" rx="3.5" class="stroke"/><path d="M8 11.5a4 4 0 0 1 8 0" class="stroke"/><path d="M12 11.5l1.6-2" class="stroke"/></svg><span>Gewicht</span></button>
         <button type="button" class="analysis__btn analysis__help" id="help-keys" title="Tastenkürzel und Bedienung (?)" aria-haspopup="dialog"><span class="analysis__q" aria-hidden="true">?</span><span>Hilfe</span></button>
       </div>
     </aside>
@@ -160,6 +161,7 @@
             </div>
             </div>
             <div id="insights-prognose" hidden></div>
+            <div id="insights-weight" hidden></div>
             <div id="insights-groups"></div>
           </section>
           <section class="panel__view export" id="export" data-view="export" aria-labelledby="export-title" hidden>
@@ -255,7 +257,60 @@
             </section>
 
             <section class="dialog__section" aria-labelledby="s-body">
-              <h3 id="s-body">Körperdaten</h3>
+              <div class="setting__title">
+                <h3 id="s-body">Körperdaten</h3>
+                <button type="button" class="info-btn" id="body-info-btn" aria-expanded="false" aria-controls="body-info" aria-label="So muss die Schnittstelle aussehen" title="So muss die Schnittstelle aussehen">i</button>
+                <div class="cmp__info api-spec" id="body-info" role="dialog" aria-label="So muss die Schnittstelle aussehen" hidden>
+                  <dl>
+                    <dt>Anfrage</dt>
+                    <dd><pre>GET https://dein-server.de/health/data
+Authorization: Bearer &lt;Lese-Token&gt;
+Accept: application/json</pre>Der Browser fragt ohne Parameter beim Öffnen der Seite und dann alle 15 Minuten. Die Antwort enthält immer die ganze Historie, ein Eintrag je Tag.</dd>
+                    <dt>Antwort</dt>
+                    <dd><pre>200 OK
+Content-Type: application/json
+
+{
+  "days": [
+    {
+      "date": "2026-12-18",
+      "weight_kg": 92.4,
+      "body_fat_pct": 20.1,
+      "kcal": 2450,
+      "protein_g": 160,
+      "carbs_g": 260,
+      "fat_g": 75
+    }
+  ]
+}</pre></dd>
+                    <dt>Felder</dt>
+                    <dd>
+                      <table>
+                        <thead><tr><th scope="col">Feld</th><th scope="col">Bedeutung</th><th scope="col">Erlaubt</th></tr></thead>
+                        <tbody>
+                          <tr><td><code>date</code></td><td>Tag, Pflicht</td><td>JJJJ-MM-TT</td></tr>
+                          <tr><td><code>weight_kg</code></td><td>Gewicht in kg</td><td>20–400</td></tr>
+                          <tr><td><code>body_fat_pct</code></td><td>Körperfett in %</td><td>2–70</td></tr>
+                          <tr><td><code>kcal</code></td><td>gegessene Kalorien</td><td>1–20000</td></tr>
+                          <tr><td><code>protein_g</code></td><td>Protein in g</td><td>0–1000</td></tr>
+                          <tr><td><code>carbs_g</code></td><td>Kohlenhydrate in g</td><td>0–2000</td></tr>
+                          <tr><td><code>fat_g</code></td><td>Fett in g</td><td>0–1000</td></tr>
+                        </tbody>
+                      </table>
+                      Fehlende Werte weglassen oder <code>null</code>. Werte außerhalb des Bereichs zählen als fehlend. Ein Tag braucht mindestens Gewicht, Körperfett oder Kalorien. Die Reihenfolge ist egal.
+                    </dd>
+                    <dt>Gewicht beim Laufen</dt>
+                    <dd>Die Gewichtslinie im Lauf-Diagramm und „Gewicht und Pace“ in Entwicklung erscheinen erst, wenn mindestens zwei Tage <code>weight_kg</code> haben.</dd>
+                    <dt>Freigabe für den Browser (CORS)</dt>
+                    <dd><pre>Access-Control-Allow-Origin: <span id="body-origin">https://diese-seite</span>
+Access-Control-Allow-Headers: Authorization</pre>Beides auch auf die Vorabfrage <code>OPTIONS</code> antworten, die ohne Token kommt.</dd>
+                    <dt>Adresse</dt>
+                    <dd>Nur <code>https</code>. Der Betreiber dieser Seite muss die Adresse zusätzlich freischalten (<code>BODY_SOURCE_ORIGINS</code>).</dd>
+                    <dt>Fehler</dt>
+                    <dd><code>401</code> oder <code>403</code>: Token abgelehnt. Bei jedem Fehler bleiben die zuletzt geladenen Tage sichtbar.</dd>
+                  </dl>
+                </div>
+              </div>
               <p class="setting__hint">Gewicht und Kalorien für den Tab „Körper“, von deinem eigenen Empfänger (z. B. Waage und Ernährungstagebuch). <span data-signed-in="Adresse und Lese-Token liegen verschlüsselt in deinem Konto">Adresse und Lese-Token bleiben nur in diesem Browser</span>; die Daten gehen direkt vom Browser zum Empfänger, nicht über diesen Server.</p>
               <p class="setting__state" id="body-state"></p>
               <div class="body-form" id="body-form">
@@ -518,6 +573,7 @@
           <dt><kbd>N</kbd></dt><dd>Linien an / aus</dd>
           <dt><kbd>H</kbd></dt><dd>Gleiche Herzfrequenz statt HF-Zone</dd>
           <dt><kbd>A</kbd></dt><dd>Trend an / aus</dd>
+          <dt><kbd>B</kbd></dt><dd>Gewicht über den Läufen an / aus</dd>
           <dt><kbd>?</kbd></dt><dd>Diese Übersicht</dd>
         </dl>
       </section>
@@ -576,20 +632,22 @@
   <noscript><p class="noscript">Für die Diagramme wird JavaScript benötigt.</p></noscript>
   <script src="/static/vendor/echarts.min.js?v=5.6.0"></script>
   <script src="/static/cluster.js?v=12"></script>
-  <script src="/static/view.js?v=4"></script>
-  <script src="/static/local.js?v=18"></script>
+  <script src="/static/view.js?v=5"></script>
+  <script src="/static/local.js?v=19"></script>
   <script src="/static/datastore.js?v=2"></script>
   <script src="/static/trends.js?v=19"></script>
   <script src="/static/calc.js?v=27"></script>
   <script src="/static/metrics.js?v=4"></script>
   <script src="/static/body.js?v=1"></script>
-  <script src="/static/app.js?v=81"></script>
-  <script src="/static/panel.js?v=6"></script>
-  <script src="/static/settings.js?v=15"></script>
+  <script src="/static/weight.js?v=1"></script>
+  <script src="/static/app.js?v=82"></script>
+  <script src="/static/panel.js?v=7"></script>
+  <script src="/static/settings.js?v=16"></script>
   <script src="/static/export.js?v=3"></script>
   <script src="/static/insights.js?v=42"></script>
   <script src="/static/prognose.js?v=1"></script>
   <script src="/static/prognose-view.js?v=3"></script>
-  <script src="/static/keys.js?v=6"></script>
+  <script src="/static/weight-view.js?v=1"></script>
+  <script src="/static/keys.js?v=7"></script>
 </body>
 </html>

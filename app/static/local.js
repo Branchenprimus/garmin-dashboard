@@ -13,7 +13,7 @@
   const ZONE_PCT = [0.5, 0.6, 0.7, 0.8, 0.9]; // Garmin's default %HRmax zone floors
   const MAX_HR_RANGE = [120, 230];
   const OVERLAP_DAYS = 3; // incremental syncs re-read a few days to catch edited runs
-  const DEFAULT_SETTINGS = { autoSync: true, intervalMin: 30, garminZones: true, maxHr: null, gap: true, timeline: true, prognose: "garmin" };
+  const DEFAULT_SETTINGS = { autoSync: true, intervalMin: 30, garminZones: true, maxHr: null, gap: true, timeline: true, prognose: "garmin", goalWeight: null };
   // Time units ("granularity"): zoom presets, volume strips and the "earlier" comparisons.
   const UNITS = ["week", "month", "quarter", "year"];
 
@@ -64,6 +64,12 @@
     return { method: "HR_MAX", floors: ZONE_PCT.map((p) => Math.round(max * p)), max };
   }
 
+  // Target weight in kg (one decimal) for the pace estimate in "Entwicklung"; null: none.
+  function validWeight(value) {
+    const n = Math.round(Number(value) * 10) / 10;
+    return Number.isFinite(n) && n >= 30 && n <= 250 ? n : null;
+  }
+
   function normalizeSettings(raw) {
     const s = raw && typeof raw === "object" ? raw : {};
     return {
@@ -81,6 +87,7 @@
       // Race prediction: Garmin's run predictions (falls back to the own model where Garmin has none)
       // or always the own model.
       prognose: s.prognose === "own" ? "own" : DEFAULT_SETTINGS.prognose,
+      goalWeight: validWeight(s.goalWeight),
     };
   }
 
@@ -234,7 +241,7 @@
 
   const api = {
     INTERVALS, ZONE_PCT, MAX_HR_RANGE, DEFAULT_SETTINGS, SPORTS, DATA_VERSION,
-    validMaxHr, zonesFromMax, normalizeSettings, effectiveZones, mergeRuns, syncSince, isDue, keyHint,
+    validMaxHr, validWeight, zonesFromMax, normalizeSettings, effectiveZones, mergeRuns, syncSince, isDue, keyHint,
     emptyData, normalizeData, load, save, remove, needsFullSync, FIELDS, airMissing,
     UNITS, normalizeUnits, PERSONAL, MAX_ACCOUNTS, ALIAS_MAX, cleanAlias, personalOf, normalizeAccounts, serializeAccounts, newAccountId, accountSettings,
   };

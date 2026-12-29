@@ -1447,7 +1447,7 @@ body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-are
 
 /* "Vergleich" off (header toggle): Entwicklung shows the window only. The change lines keep
    their room (no jumping) and show the week's dates while hovering. */
-.insights.is-solo .cmp__chips, .insights.is-solo .cmp__info, .insights.is-solo .cmp__band { display: none; }
+.insights.is-solo .cmp__chips, .insights.is-solo #cmp-info, .insights.is-solo .cmp__band { display: none; }
 .insights.is-solo .tile:not(.is-hover) .tile__delta { visibility: hidden; }
 .insights.is-solo .intensity__row + .intensity__row { display: none; }
 
@@ -1523,3 +1523,38 @@ kbd { display: inline-block; min-width: 1.5em; padding: 1px 6px; border: 1px sol
 .prognose-setting__row { position: relative; display: flex; align-items: center; gap: 10px; }
 .prognose-setting__row .info-btn { margin-left: 0; }
 .prognose-setting__row .prognose-info { left: 0; right: 0; top: calc(100% + 6px); max-height: 55vh; }
+
+/* ---- Gewicht und Pace (Entwicklung, weight-view.js) and the interface description (settings) ---- */
+.weight-pace { gap: 8px; }
+.weight-pace[hidden], .weight-pace [hidden] { display: none; }
+.weight-pace__head { position: relative; display: flex; align-items: center; gap: 10px; }
+.weight-pace__head h3 { margin: 0; }
+.weight-pace__head .info-btn { margin-left: 0; }
+.weight-pace__head .weight-pace__info { left: 0; right: 0; top: calc(100% + 6px); }
+.weight-pace__chart { height: 210px; margin: 0 -6px; }
+.weight-pace__key { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; color: var(--text-muted); font-size: 0.8rem; font-variant-numeric: tabular-nums; }
+.weight-pace__ramp { width: 56px; height: 8px; border-radius: 4px; }
+.weight-pace__weeks { margin-left: auto; color: var(--text-secondary); }
+.weight-pace__split { display: grid; grid-template-columns: auto 1fr; gap: 3px 14px; margin: 4px 0 0; font-size: 0.88rem; font-variant-numeric: tabular-nums; }
+.weight-pace__split dt { color: var(--text-secondary); }
+.weight-pace__split dd { margin: 0; color: var(--text-muted); }
+.weight-pace__split b { color: var(--text-primary); font-weight: 650; }
+.weight-pace__split .is-good b { color: var(--ok); }
+.weight-pace__split .is-bad b { color: var(--error); }
+.weight-pace__goal { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 0.88rem; }
+.weight-pace__goal label { color: var(--text-secondary); }
+.weight-pace__estimate { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.weight-pace__estimate b { color: var(--text-primary); }
+.setting__title { position: relative; display: flex; align-items: center; gap: 10px; }
+.setting__title h3 { margin: 0; }
+.setting__title .info-btn { margin-left: 0; }
+.setting__title .api-spec { left: 0; right: 0; top: calc(100% + 6px); max-height: 65vh; }
+.api-spec dd { min-width: 0; }
+.api-spec pre { margin: 4px 0 6px; padding: 8px 10px; overflow-x: auto; border-radius: 8px; background: var(--surface-0); color: var(--text-primary); font: 0.78rem/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.api-spec code { color: var(--text-primary); font: 0.95em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.api-spec table { width: 100%; margin: 4px 0 6px; border-collapse: collapse; }
+.api-spec th { text-align: left; font-weight: 600; color: var(--text-primary); }
+.api-spec th, .api-spec td { padding: 2px 8px 2px 0; border-bottom: 1px solid var(--border); }
+.analysis__btn[data-ana="weight"] { font-size: 0.56rem; letter-spacing: -0.01em; }
+@media (max-width: 640px) { .analysis__btn[data-ana="weight"] { font-size: 0.46rem; letter-spacing: -0.03em; } }
+.analysis__btn:disabled { opacity: 0.4; cursor: default; }
