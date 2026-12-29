@@ -63,6 +63,7 @@
     prognoseInfoBtn: $("prognose-info-btn"),
     units: $("units"),
     timeline: $("timeline"),
+    gridLines: $("grid-lines"),
   };
 
   s.interval.replaceChildren(...Local.INTERVALS.map((min) => {
@@ -286,6 +287,7 @@
   // Time units: the last one switched on stays on (disabled), so there is always a zoom step.
   function renderUnits() {
     s.timeline.checked = app.settings.timeline !== false;
+    s.gridLines.checked = app.settings.gridLines === true;
     const units = app.settings.units;
     const onCount = Object.values(units).filter(Boolean).length;
     for (const input of s.units.querySelectorAll("[data-unit]")) {
@@ -301,6 +303,7 @@
     app.saveSettings({ units: Object.assign({}, app.settings.units, { [input.dataset.unit]: input.checked }) });
   });
   s.timeline.addEventListener("change", () => app.saveSettings({ timeline: s.timeline.checked }));
+  s.gridLines.addEventListener("change", () => app.saveSettings({ gridLines: s.gridLines.checked }));
   s.gap.addEventListener("change", () => app.saveSettings({ gap: s.gap.checked }));
   s.prognose.addEventListener("click", (e) => {
     const b = e.target.closest("[data-source]");

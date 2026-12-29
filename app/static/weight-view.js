@@ -170,7 +170,7 @@
       animation: false,
       grid: { left: 40, right: 12, top: 10, bottom: 36 },
       xAxis: { type: "value", min: x0, max: x1, name: "Gewicht (kg)", nameLocation: "middle", nameGap: 21, nameTextStyle: { color: muted, fontSize: 10 }, axisLine: { onZero: false, lineStyle: { color: grid } }, axisTick: { show: false }, splitLine: { show: false }, axisLabel: Object.assign({ showMinLabel: false, showMaxLabel: false, hideOverlap: true, formatter: (v) => n1.format(v) }, axisLabel) },
-      yAxis: { type: "value", inverse: true, min: y0, max: y1, axisTick: { show: false, customValues: ticks }, axisLine: { show: false }, splitLine: { show: false }, axisLabel: Object.assign({ customValues: ticks, formatter: fmtPace }, axisLabel) },
+      yAxis: { type: "value", inverse: true, min: y0, max: y1, axisTick: { show: false, customValues: ticks }, interval: step, axisLine: { show: false }, splitLine: { lineStyle: { color: grid } }, axisLabel: Object.assign({ customValues: ticks, formatter: fmtPace }, axisLabel) },
       visualMap: { show: false, type: "continuous", dimension: 2, min: t0, max: Math.max(t1, t0 + 1), inRange: { color: ramp } },
       tooltip: {
         trigger: "item", confine: true, backgroundColor: token("--surface-2"), borderColor: token("--border"), textStyle: { color: token("--text-primary"), fontSize: 12 },
@@ -183,7 +183,6 @@
         type: "scatter", symbolSize: 10, data: weeks.map((w) => [w.kg, w.pace, w.t]),
         itemStyle: { borderColor: token("--surface-1"), borderWidth: 1.5 },
         emphasis: { scale: 1.35, itemStyle: { borderColor: token("--text-primary") } },
-        markLine: { z: 0, silent: true, symbol: "none", label: { show: false }, lineStyle: { color: grid, type: "solid", width: 1 }, data: ticks.map((v) => ({ yAxis: v })) },
       }],
     }, true);
     chart.resize(); // built or shown again while hidden

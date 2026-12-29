@@ -1215,7 +1215,7 @@
           nameLocation: "middle",
           nameTextStyle: { color: theme.text2, fontSize: 12 },
           axisLine: { show: false },
-          splitLine: { lineStyle: { color: theme.grid } },
+          splitLine: gridLineStyle(),
           axisLabel: { color: theme.text2, fontSize: 12, showMinLabel: false, showMaxLabel: false, formatter: s.axisFmt },
         };
       }),
@@ -1556,6 +1556,17 @@
     return state.bands.length > 0 && state.bands.every((b) => /^z[0-5]$/.test(b.key));
   }
 
+  // Lines at the y axis values: barely visible, or clear when switched on in the settings.
+  function gridLineStyle() {
+    return { lineStyle: { color: store.settings.gridLines ? `rgba(${hexToRgb(theme.text2).join(", ")}, 0.45)` : theme.grid } };
+  }
+
+  function applyGridLines() {
+    if (!chart || !state.bounds) return;
+    const axes = isLanes() ? state.lanes : [0];
+    chart.setOption({ yAxis: axes.map(() => ({ splitLine: gridLineStyle() })) }, { silent: true });
+  }
+
   // The sport-dependent part of the y axis: faster is always on top.
   function yAxisSport() {
     const s = sp();
@@ -1624,7 +1635,7 @@
         nameLocation: "middle",
         nameTextStyle: { color: theme.text2, fontSize: 13 },
         axisLine: { show: false },
-        splitLine: { lineStyle: { color: theme.grid } },
+        splitLine: gridLineStyle(),
       }, yAxisSport()), weightAxis()],
       dataZoom: [
         Object.assign({}, zoomStyle, l.xZoom, {
@@ -2439,6 +2450,7 @@
     if (before.garminZones !== store.settings.garminZones || before.maxHr !== store.settings.maxHr || before.gap !== store.settings.gap) showData();
     if (before.prognose !== store.settings.prognose) notify();
     if (Local.UNITS.some((u) => before.units[u] !== store.settings.units[u]) || before.timeline !== store.settings.timeline) applyUnits();
+    if (before.gridLines !== store.settings.gridLines) applyGridLines();
     notify();
     checkAutoSync();
   }
@@ -3661,7 +3673,9 @@
   const PACE_STEPS = [1 / 12, 1 / 6, 0.25, 0.5, 1, 2, 5];
   const NUM_STEPS = [0.01, 0.02, 0.05, 0.1, 0.2, 0.25, 0.5, 1, 2, 2.5, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000];
   function yStep(range, info) {
-    const list = info.steps || (info.axisFmt === fmtPace ? PACE_STEPS : NUM_STEPS);
+    // Only steps the axis labels can show (not 2.5 as "3"): every line stands on its label.
+    const shown = (c) => c % 1 === 0 || Number(info.axisFmt(c).replace(",", ".").replace(/[^\d.]/g, "")) === c;
+    const list = info.steps || (info.axisFmt === fmtPace ? PACE_STEPS : NUM_STEPS.filter(shown));
     const span = range[1] - range[0];
     return list.find((c) => span / c <= 6) || list[list.length - 1];
   }
@@ -4218,6 +4232,7 @@
   // ---- Hover over the plot: a line with the date; "Entwicklung" shows that week ----
 
   let plotHover = null; // t under the pointer
+  let plotLevel = null; // {axis, y}: the plot (lane) under the pointer and its height there in px
 
   // The period under the pointer: the same bins as the sparklines in "Entwicklung" (weeks, or
   // several weeks per point in long windows). Outside the window: no period, the line only.
@@ -4230,8 +4245,10 @@
     return binsCache.bins.find(([a, b]) => t >= a && t < b) || null;
   }
 
-  function onPlotHover(t) {
-    if (t === plotHover) return;
+  function onPlotHover(t, level) {
+    const moved = (level && level.y) !== (plotLevel && plotLevel.y);
+    plotLevel = level;
+    if (t === plotHover) { if (moved) drawMark(); return; } // straight up or down
     plotHover = t;
     for (const fn of chartHoverListeners) fn(t);
     if (t == null) { if (!marked || marked.fromPlot) markTime(null); return; }
@@ -4242,9 +4259,11 @@
   // "Entwicklung" follow once per frame.
   let hoverFrame = 0;
   let hoverNext = null;
-  function queueHover(t) {
+  let hoverLevel = null;
+  function queueHover(t, level = null) {
     hoverNext = t;
-    if (!hoverFrame) hoverFrame = requestAnimationFrame(() => { hoverFrame = 0; onPlotHover(hoverNext); });
+    hoverLevel = level;
+    if (!hoverFrame) hoverFrame = requestAnimationFrame(() => { hoverFrame = 0; onPlotHover(hoverNext, hoverLevel); });
   }
 
   function bindPlotHover() {
@@ -4252,8 +4271,9 @@
     zr.on("mousemove", (e) => {
       if (!state.bounds || slider.drag) return;
       const grids = isLanes() ? state.lanes.map((_, i) => i) : [0];
-      const inside = grids.some((i) => chart.containPixel({ gridIndex: i }, [e.offsetX, e.offsetY]));
-      queueHover(inside ? chart.convertFromPixel({ xAxisIndex: 0 }, e.offsetX) : null);
+      const axis = grids.findIndex((i) => chart.containPixel({ gridIndex: i }, [e.offsetX, e.offsetY]));
+      if (axis < 0) queueHover(null);
+      else queueHover(chart.convertFromPixel({ xAxisIndex: 0 }, e.offsetX), { axis, y: e.offsetY });
     });
     zr.on("globalout", () => queueHover(null));
   }
@@ -4314,6 +4334,20 @@
     // The date over the line, kept inside the plot.
     const w = label.offsetWidth;
     label.style.left = `${Math.max(0, Math.min(top.width - w, xm - top.x - w / 2))}px`;
+    drawLevel(top);
+  }
+
+  // The horizontal line under the pointer (triathlon: in its lane) with the value at the axis.
+  function drawLevel(top) {
+    const [hline, value] = [cursor.children[3], cursor.children[4]];
+    const info = marked.fromPlot && plotLevel && (isLanes() ? (state.lanes[plotLevel.axis] || {}).info : sp());
+    const v = info ? chart.convertFromPixel({ yAxisIndex: plotLevel.axis }, plotLevel.y) : NaN;
+    hline.hidden = value.hidden = !Number.isFinite(v);
+    if (hline.hidden) return;
+    hline.style.top = value.style.top = `${plotLevel.y - top.y}px`;
+    value.textContent = info.fmt(v);
+    // Left of the plot; a value wider than the axis labels reaches into the plot instead.
+    value.style.left = `${Math.max(2 - top.x, -value.offsetWidth - 3)}px`;
   }
 
   function setStripScale(scale, save) {

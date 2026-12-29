@@ -11,7 +11,7 @@
   <!--account-->
   <script src="/static/account.js?v=1"></script>
   <script src="/static/theme.js?v=2"></script>
-  <link rel="stylesheet" href="/static/app.css?v=76">
+  <link rel="stylesheet" href="/static/app.css?v=77">
 </head>
 <body>
   <header class="bar">
@@ -83,7 +83,7 @@
         </div>
         <span class="time-slider__tip" id="time-slider-tip" hidden></span>
       </div>
-      <div class="chart-cursor" id="chart-cursor" aria-hidden="true" hidden><span class="chart-cursor__band"></span><span class="chart-cursor__line"></span><span class="chart-cursor__label"></span></div>
+      <div class="chart-cursor" id="chart-cursor" aria-hidden="true" hidden><span class="chart-cursor__band"></span><span class="chart-cursor__line"></span><span class="chart-cursor__label"></span><span class="chart-cursor__hline" hidden></span><span class="chart-cursor__value" hidden></span></div>
       <div class="line-card" id="line-card" aria-hidden="true" hidden></div>
       <div class="strip-grip" id="strip-grip" role="separator" aria-orientation="horizontal" aria-label="Höhe der km-Leisten" aria-valuemin="60" aria-valuemax="250" aria-valuenow="100" tabindex="0" title="Ziehen: Höhe der km-Leisten ändern · Doppelklick: Standard" hidden></div>
       <p class="empty" id="empty" aria-live="polite">Lade Aktivitäten …</p>
@@ -396,6 +396,12 @@ Access-Control-Allow-Headers: Authorization</pre>Beides auch auf die Vorabfrage 
               <p class="setting__hint">Gilt überall: Zoom-Knöpfe oben, Leisten unter dem Diagramm und Vergleiche in „Entwicklung“ (Vorwoche … Vorjahr). Mindestens eine bleibt an.</p>
             </section>
 
+            <section class="dialog__section" aria-labelledby="s-grid">
+              <h3 id="s-grid">Hilfslinien</h3>
+              <label class="switch timeline-switch"><input type="checkbox" role="switch" id="grid-lines"><span class="switch__track" aria-hidden="true"></span><span>Horizontale Linien im Diagramm</span></label>
+              <p class="setting__hint">Zeigt feste Linien auf den Werten der linken Achse. Die Linie unter dem Mauszeiger mit ihrem Wert erscheint immer.</p>
+            </section>
+
             <section class="dialog__section" aria-labelledby="s-legend">
               <h3 id="s-legend">Legende</h3>
               <div class="volume-key" id="volume-key" hidden>
@@ -633,16 +639,16 @@ Access-Control-Allow-Headers: Authorization</pre>Beides auch auf die Vorabfrage 
   <script src="/static/vendor/echarts.min.js?v=5.6.0"></script>
   <script src="/static/cluster.js?v=12"></script>
   <script src="/static/view.js?v=5"></script>
-  <script src="/static/local.js?v=19"></script>
+  <script src="/static/local.js?v=20"></script>
   <script src="/static/datastore.js?v=2"></script>
   <script src="/static/trends.js?v=19"></script>
   <script src="/static/calc.js?v=27"></script>
   <script src="/static/metrics.js?v=4"></script>
   <script src="/static/body.js?v=1"></script>
   <script src="/static/weight.js?v=1"></script>
-  <script src="/static/app.js?v=82"></script>
+  <script src="/static/app.js?v=83"></script>
   <script src="/static/panel.js?v=7"></script>
-  <script src="/static/settings.js?v=16"></script>
+  <script src="/static/settings.js?v=17"></script>
   <script src="/static/export.js?v=3"></script>
   <script src="/static/insights.js?v=42"></script>
   <script src="/static/prognose.js?v=1"></script>
