@@ -3,7 +3,8 @@
 // (goes to the account like the settings). Tab and wizard: goals-view.js.
 //
 // A goal: {id, name, event, sport, km | legs: [swim, bike, run] km, date: "YYYY-MM-DD" | null,
-//          target (s), parts: {swim, t1, bike, t2, run} (s, triathlon only), locks: [part], active}
+//          target (s), parts: {swim, t1, bike, t2, run} (s, triathlon only), locks: [part], active,
+//          course?: {bike?, run?: metres of climb, temp?: °C, group?: true}}
 // event: key of a Prognose event, or "custom" for own distances. All times here in whole seconds;
 // Prognose works in minutes.
 (function (root) {
@@ -34,8 +35,10 @@
   // The event to predict for a goal: a standard one, or one built from its own distances.
   function goalEvent(g) {
     const std = g.event !== "custom" && eventOf(g.event);
-    if (std) return std;
+    if (std && !g.course) return std;
     const ev = { key: `goal-${g.id}`, label: g.name || distanceText(g), sport: g.sport };
+    if (g.course) ev.course = g.course;
+    if (std) return Object.assign({}, std, ev, { long: g.name ? distanceText(g) : undefined });
     return g.sport === "tri" ? Object.assign(ev, { legs: g.legs, kind: P.triKind(g.legs[2]) }) : Object.assign(ev, { km: g.km });
   }
 
@@ -56,6 +59,32 @@
     return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v ? v : null;
   }
 
+  // What is known about the race: climb per sport, temperature, riding in a group (bike races only).
+  // -> null when nothing is, or for a swim.
+  function validCourse(sport, raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const out = {};
+    for (const k of sport === "tri" ? ["bike", "run"] : ["run", "bike"].filter((s) => s === sport)) {
+      if (finite(raw[k]) && raw[k] >= 0 && raw[k] <= 20000) out[k] = Math.round(raw[k]);
+    }
+    if (["tri", "run"].includes(sport) && finite(raw.temp) && raw.temp >= -20 && raw.temp <= 45) out.temp = Math.round(raw.temp);
+    if (sport === "bike" && raw.group === true) out.group = true;
+    return Object.keys(out).length ? out : null;
+  }
+
+  // "Rad 1.490 Hm · Laufen 118 Hm · 24 °C"
+  function courseText(g) {
+    const c = g.course;
+    if (!c) return "";
+    const hm = (v) => `${v.toLocaleString("de-DE")}\u00a0Hm`;
+    return [
+      c.bike != null && (g.sport === "tri" ? `Rad ${hm(c.bike)}` : hm(c.bike)),
+      c.run != null && (g.sport === "tri" ? `Laufen ${hm(c.run)}` : hm(c.run)),
+      c.temp != null && `${c.temp}\u00a0°C`.replace("-", "−"),
+      c.group && "in der Gruppe",
+    ].filter(Boolean).join(" · ");
+  }
+
   const validKm = (v) => (finite(v) && v > 0 && v <= 1000 ? v : null);
 
   function normalizeGoal(raw) {
@@ -64,6 +93,8 @@
     const sport = std ? std.sport : raw.sport;
     if (!SPORTS.includes(sport)) return null;
     const g = { id: raw.id, name: cleanName(raw.name), event: std ? std.key : "custom", sport, date: validDate(raw.date), active: raw.active !== false };
+    const course = validCourse(sport, raw.course);
+    if (course) g.course = course;
     if (sport === "tri") {
       const legs = std ? std.legs : Array.isArray(raw.legs) && raw.legs.length === 3 && raw.legs.every(validKm) ? raw.legs : null;
       if (!legs) return null;
@@ -303,13 +334,14 @@
 
   const raceTime = (date) => new Date(`${date}T12:00:00`).getTime();
 
-  // Straight line through the last 12 weeks of predictions (same source as the latest one), carried
+  // Straight line through the last 12 weeks of predictions (same source and formula as the latest one:
+  // a switch, like the first rides with power, is a jump and no progress), carried
   // on from today's value to `at`. Below 4 points there is no trend.
   // -> {slope (min/day) | null, real, opt, pess} in minutes
   function project(points, now, at) {
     const last = P.valueAt(points, now);
     if (!last) return null;
-    const recent = points.filter((p) => p.t > last.t - TREND_DAYS * DAY && p.t <= last.t && p.src === last.src);
+    const recent = points.filter((p) => p.t > last.t - TREND_DAYS * DAY && p.t <= last.t && p.src === last.src && p.model === last.model);
     let slope = null;
     if (recent.length >= 4 && recent[recent.length - 1].t - recent[0].t >= 21 * DAY) {
       const s = [];
@@ -322,17 +354,19 @@
     const days = Math.max(0, (at - now) / DAY);
     const real = last.real + clamp((slope || 0) * days, -MAX_CHANGE * last.real, MAX_CHANGE * last.real);
     const spread = last.opt ? Math.log(last.real / last.opt) : DEFAULT_SPREAD;
-    return { slope, real, opt: real * Math.exp(-spread), pess: real * Math.exp(spread) };
+    const slower = last.pess ? Math.log(last.pess / last.real) : spread;
+    return { slope, real, opt: real * Math.exp(-spread), pess: real * Math.exp(slower) };
   }
 
   // Everything a goal's card shows. data: {points, races} of its event (Prognose.compute) or null.
   // gap in seconds: > 0 still missing, <= 0 there already.
   // light: "good" the trend reaches the target by race day, "close" the target lies within the
-  // band around the trend, "bad" outside; null without a date or prediction; "past" after the race.
+  // band around the trend, "bad" outside; "unsure" instead of "good" while long sessions are missing (support
+  // low); null without a date or prediction; "past" after the race.
   function status(g, data, now) {
     const points = (data && data.points) || [];
     const today = P.valueAt(points, now);
-    const out = { today: today ? today.real * 60 : null, gap: null, parts: null, lever: null, days: null, light: null, race: null, result: null };
+    const out = { today: today ? today.real * 60 : null, gap: null, parts: null, lever: null, days: null, light: null, race: null, result: null, support: today ? today.support || null : null };
     if (today) {
       out.gap = Math.round(today.real * 60) - g.target;
       if (today.parts && g.parts) {
@@ -355,7 +389,8 @@
     if (!today) return out;
     out.race = project(points, now, raceTime(g.date));
     const target = g.target / 60;
-    out.light = out.race.real <= target ? "good" : out.race.opt <= target ? "close" : "bad";
+    const low = Boolean(out.support && out.support.level === "low");
+    out.light = out.race.real <= target ? (low ? "unsure" : "good") : out.race.opt <= target ? "close" : "bad";
     return out;
   }
 
@@ -426,9 +461,9 @@
   // One computation for Entwicklung and the goals tab; again only with other data or distances.
   let cache = { key: "", result: null };
   function predictions(input, draft) {
-    const own = load().list.concat(draft ? [draft] : []).filter((g) => g.event === "custom");
+    const own = load().list.concat(draft ? [draft] : []).filter((g) => g.event === "custom" || g.course);
     const extra = [...new Map(own.map((g) => { const e = goalEvent(g); return [e.key, e]; })).values()];
-    const key = `${input.key}|${new Date(input.now || Date.now()).toDateString()}|${JSON.stringify(extra.map((e) => [e.key, e.km, e.legs]))}`;
+    const key = `${input.key}|${new Date(input.now || Date.now()).toDateString()}|${JSON.stringify(extra.map((e) => [e.key, e.km, e.legs, e.course]))}`;
     if (key !== cache.key) cache = { key, result: P.compute(Object.assign({}, input, { extra })) };
     return cache.result;
   }
@@ -437,7 +472,7 @@
 
   const api = {
     weightGoal, weightStatus, kgText, weightGapText, validKg,
-    PARTS, SPORTS, MAX_GOALS, NAME_MAX, TREND_DAYS, eventOf, goalEvent, distanceText, legsOf, normalize, normalizeGoal, cleanName, newId, sorted,
+    PARTS, SPORTS, MAX_GOALS, NAME_MAX, TREND_DAYS, eventOf, goalEvent, distanceText, validCourse, courseText, legsOf, normalize, normalizeGoal, cleanName, newId, sorted,
     sumParts, setTotal, setPart, startParts, startTime, paceOf, secondsForPace, paceText, clock, parseClock, parsePace,
     raceTime, project, status, daysUntil, suggestions, visible, paceLines, distances, gapText,
     get state() { return load(); },
