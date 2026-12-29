@@ -4232,7 +4232,8 @@
   // ---- Hover over the plot: a line with the date; "Entwicklung" shows that week ----
 
   let plotHover = null; // t under the pointer
-  let plotLevel = null; // {axis, y}: the plot (lane) under the pointer and its height there in px
+  let plotLevel = null; // {axis, x, y}: the plot (lane) under the pointer and its place there in px
+  let hoverPoint = null; // value of the point ECharts has under the pointer (the one of its tooltip)
 
   // The period under the pointer: the same bins as the sparklines in "Entwicklung" (weeks, or
   // several weeks per point in long windows). Outside the window: no period, the line only.
@@ -4273,9 +4274,11 @@
       const grids = isLanes() ? state.lanes.map((_, i) => i) : [0];
       const axis = grids.findIndex((i) => chart.containPixel({ gridIndex: i }, [e.offsetX, e.offsetY]));
       if (axis < 0) queueHover(null);
-      else queueHover(chart.convertFromPixel({ xAxisIndex: 0 }, e.offsetX), { axis, y: e.offsetY });
+      else queueHover(chart.convertFromPixel({ xAxisIndex: 0 }, e.offsetX), { axis, x: e.offsetX, y: e.offsetY });
     });
     zr.on("globalout", () => queueHover(null));
+    chart.on("mouseover", (p) => { if (String(p.seriesId).startsWith("pts-")) hoverPoint = p.value; });
+    chart.on("mouseout", (p) => { if (String(p.seriesId).startsWith("pts-")) hoverPoint = null; });
   }
 
   // ---- Grip between plot and strips: drag up = taller strips (the plot gives way) ----
@@ -4337,14 +4340,26 @@
     drawLevel(top);
   }
 
-  // The horizontal line under the pointer (triathlon: in its lane) with the value at the axis.
+  // Height and value of the point under the pointer. Checked against the pointer: when a rebuild
+  // removes the hovered point, its mouseout never comes.
+  function pointLevel({ axis, x, y }) {
+    if (!hoverPoint) return null;
+    const px = chart.convertToPixel({ xAxisIndex: axis }, hoverPoint[0]);
+    const py = chart.convertToPixel({ yAxisIndex: axis }, hoverPoint[1]);
+    return Math.hypot(px - x, py - y) <= (symbolSize(hoverPoint) / 2) * 1.35 + 3 ? { y: py, v: hoverPoint[1] } : null;
+  }
+
+  // The horizontal line under the pointer (triathlon: in its lane) with the value at the axis; on a
+  // point it snaps to the point's value.
   function drawLevel(top) {
     const [hline, value] = [cursor.children[3], cursor.children[4]];
     const info = marked.fromPlot && plotLevel && (isLanes() ? (state.lanes[plotLevel.axis] || {}).info : sp());
-    const v = info ? chart.convertFromPixel({ yAxisIndex: plotLevel.axis }, plotLevel.y) : NaN;
+    const point = info && pointLevel(plotLevel);
+    const y = point ? point.y : info ? plotLevel.y : NaN;
+    const v = point ? point.v : info ? chart.convertFromPixel({ yAxisIndex: plotLevel.axis }, y) : NaN;
     hline.hidden = value.hidden = !Number.isFinite(v);
     if (hline.hidden) return;
-    hline.style.top = value.style.top = `${plotLevel.y - top.y}px`;
+    hline.style.top = value.style.top = `${y - top.y}px`;
     value.textContent = info.fmt(v);
     // Left of the plot; a value wider than the axis labels reaches into the plot instead.
     value.style.left = `${Math.max(2 - top.x, -value.offsetWidth - 3)}px`;
