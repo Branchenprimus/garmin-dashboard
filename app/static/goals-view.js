@@ -208,7 +208,7 @@
 
   function weightNow(st) {
     if (st.today != null) return [`Heute ${G.kgText(st.today)}`, el("br"), G.weightGapText(st.gap)];
-    if (st.at != null) return ["Letzte Messung", el("br"), new Date(st.at).toLocaleDateString("de-DE")];
+    if (st.at != null) return ["Letzte Messung", el("br"), germanDate(new Date(st.at).toISOString().slice(0, 10))];
     return ["Noch kein Gewicht:", el("br"), "Quelle unter Einstellungen → Körperdaten"];
   }
 
@@ -394,7 +394,7 @@
       input.step = String(grid);
       input.value = String(slow - v);
       const pct = (x) => ((slow - x) / (slow - fast)) * 100;
-      root.style.setProperty("--at", String(pct(v) / 100));
+      root.style.setProperty("--at", String(pct(slow - Number(input.value)) / 100));
       mark.hidden = !(o.mark && o.mark <= slow && o.mark >= fast);
       if (!mark.hidden) { root.style.setProperty("--mark", String(pct(o.mark) / 100)); mark.title = `Heute ${text(o.mark)}`; }
       input.setAttribute("aria-valuetext", text(v));
@@ -722,6 +722,7 @@
     frame = requestAnimationFrame(() => { frame = 0; if (!draft && !asking) render(); });
   }
 
+  document.getElementById("open-goals").addEventListener("click", () => Panel.toggle("goals"));
   add.addEventListener("click", start);
   Panel.onOpen("goals", render);
   Panel.onClose("goals", dropCharts);

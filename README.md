@@ -90,14 +90,15 @@ getestet in `tests/js/weight.test.cjs`):
 | Rechte Leiste | 10 Cluster-Stufen (1, 2, 3, 4, 5, 6, 8, 10, 15, 20) als Mini-Grafik mit *n* Punkten; Klick auf Stufe *n* fasst je *n* zeitlich aufeinanderfolgende Aktivitäten **innerhalb einer HF-Zone** zusammen. Tastatur: 1–9 und 0 wählen die Stufen der Reihe nach (1→1 … 6→6, 7→8, 8→10, 9→15, 0→20) |
 | Analyse (unter den Cluster-Stufen) | **Linien** (N): Verbindungslinien an/aus, Standard an. **= HF** (gleiche HF, H): Linien und Cluster gruppieren nach gleicher Ø Herzfrequenz statt nach HF-Zone; die Breite einer Gruppe ist darunter wählbar (1, 2, 3, 5, 8, 13, 21 bpm, Standard 5: 140–144, 145–149, …). Unabhängig von „Linien“. Punktfarben, Legende und Zonenfilter bleiben nach HF-Zone, ebenso **Trend** (A). Gilt für alle Sportarten (Körper: nur Linien und Trend), gespeichert im Browser bzw. Konto |
 | Auf eine Linie zeigen | hebt sie mit ihren Punkten hervor, alles andere wird blass (je HF-Zone, bei „= HF“ je HF-Gruppe; alle Sportarten). Daneben erscheinen Anzahl, km, Zeitraum und je Sportart die wichtigsten Kennzahlen mit Pfeil: das letzte Drittel der Aktivitäten dieser Linie im Entwicklungszeitraum gegen das erste (ab 9 Aktivitäten). Regeln, Gewichtung und Farben wie in „Entwicklung“: ≈ heißt innerhalb der üblichen Schwankung, grau heißt ohne Wertung (z. B. Kadenz). Auf einem Punkt erscheint stattdessen dessen eigener Tooltip |
-| Werkzeuge oben rechts | Nur Icons: Entwicklung, Export, Einstellungen, ganz rechts Zurücksetzen (linksdrehender Pfeil). Ab 1640 px Fensterbreite (dann passen Volumenskalen und alle Namen in die zweite Kopfzeile) stehen die Namen immer daneben; schmaler schiebt sich der Knopf beim Darüberfahren (oder Tastaturfokus) nach links auf und zeigt seinen Namen. Beim Darüberfahren spielt immer eine kleine passende Animation (Trendlinie zeichnet sich, Pfeil wippt nach unten, Zahnrad dreht, Pfeil dreht links herum); ohne Animation bei „Bewegung reduzieren“, auf Touchgeräten nur Icons |
+| Werkzeuge oben rechts | Nur Icons: Ziele, Entwicklung, Export, Einstellungen, ganz rechts Zurücksetzen (linksdrehender Pfeil). Ab 1640 px Fensterbreite (dann passen Volumenskalen und alle Namen in die zweite Kopfzeile) stehen die Namen immer daneben; schmaler schiebt sich der Knopf beim Darüberfahren (oder Tastaturfokus) nach links auf und zeigt seinen Namen. Beim Darüberfahren spielt immer eine kleine passende Animation (Trendlinie zeichnet sich, Pfeil wippt nach unten, Zahnrad dreht, Pfeil dreht links herum); ohne Animation bei „Bewegung reduzieren“, auf Touchgeräten nur Icons |
 | Jahr / Quartal / Monat / Woche (neben der Sportart) | Zoom-Voreinstellungen: Klick zoomt das Zeitfenster auf die letzten 12 Monate, 3 Monate, den letzten Monat bzw. die letzten 7 Tage bis heute (höchstens bis zum Achsenende); erneuter Klick auf denselben Knopf führt zur vorherigen Ansicht zurück. Der aktive Knopf zeigt den Zeitraum („04.11.–03.12.“, beim Jahr mit Jahreszahl; nach Klick auf einen Block unter dem Diagramm kalendrisch: „KW 49 · 26“, „Dez 2026“, „Q4 2026“, „2026“) mit ‹ › an den Rändern, die um eine Einheit vor/zurück springen (nicht über heute bzw. den Datenbeginn hinaus). Die Pfeile verschwinden, sobald das Fenster anders verändert wird. Voreinstellungen öffnen „Entwicklung“ nicht; Block-Klicks teilen sich denselben Zustand |
 | Zurücksetzen | Standardansicht wiederherstellen |
 | Entwicklung (Diagramm mit Trendpfeil) | Kennzahlen des Zeitfensters gegen den gleich langen Zeitraum davor, als Kacheln mit Änderung (grün besser, rot schlechter) und Wochenverlauf. Siehe „Entwicklung“ |
 | Export (Quadrat mit Pfeil) | Vorschau und Download: PNG (1920 × 1080), SVG oder Vektor-PDF der aktuellen Ansicht in 16:9, ohne Regler und Bedienelemente, mit optionaler Titelzeile. Die Vorschau folgt live dem Zeitfenster (wie die Entwicklung; nach jeder Vorschau eine Pause so lang wie ihr Aufbau, damit das Ziehen flüssig bleibt). Dateiname `garmin-datenanalyse-<sportart>-<datum>.<format>` |
 | Zahnrad | Einstellungen: Garmin-Schlüssel (mehrere, mit Namen), Auto-Sync, HF-Zonen (bei Garmin-Zonen mit der max. HF laut Garmin), Pace höhenbereinigt (GAP, nur Laufen, Standard an; aus = echte Pace, gilt für Diagramm, Cluster, Entwicklung und Export), Zeiteinheiten (Woche / Monat / Quartal / Jahr, Standard alle an; mindestens eine bleibt an; eine ausgeschaltete Einheit verschwindet überall: Zoom-Knopf, Leiste und km-Skala unter dem Diagramm, Vergleich in „Entwicklung“, auch aus Auto), Farbschema; ganz unten „Aktuelle Ansicht“: sichtbare Aktivitäten (samt Ausreißern außerhalb der Achse) und Zeitraum |
 | Status-Pille (neben dem Titel) | Name des Kontos: beim Einrichten abgefragt, in den Einstellungen oder mit dem Stift neben der Pille änderbar (erscheint beim Darüberfahren; Enter speichert, Esc bricht ab). Garmins Personal API liefert den Namen der Uhr nicht (Geräte-Endpunkte antworten mit 404); falls doch, steht er im Tooltip, sonst loggt der Server nur HTTP-Status und Feldnamen. Tooltip: letzte Synchronisierung. Bei Fehlern ⓘ antippen. Mit mehreren Schlüsseln öffnet ein Klick den Kontowechsel |
-| Seitenleiste | Entwicklung, Export und Einstellungen schieben sich von rechts herein und stauchen das Diagramm. Breite an der linken Kante ziehen (oder mit Fokus auf der Kante ←/→, Doppelklick = Standard); sie bleibt im Browser gespeichert. Erneuter Klick aufs Icon, × oder Esc schließt. Auf dem Handy füllt sie den Bildschirm |
+| Ziele (Zielscheibe) | Zielzeiten und Zielgewicht setzen, Abstand und Ampel sehen. Tastatur: O; Umschalt+O schaltet die Ziellinien an und aus. Siehe „Ziele“ |
+| Seitenleiste | Ziele, Entwicklung, Export und Einstellungen schieben sich von rechts herein und stauchen das Diagramm. Breite an der linken Kante ziehen (oder mit Fokus auf der Kante ←/→, Doppelklick = Standard); sie bleibt im Browser gespeichert. Erneuter Klick aufs Icon, × oder Esc schließt. Auf dem Handy füllt sie den Bildschirm |
 | Status oben links | grün = synchronisiert (Zeitpunkt), grau = Sync läuft, rot = Fehler (Klick zeigt ihn, mit „Erneut versuchen“) |
 
 Die Ansicht (Zeit- und Pace-Fenster, HF-Filter, Cluster-Stufe, ausgeblendete Zonen)
@@ -274,7 +275,7 @@ Die Säule der Intensitätskarte hebt sich hervor. Die Kacheln rechnen beim Vers
 
 Ganz oben in „Entwicklung“: vorhergesagte Wettkampfzeit über die Zeit, je Sportart mit ihren
 Distanzen als Chips (Laufen 5 km, 10 km, HM, M · Rad 50, 100, 150 km · Schwimmen 1000, 2000 m ·
-Triathlon 70.3, Langdistanz; Auswahl je Sportart im Browser gespeichert). Das Diagramm zeigt das
+Triathlon Sprint, Olympisch, 70.3, Langdistanz, dazu eigene Distanzen aus „Ziele“; Auswahl je Sportart im Browser gespeichert). Das Diagramm zeigt das
 Zeitfenster: Linie = Prognose (wöchentlich, Garmin täglich), Band = optimistisch bis pessimistisch,
 Punkte = eigene Wettkämpfe über diese Distanz (±5 %). Groß steht der Wert am Fensterende, daneben
 die Änderung gegenüber dem Ende des Vergleichs (ohne Vergleich: Fensteranfang), grün = schneller.
@@ -306,6 +307,23 @@ Eigenes Modell (`app/static/prognose.js`, getestet in `tests/js/prognose.test.cj
   gibt das Band. Multisport-Rennen korrigieren jede Teildisziplin für sich. Nichts ist auf eine Person
   fest eingestellt. Für die Erkennung speichert der Sync Aktivitätstyp, Wettkampf-Kennzeichen und die
   Zugehörigkeit von Multisport-Teilen (einmal ein vollständiger Sync).
+
+## Ziele
+
+Knopf links neben „Entwicklung“ (`app/static/goals.js` rechnet und speichert, `goals-view.js` zeichnet).
+„Ziel setzen“ fragt der Reihe nach: Sportart (oder Gewicht) und Distanz, Name und Datum (beides
+freiwillig), Zielzeit, beim Triathlon die Aufteilung per Slider mit Schlössern, Zusammenfassung.
+Ziele sind gleichwertig, jedes hat eine Karte mit Abstand zur heutigen Prognose, bearbeiten,
+deaktivieren (keine Ampel, keine Linien) und löschen.
+
+- **Ampel** (nur mit Datum): Der Trend der Prognose (Theil-Sen, 12 Wochen, höchstens 8 %) wird bis zum
+  Termin verlängert. Grün = erreicht das Ziel, orange = Ziel liegt im Prognoseband, rot = außerhalb.
+- **Zielgewicht:** ein einziger Wert, die Einstellung `goalWeight`, die auch „Gewicht und Pace“ benutzt.
+  Trend aus 6 Wochen (höchstens 1 % je Woche), orange bis 1,5 % daneben.
+- **Toggle „Ziele“** in Entwicklung, für alle Sportarten: Zieltempo im Hauptdiagramm (Gewicht im
+  Körper-Tab), Ziellinie und fehlende Minuten in der Prognose, Renndistanz in „Längste Einheit“.
+
+Gespeichert im Browser unter `goals`, mit Login zusätzlich verschlüsselt im Konto.
 
 ## Farbschemata
 
@@ -451,7 +469,7 @@ Alle Rechnungen liegen in reinen Modulen ohne DOM und sind dort getestet:
 `calc.js` (Achsen, Zeitfenster, Streifen-Referenzen und -Höhen, Zeit-Presets und ihre
 Beschriftung, Aktivitäten-Mapping, Zahlenformate und Änderungstexte, Hover-Vergleich),
 `trends.js` (Kennzahlen „Entwicklung“), `cluster.js` (Gruppen, Wochen/Monate/Quartale/Jahre),
-`view.js`, `local.js`; Server-seitig `app/garmin.py` (Einheiten-Umrechnung). `app.js` und
+`view.js`, `local.js`, `goals.js` (Ziele, Trend, Ampel); Server-seitig `app/garmin.py` (Einheiten-Umrechnung). `app.js` und
 `insights.js` rufen sie nur auf.
 
 - `tests/js/calc.test.cjs`: von Hand nachgerechnete Sollwerte.

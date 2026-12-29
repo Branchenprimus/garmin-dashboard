@@ -159,7 +159,7 @@
   function goalRow(g, st) {
     const row = el("p", "prognose__goal");
     const name = g.name || Goals.distanceText(g);
-    row.append(el("b", null, `Ziel ${Goals.clock(g.target)}`), ` ${name}${g.date ? ` · ${new Date(`${g.date}T12:00:00`).toLocaleDateString("de-DE")}` : ""}`);
+    row.append(el("b", null, `Ziel ${Goals.clock(g.target)}`), ` ${name}${g.date ? ` · ${new Date(`${g.date}T12:00:00`).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" })}` : ""}`);
     if (st.gap != null) row.append(el("span", "prognose__gap", `heute: ${Goals.gapText(st.gap, g.target)}`));
     if (st.parts) {
       const names = { swim: "Schwimmen", bike: "Rad", run: "Laufen", change: "Wechsel" };
