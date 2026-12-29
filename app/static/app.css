@@ -1537,14 +1537,12 @@ kbd { display: inline-block; min-width: 1.5em; padding: 1px 6px; border: 1px sol
 .weight-pace__head .weight-pace__info { left: 0; right: 0; top: calc(100% + 6px); }
 .weight-pace__chart { height: 210px; margin: 0 -6px; }
 .weight-pace__key { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; color: var(--text-muted); font-size: 0.8rem; font-variant-numeric: tabular-nums; }
-.weight-pace__ramp { width: 56px; height: 8px; border-radius: 4px; }
-.weight-pace__weeks { margin-left: auto; color: var(--text-secondary); }
-.weight-pace__split { display: grid; grid-template-columns: auto 1fr; gap: 3px 14px; margin: 4px 0 0; font-size: 0.88rem; font-variant-numeric: tabular-nums; }
-.weight-pace__split dt { color: var(--text-secondary); }
-.weight-pace__split dd { margin: 0; color: var(--text-muted); }
-.weight-pace__split b { color: var(--text-primary); font-weight: 650; }
-.weight-pace__split .is-good b { color: var(--ok); }
-.weight-pace__split .is-bad b { color: var(--error); }
+.weight-pace__item { display: inline-flex; align-items: center; gap: 6px; margin-right: 8px; }
+.weight-pace__item::before { content: ""; width: 20px; border-top: 3px solid var(--sport-run); }
+.weight-pace__item--weight::before { border-top: 2px dashed var(--text-primary); }
+.weight-pace__text { margin: 0; font-size: 0.95rem; line-height: 1.45; color: var(--text-secondary); }
+.weight-pace__text b { color: var(--text-primary); font-weight: 650; }
+.weight-pace__facts { margin: 0; color: var(--text-muted); font-size: 0.82rem; font-variant-numeric: tabular-nums; }
 .weight-pace__goal { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 0.88rem; }
 .weight-pace__goal label { color: var(--text-secondary); }
 .weight-pace__estimate { color: var(--text-muted); font-variant-numeric: tabular-nums; }
