@@ -506,3 +506,15 @@ test("lineAt: closest line within the tolerance, a point under the pointer wins"
   assert.equal(lineAt(lines, 120, 0, 5), null); // beyond the end
   assert.equal(lineAt([], 0, 0, 5), null);
 });
+
+test("gridUnit: finest unit with room, else the coarsest unless too dense", () => {
+  const all = ["week", "month", "quarter", "year"];
+  const perDay = (px) => px / C.DAY;
+  assert.equal(C.gridUnit(all, perDay(10), 28), "week");
+  assert.equal(C.gridUnit(all, perDay(1.2), 28), "month");
+  assert.equal(C.gridUnit(all, perDay(0.4), 28), "quarter");
+  assert.equal(C.gridUnit(all, perDay(0.1), 28), "year");
+  assert.equal(C.gridUnit(["week"], perDay(1.2), 28), "week");
+  assert.equal(C.gridUnit(["week"], perDay(0.5), 28), null);
+  assert.equal(C.gridUnit([], perDay(1), 28), null);
+});
