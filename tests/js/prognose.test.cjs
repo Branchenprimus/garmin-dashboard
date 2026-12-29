@@ -119,3 +119,81 @@ test("time texts", () => {
   assert.equal(P.timeText(125.25), "2:05:15");
   assert.equal(P.deltaText(-1.5), "−1:30");
 });
+
+test("max and resting HR: a formula value in the zones gives way to what was measured", () => {
+  const now = T0 + 100 * DAY;
+  const at = (hrs, extra) => P.compute(Object.assign({ runs: runner(50).map((r, i) => Object.assign({}, r, { maxHr: hrs(i) })), maxHr: { run: 201, bike: 201 }, source: "own", now }, extra));
+  const hard = (i) => (i % 9 ? 165 : 190);
+  assert.equal(at(hard).maxHr.run, 193);
+  assert.equal(at(hard).maxHr.bike, 193); // not above running
+  assert.equal(at(() => 160).maxHr.run, 201); // only easy runs say nothing about the maximum
+  assert.equal(at((i) => (i ? 165 : 199)).maxHr.run, 201); // a single spike
+  assert.equal(at(hard, { restHr: 48, zoneRest: 69 }).restHr, 48);
+  assert.equal(at(hard, { zoneRest: 69 }).restHr, 60);
+  assert.equal(at(hard).restHr, 55);
+});
+
+test("climb and heat: literature without runs, the person's own effect with many", () => {
+  const none = P.conditionsOf([]);
+  assert.ok(none.climb > 0.003 && none.heat > 0.002 && none.n === 0);
+  const runs = Array.from({ length: 200 }, (_, i) => {
+    const hr = 135 + (i % 7) * 4;
+    const perKm = i % 5 * 5;
+    const temp = 5 + (i * 7) % 25;
+    const pace = Math.exp(3 - 0.009 * hr + 0.008 * perKm + 0.006 * Math.max(0, temp - 12) + 0.01 * Math.sin(i * 12.9));
+    return { sport: "run", hr, elevation: perKm * 10, distance: 10, duration: 10 * pace, realPace: pace, temp };
+  });
+  const own = P.conditionsOf(runs);
+  near(own.climb, 0.008, 0.0005, "climb");
+  near(own.heat, 0.006, 0.0005, "heat");
+});
+
+test("route: hills cost time, a group saves some, flat equals the plain speed", () => {
+  const flat = P.routeMinutes(200, 90, 120, 0, 0.32);
+  near(flat, (120 / P.speedForPower(200, 90)) * 60, 1e-6);
+  const hilly = P.routeMinutes(200, 90, 120, 1200, 0.32);
+  assert.ok(hilly > flat * 1.04 && hilly < flat * 1.3, String(hilly / flat));
+  assert.ok(P.routeMinutes(200, 90, 120, 1200, 0.23) < hilly);
+  assert.ok(P.routeMinutes(200, 90, 10, 1200, 0.32) > 30); // steeper than 4 % on average
+});
+
+test("course of a goal: slower with climb and heat, standard events stay flat", () => {
+  const now = T0 + 90 * DAY;
+  const hm = { sport: "run", km: 21.0975, label: "x" };
+  const extra = [Object.assign({ key: "a", course: { run: 0, temp: 8 } }, hm), Object.assign({ key: "b", course: { run: 300 } }, hm), Object.assign({ key: "c", course: { run: 300, temp: 28 } }, hm)];
+  const e = P.compute({ runs: runner(50), maxHr: { run: 190 }, source: "own", now, extra }).events;
+  const real = (k) => e[k].points.at(-1).real;
+  near(real("a"), real("hm"), 1e-9);
+  assert.ok(real("b") > real("a") && real("c") > real("b"));
+});
+
+test("support: missing long sessions open the band to the slow side only", () => {
+  const now = T0 + 90 * DAY;
+  const res = P.compute({ runs: runner(50), maxHr: { run: 190 }, source: "own", now });
+  const m = res.events.m.points.at(-1);
+  assert.equal(m.support.level, "low");
+  assert.equal(m.support.longest, 10);
+  assert.ok(Math.log(m.pess / m.real) > Math.log(m.real / m.opt) * 1.2);
+  assert.match(P.supportText(m.support), /niedrig: längster Lauf .* 10 km, das Rennen hat 42,2 km/);
+  const k10 = res.events["10k"].points.at(-1);
+  assert.equal(k10.support.level, "high"); // long enough, one own race
+  near(Math.log(k10.pess / k10.real), Math.log(k10.real / k10.opt), 1e-9);
+});
+
+test("calibration: other lengths and formulas count less, transitions are learned", () => {
+  assert.ok(P.calibrate([[0.1, 0.5]], 0.05).factor < P.calibrate([0.1], 0.05).factor);
+  const runs = runner(50).slice(0, -1);
+  for (let d = 0; d < 84; d += 3) {
+    runs.push({ id: `b${d}`, sport: "bike", t: T0 + d * DAY + 3600e3, hr: 140, pace: 30, distance: 60, duration: 120, power: 200, name: "Rad" });
+    runs.push({ id: `s${d}`, sport: "swim", t: T0 + d * DAY + 7200e3, hr: 130, pace: 2, distance: 2, duration: 40, name: "Becken" });
+  }
+  const t = T0 + 86 * DAY;
+  const min = 6e4;
+  const leg = (id, sport, start, distance, duration, pace) => ({ id, sport, t: t + start * min, hr: 150, pace, realPace: pace, gapPace: pace, distance, duration, multi: "m", name: "Triathlon" });
+  runs.push(leg("x1", "swim", 0, 1.9, 40, 2.1), leg("x2", "bike", 50, 90, 180, 30), leg("x3", "run", 240, 21.1, 158, 7.5)); // 10 + 10 min
+  const e = P.compute({ runs, maxHr: { run: 190, bike: 185, swim: 180 }, source: "own", now: T0 + 90 * DAY });
+  const at = (k) => e.events[k].points.at(-1);
+  assert.ok(at("t703").transitions > 9 && at("t703").transitions < 20);
+  assert.ok(at("t703").transitions / 7 > at("tld").transitions / 12 && at("tld").transitions > 12);
+  near(e.events.t703.races[0].time, 40 + 180 + 158 + 20, 1e-6, "result with transitions");
+});

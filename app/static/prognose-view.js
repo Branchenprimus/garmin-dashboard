@@ -47,9 +47,9 @@
     return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   }
 
-  // The standard events plus own distances of the goals shown.
+  // The standard events plus own distances and courses of the goals shown.
   function eventsFor(sport) {
-    const own = Goals.visible(Goals.state, sport, Date.now()).filter((g) => g.event === "custom").map(Goals.goalEvent);
+    const own = Goals.visible(Goals.state, sport, Date.now()).filter((g) => g.event === "custom" || g.course).map(Goals.goalEvent);
     return P.eventsFor(sport).concat(own);
   }
 
@@ -95,13 +95,15 @@
       if (ev.sport === "run" && b.vdot) out.push(`VDOT ${b.vdot.toFixed(1)} aus ${b.runs} Läufen der letzten 6 Wochen${ev.km > 25 ? `, ${Math.round(b.kmWeek)} km/Woche` : ""}.`);
       if (ev.sport === "bike") {
         out.push(b.kind === "power"
-          ? `FTP ${Math.round(b.ftp)} W${b.garmin ? " (Garmin)" : " (aus Leistungsdaten)"}, ${b.weight ? `${b.weight.toFixed(1)} kg` : "75 kg (kein Gewicht)"} + 9 kg Rad, flache Strecke.`
-          : `Tempo aus HF und Geschwindigkeit von ${b.rides} flachen Outdoor-Fahrten (kein Leistungsmesser).`);
+          ? `FTP ${Math.round(b.ftp)} W${b.garmin ? " (Garmin)" : " (aus Leistung und HF)"}, ${b.weight ? `${b.weight.toFixed(1)} kg` : "75 kg (kein Gewicht)"} + 9 kg Rad${ev.course ? "" : ", flache Strecke"}.`
+          : `Tempo aus HF und Geschwindigkeit von ${b.rides} Outdoor-Fahrten, Höhenmeter herausgerechnet (kein Leistungsmesser).`);
       }
       if (ev.sport === "swim" && b.swims) out.push(`Aus ${b.swims} Schwimmeinheiten, schnellstes Viertel.`);
       if (ev.sport === "tri") out.push("Teilzeiten aus den Modellen je Sportart mit Ermüdungsfaktoren und Wechselzeiten.");
       out.push(last.n ? `Kalibriert mit ${last.n} eigenen ${last.n === 1 ? "Wettkampf" : "Wettkämpfen"}${last.factor && Math.abs(last.factor - 1) > 0.005 ? ` (Faktor ${last.factor.toFixed(2).replace(".", ",")})` : ""}.` : "Noch keine eigenen Wettkämpfe: Literaturwerte, breiteres Band.");
     }
+    if (ev.course) out.push(`Gerechnet für die Strecke des Ziels: ${Goals.courseText(ev)}.`);
+    if (last.support) out.push(P.supportText(last.support));
     if (input.source === "garmin" && ev.sport === "run" && !input.garminAvailable) {
       out.unshift(input.demo ? "" : input.garminChecked ? "Garmin liefert für diesen Schlüssel keine Prognose – eigenes Modell." : "Garmin-Prognose wird geladen …");
     }

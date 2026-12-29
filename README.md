@@ -291,19 +291,31 @@ Jahresstücken). Verweigert Garmin sie für den Schlüssel, rechnet überall das
 Eigenes Modell (`app/static/prognose.js`, getestet in `tests/js/prognose.test.cjs`):
 
 - **Laufen:** VDOT (Jack Daniels) je Lauf der letzten 6 Wochen (ab 15 min, 3 km) aus höhenbereinigter
-  Pace und Anteil an der HF-Reserve (Swain: %HFR = %VO2-Reserve; Ruhe-HF aus Garmins Zonen, sonst 55),
+  Pace und Anteil an der HF-Reserve (Swain: %HFR = %VO2-Reserve), Hitze herausgerechnet,
   oberes Viertel → Zeiten nach Daniels. Marathon und über 25 km: Tanda (Wochen-km und mittlere Pace
   von 8 Wochen), nie schneller als Daniels. Mindestens 3 geeignete Läufe.
-- **Rad:** mit Leistungsdaten FTP aus der besten Fahrt (8 Wochen, P·(min/60)^0,07) bzw. Garmins FTP,
+- **Ruhe- und max. HF:** Ruhe-HF gemessen (Median 4 Wochen, `/userstats-service/wellness/daily`), sonst aus
+  Garmins Zonen (höchstens 60) oder 55. Max. HF der Zonen; wer ihr bei mindestens 30 Einheiten im Jahr nahe
+  kommt (≥ 92 %), ohne sie zu erreichen, bekommt die zweithöchste gemessene + 3. Rad und Schwimmen nie über Laufen.
+- **Rad:** mit Leistungsdaten FTP aus der besten Fahrt (8 Wochen, P·(min/60)^0,07) oder,
+  wenn höher, Median aus P·0,8/Anteil HF-Reserve (höchstens + 25 %), bzw. Garmins FTP,
   Rennleistung FTP·(h)^-0,15, Geschwindigkeit per Physik auf flacher Strecke (Gewicht aus „Körper“,
   sonst 75 kg, + 9 kg Rad, CdA 0,32, Crr 0,005). Ohne Leistung: Theil-Sen Tempo gegen Anteil max. HF
-  auf flachen Outdoor-Fahrten (≤ 10 Hm/km), bei 0,91·(h)^-0,08 der max. HF.
+  auf Outdoor-Fahrten (≤ 20 Hm/km, per Physik auf flach umgerechnet), bei 0,91·(h)^-0,08 der max. HF.
 - **Schwimmen:** Einheiten ab 400 m (8, bei wenigen 16 Wochen), Riegel 1,06, schnellstes Viertel.
-- **Triathlon:** Teilzeiten × Ermüdung (Schwimmen 1,03, Rad 1,03, Laufen 1,12 / 1,25) + Wechsel 7 / 12 min.
+- **Triathlon:** Teilzeiten × Ermüdung (Schwimmen 1,03, Rad 1,03, Laufen 1,12 / 1,25) + Wechsel 7 / 12 min
+  (aus den Startzeiten der eigenen Rennen angepasst).
+- **Strecke** (nur Ziele): Laufen exp(a·Hm/km + b·(°C − 12)), a und b per Regression ln(Pace) gegen HF, Hm/km und
+  Wärme über die eigenen Läufe, mit Literaturwerten (0,5 % und 0,35 %) als Prior. Rad per Physik: Anstieg und
+  Abfahrt auf 4 %, Gruppe mit 72 % des Luftwiderstands.
+- **Lange Einheiten:** längste der letzten 8 Wochen gegen den Bedarf (Marathon etwa 30 km, Rad 70 %, Schwimmen
+  75 % der Distanz). Fehlt etwas, wächst das Band zur langsamen Seite (bis 15 %), die Verlässlichkeit ist
+  niedrig (< 70 % des Bedarfs), mittel (< 100 % oder kein eigenes Rennen) oder hoch.
 - **Kalibrierung je Person:** eigene Wettkämpfe (Garmin-Ereignistyp „race“ oder Name wie „Stadtlauf“,
   „Halbmarathon“, „Triathlon“ bei ≥ 80 % max. HF) werden aus den Daten davor nachgerechnet; der
   mittlere Log-Fehler, gewichtet mit n/(n+2), korrigiert spätere Prognosen, die Streuung (Start 5–10 %)
-  gibt das Band. Multisport-Rennen korrigieren jede Teildisziplin für sich. Nichts ist auf eine Person
+  gibt das Band. Multisport-Rennen korrigieren jede Teildisziplin für sich; Rennen
+  anderer Länge (0,5 / 0,25) und aus einer anderen Formel (0,5) zählen weniger. Nichts ist auf eine Person
   fest eingestellt. Für die Erkennung speichert der Sync Aktivitätstyp, Wettkampf-Kennzeichen und die
   Zugehörigkeit von Multisport-Teilen (einmal ein vollständiger Sync).
 
@@ -311,12 +323,13 @@ Eigenes Modell (`app/static/prognose.js`, getestet in `tests/js/prognose.test.cj
 
 Knopf links neben „Entwicklung“ (`app/static/goals.js` rechnet und speichert, `goals-view.js` zeichnet).
 „Ziel setzen“ fragt der Reihe nach: Sportart (oder Gewicht) und Distanz, Name und Datum (beides
-freiwillig), Zielzeit, beim Triathlon die Aufteilung per Slider mit Schlössern, Zusammenfassung.
+freiwillig), Strecke (Höhenmeter, Temperatur, Rad allein oder in der Gruppe; freiwillig), Zielzeit, beim Triathlon die Aufteilung per Slider mit Schlössern, Zusammenfassung.
 Ziele sind gleichwertig, jedes hat eine Karte mit Abstand zur heutigen Prognose, bearbeiten,
 deaktivieren (keine Ampel, keine Linien) und löschen.
 
 - **Ampel** (nur mit Datum): Der Trend der Prognose (Theil-Sen, 12 Wochen, höchstens 8 %) wird bis zum
   Termin verlängert. Grün = erreicht das Ziel, orange = Ziel liegt im Prognoseband, rot = außerhalb.
+  Reicht der Trend, fehlen aber lange Einheiten (Verlässlichkeit niedrig), steht statt Grün „Zu wenig Daten“.
 - **Zielgewicht:** ein einziger Wert, die Einstellung `goalWeight`, die auch „Gewicht und Pace“ benutzt.
   Trend aus 6 Wochen (höchstens 1 % je Woche), orange bis 1,5 % daneben.
 - **Schalter „Ziele“** unter „Analyse“ neben dem Diagramm und in Entwicklung (ein Zustand), für alle Sportarten: Zieltempo im Hauptdiagramm (Gewicht im

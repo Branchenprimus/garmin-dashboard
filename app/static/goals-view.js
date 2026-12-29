@@ -17,6 +17,7 @@
     good: ["Auf Kurs", "Hält dein Trend, erreichst du das Ziel bis zum Wettkampftag."],
     close: ["Knapp", "Der Trend reicht noch nicht ganz, das Ziel liegt aber in der Prognose-Spanne."],
     bad: ["Außer Reichweite", "Das Ziel liegt außerhalb der Prognose-Spanne am Wettkampftag."],
+    unsure: ["Zu wenig Daten", "Der Trend reicht für das Ziel, aber lange Einheiten fehlen noch. Grün gibt es, wenn du sie im Training hattest."],
     past: ["Vorbei", "Der Wettkampftag liegt in der Vergangenheit."],
   };
   const WEIGHT_LIGHTS = {
@@ -186,6 +187,10 @@
       root.append(box);
       root.append(el("p", "goal__note", raceText(g, st)));
     }
+    if (st.support) root.append(el("p", "goal__note", P.supportText(st.support)));
+    const course = G.courseText(g);
+    if (course) root.append(el("p", "goal__note", `Strecke: ${course}`));
+    else if (g.sport !== "swim" && st.today != null) root.append(el("p", "goal__note", `Gerechnet für eine flache Strecke${g.sport === "bike" ? "" : " bei kühlem Wetter"}. Höhenmeter${g.sport === "bike" ? "" : " und Temperatur"} trägst du unter „Bearbeiten“ ein.`));
     if (st.lever) root.append(el("p", "goal__note", "Größter Hebel: ", el("b", null, PART_NAMES[st.lever])));
     root.append(footer(g));
     return root;
@@ -332,6 +337,7 @@
 
   function pickSport(sport) {
     draft.sport = sport;
+    delete draft.course;
     if (sport === "weight") {
       // There is one target weight: an existing one is changed, not joined by a second.
       const old = weightGoal();
@@ -557,7 +563,7 @@
     return el("div", "goals__nav", back ? button("Zurück", "", () => go(prevStep())) : button("Abbrechen", "", stop), button(next, "button--primary", onNext));
   }
 
-  const steps = () => (draft.sport === "tri" ? [1, 2, 3, 4, 5] : [1, 2, 3, 5]);
+  const steps = () => ({ tri: [1, 2, "course", 3, 4, 5], run: [1, 2, "course", 3, 5], bike: [1, 2, "course", 3, 5] }[draft.sport] || [1, 2, 3, 5]);
   const nextStep = () => steps()[steps().indexOf(step) + 1];
   const prevStep = () => steps()[steps().indexOf(step) - 1];
 
@@ -597,6 +603,52 @@
     return el("div", "goals__own", ...["swim", "bike", "run"].map((k, i) => make(`${PART_NAMES[k]} in km`, () => draft.legs[i], (v) => { draft.legs[i] = v; })));
   }
 
+  // Climb, temperature and, on the bike, riding in a group. A new course changes the prediction, so
+  // the proposed target follows until one was picked.
+  function courseFields(onChange) {
+    const c = Object.assign({}, draft.course);
+    const apply = () => {
+      const next = G.validCourse(draft.sport, c);
+      if (next) draft.course = next; else delete draft.course;
+      if (!draft.picked) { draft.target = null; draft.parts = null; }
+      if (onChange) onChange();
+    };
+    const number = (key, label, hint, lo, hi) => {
+      const input = el("input", "input");
+      input.type = "text";
+      input.inputMode = "numeric";
+      input.autocomplete = "off";
+      input.placeholder = hint;
+      input.value = c[key] == null ? "" : String(c[key]);
+      const read = () => {
+        const t = input.value.trim().replace("−", "-");
+        if (!t) return null;
+        const v = /^\d{1,2}\.\d{3}$/.test(t) ? Number(t.replace(".", "")) : Number(t.replace(",", ".")); // 1.490 Hm
+        return Number.isFinite(v) && v >= lo && v <= hi ? v : NaN;
+      };
+      input.addEventListener("input", () => {
+        const v = read();
+        input.setAttribute("aria-invalid", String(Number.isNaN(v)));
+        c[key] = Number.isNaN(v) ? null : v;
+        if (!onChange) apply(); // the question has nothing else on the page that follows
+      });
+      input.addEventListener("change", apply);
+      return el("label", "goals__field", label, input);
+    };
+    const tri = draft.sport === "tri";
+    const kids = [];
+    if (tri || draft.sport === "bike") kids.push(number("bike", tri ? "Höhenmeter Rad" : "Höhenmeter", "z. B. 1200", 0, 20000));
+    if (tri || draft.sport === "run") kids.push(number("run", tri ? "Höhenmeter Laufen" : "Höhenmeter", "z. B. 150", 0, 20000), number("temp", "Temperatur in °C", "üblich an dem Tag", -20, 45));
+    const box = el("div", "goals__course", el("div", "goals__own", ...kids));
+    if (draft.sport === "bike") {
+      const group = el("div", "goals__grid");
+      const fill = () => group.replaceChildren(...[["Allein", false], ["In der Gruppe", true]].map(([text, on]) => option(text, on ? "Windschatten, etwa ein Viertel weniger Luftwiderstand" : "", Boolean(c.group) === on, () => { c.group = on; fill(); apply(); })));
+      fill();
+      box.append(group);
+    }
+    return box;
+  }
+
   const QUESTIONS = {
     1() {
       const kids = [el("div", "goals__grid is-sports", ...G.SPORTS.concat("weight").map((s) => option(SPORT_NAMES[s], "", draft.sport === s, () => { if (draft.sport !== s) { pickSport(s); render(); } }, sportIcon(s))))];
@@ -611,7 +663,10 @@
       return ["Was ist dein Ziel?", ...kids, row];
     },
     2() {
-      return ["Wann ist es so weit?", ...nameAndDate(), nav("Weiter", () => go(3))];
+      return ["Wann ist es so weit?", ...nameAndDate(), nav("Weiter", () => go(nextStep()))];
+    },
+    course() {
+      return ["Wie ist die Strecke?", el("p", "goals__sub", "Alles freiwillig. Die Prognose rechnet es für dieses Ziel ein, ohne Angabe ist sie flach und kühl."), courseFields(), nav("Weiter", () => go(nextStep()))];
     },
     3() {
       if (isWeight(draft)) {
@@ -656,6 +711,7 @@
       const fact = (k, v) => dl.append(el("dt", null, k), el("dd", null, v));
       fact("Distanz", G.distanceText(g));
       fact("Datum", g.date ? germanDate(g.date) : "offen");
+      if (g.course) fact("Strecke", G.courseText(g));
       fact("Zielzeit", G.clock(g.target));
       if (g.parts) {
         ["swim", "bike", "run"].forEach((k, i) => fact(PART_NAMES[k], `${G.clock(g.parts[k])} · ${G.paceText(k, g.legs[i], g.parts[k])}`));
@@ -672,10 +728,17 @@
         const kg = weightBox(() => kg.sync());
         return [nameOf(draft), ...nameAndDate(), kg.root, el("div", "goals__nav", button("Abbrechen", "", stop), button("Ziel speichern", "button--primary", finish))];
       }
-      const target = targetBox(() => sync());
-      const split = draft.sport === "tri" ? splitBox(() => sync()) : null;
-      const sync = () => { target.sync(); if (split) split.sync(); };
-      return [nameOf(draft), el("p", "goals__sub", G.distanceText(draft)), ...nameAndDate(), target.root, split ? split.root : "",
+      // Built again when the course changes: the mark "today" moves with it.
+      const times = el("div", "goals__course");
+      const build = () => {
+        const target = targetBox(() => sync());
+        const split = draft.sport === "tri" ? splitBox(() => sync()) : null;
+        const sync = () => { target.sync(); if (split) split.sync(); };
+        times.replaceChildren(target.root, split ? split.root : "");
+      };
+      build();
+      return [nameOf(draft), el("p", "goals__sub", G.distanceText(draft)), ...nameAndDate(),
+        ...(draft.sport === "swim" ? [] : [el("p", "goals__sub", "Strecke (freiwillig)"), courseFields(build)]), times,
         el("div", "goals__nav", button("Abbrechen", "", stop), button("Ziel speichern", "button--primary", finish))];
     },
   };

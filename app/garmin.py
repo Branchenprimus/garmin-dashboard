@@ -12,6 +12,7 @@ import json
 import math
 import logging
 import re
+import statistics
 import time
 from datetime import date
 
@@ -172,6 +173,14 @@ class GarminClient:
         )
         return parse_race_predictions(data)
 
+    def get_resting_hr(self, display_name: str, start: date, end: date) -> int | None:
+        """Median measured resting HR of the days between start and end."""
+        data = self._get_json(
+            f"{DAILY_STATS_PATH}/{display_name}",
+            {"fromDate": start.isoformat(), "untilDate": end.isoformat(), "metricId": RESTING_HR_METRIC},
+        )
+        return parse_resting_hr(data)
+
     def get_cycling_ftp(self) -> dict | None:
         return parse_ftp(self._get_json(CYCLING_FTP_PATH, {}))
 
@@ -208,6 +217,8 @@ class GarminClient:
 
 HR_ZONES_PATH = "/biometric-service/heartRateZones/v2"
 RACE_PREDICTIONS_PATH = "/metrics-service/metrics/racepredictions/daily"
+DAILY_STATS_PATH = "/userstats-service/wellness/daily"
+RESTING_HR_METRIC = 60
 CYCLING_FTP_PATH = "/biometric-service/biometric/latestFunctionalThresholdPower/CYCLING"
 # Where the display name (part of the race predictions path) may come from, best first.
 PROFILE_PATHS = ("/userprofile-service/socialProfile", "/userprofile-service/userprofile/settings")
@@ -471,6 +482,15 @@ def parse_race_predictions(data: object) -> list[dict]:
         if len(row) > 1:
             out[row["date"]] = row
     return [out[k] for k in sorted(out)]
+
+
+def parse_resting_hr(data: object) -> int | None:
+    """Median of {"allMetrics": {"metricsMap": {"WELLNESS_RESTING_HEART_RATE": [{"value"}, ...]}}}."""
+    for field in ("allMetrics", "metricsMap", "WELLNESS_RESTING_HEART_RATE"):
+        data = data.get(field) if isinstance(data, dict) else None
+    values = [_number(d.get("value")) for d in data if isinstance(d, dict)] if isinstance(data, list) else []
+    values = [v for v in values if v is not None and 30 <= v <= 100]
+    return round(statistics.median(values)) if values else None
 
 
 def parse_ftp(data: object) -> dict | None:

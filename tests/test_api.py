@@ -506,10 +506,11 @@ class PredictionGarmin(FakeGarmin):
         super().__init__([])
         self.profile_status = 200
         self.pred_status = 200
+        self.rest_status = 200
         self.pred_calls: list[dict] = []
 
     def handler(self, request: httpx.Request) -> httpx.Response:
-        from app.garmin import CYCLING_FTP_PATH, PROFILE_PATHS, RACE_PREDICTIONS_PATH
+        from app.garmin import CYCLING_FTP_PATH, DAILY_STATS_PATH, PROFILE_PATHS, RACE_PREDICTIONS_PATH
 
         path = request.url.path
         if path == PROFILE_PATHS[0]:
@@ -527,6 +528,9 @@ class PredictionGarmin(FakeGarmin):
                 {"calendarDate": params["fromCalendarDate"], "time5K": 1500.4},
                 {"calendarDate": "kaputt", "time5K": 1},
             ])
+        if path == f"{DAILY_STATS_PATH}/jan-123":
+            days = [{"value": v, "calendarDate": "2026-12-01"} for v in (47.0, 49.0, None, 48.0, 250.0)]
+            return httpx.Response(self.rest_status, json={"allMetrics": {"metricsMap": {"WELLNESS_RESTING_HEART_RATE": days}}})
         if path == CYCLING_FTP_PATH:
             return httpx.Response(200, json={"functionalThresholdPower": 204, "calendarDate": "2026-12-12T00:00:00.0"})
         return super().handler(request)
@@ -541,6 +545,7 @@ def test_predictions_read_daily_run_times_in_year_chunks_and_ftp():
         out = fetch_predictions(c, start=date(2025, 1, 1), today=date(2026, 12, 20))
     assert out["available"] is True
     assert out["ftp_bike"] == {"watts": 204, "date": "2026-12-12"}
+    assert out["rest_hr"] == 48  # median, without gaps and nonsense
     assert len(fake.pred_calls) == 2  # 2025-01-01 .. 2026-12-20 in chunks of 365 days, newest first
     assert fake.pred_calls[0]["toCalendarDate"] == "2026-12-20"
     assert fake.pred_calls[-1]["fromCalendarDate"] == "2025-01-01"
@@ -552,9 +557,11 @@ def test_predictions_read_daily_run_times_in_year_chunks_and_ftp():
 def test_predictions_unavailable_fall_back_quietly():
     fake = PredictionGarmin()
     fake.pred_status = 403  # this key may not read them: the browser uses its own model
+    fake.rest_status = 403
     res = fake.app().post("/api/garmin/predictions", json={"key": API_KEY})
     assert res.status_code == 200
     assert res.json()["available"] is False and res.json()["run"] == []
+    assert res.json()["rest_hr"] is None
     fake = PredictionGarmin()
     fake.profile_status = 404
     res = fake.app().post("/api/garmin/predictions", json={"key": API_KEY, "since": "2026-01-01"})

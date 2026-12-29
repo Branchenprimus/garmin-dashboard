@@ -2524,15 +2524,15 @@
     const id = store.active;
     const key = store.key;
     const old = data.predictions;
-    if (!force && old && Date.now() - (old.at || 0) < PRED_EVERY_MS) return;
+    if (!force && old && "rest_hr" in old && Date.now() - (old.at || 0) < PRED_EVERY_MS) return;
     const first = data.runs.reduce((m, r) => (r.start && (!m || r.start < m) ? r.start : m), null);
     predLoading = true;
     try {
       const body = await postJson("/api/garmin/predictions", { key, since: first ? first.slice(0, 10) : null });
-      data.predictions = { available: Boolean(body.available), run: Array.isArray(body.run) ? body.run : [], ftp_bike: body.ftp_bike || null, at: Date.now() };
+      data.predictions = { available: Boolean(body.available), run: Array.isArray(body.run) ? body.run : [], ftp_bike: body.ftp_bike || null, rest_hr: body.rest_hr || null, at: Date.now() };
     } catch (e) {
       // Kept from before when Garmin is busy; otherwise marked as not available until the next try.
-      data.predictions = Object.assign({ available: false, run: [], ftp_bike: null }, old || {}, { at: Date.now(), error: e.message });
+      data.predictions = Object.assign({ available: false, run: [], ftp_bike: null, rest_hr: null }, old || {}, { at: Date.now(), error: e.message });
     }
     predLoading = false;
     const acc = store.accounts.find((a) => a.id === id);
@@ -2555,10 +2555,11 @@
     }
     const rest = raw && raw.run && raw.run.rest;
     return {
-      key: `${state.all.length}|${state.all.length ? state.all[state.all.length - 1].t : 0}|${store.settings.prognose}|${preds ? preds.at || 1 : 0}|${JSON.stringify(maxHr)}|${store.settings.gap}`,
+      key: `${state.all.length}|${state.all.length ? state.all[state.all.length - 1].t : 0}|${store.settings.prognose}|${preds ? preds.at || 1 : 0}|${JSON.stringify(maxHr)}|${rest}|${store.settings.gap}|${state.all.reduce((n, r) => n + (r.temp != null), 0)}`, // temperatures arrive later
       runs: state.all,
       maxHr,
-      restHr: store.settings.garminZones ? rest : null,
+      restHr: preds ? preds.rest_hr : null, // measured
+      zoneRest: store.settings.garminZones ? rest : null,
       source: store.settings.prognose,
       garmin: preds && preds.available ? preds.run : [],
       ftpGarmin: preds ? preds.ftp_bike : null,

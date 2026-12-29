@@ -128,8 +128,8 @@ PREDICTION_MAX_YEARS = 6
 
 
 def fetch_predictions(client: GarminClient, *, start: date | None, today: date | None = None) -> dict:
-    """Garmin's race predictions (run, per day) from `start` (at most 6 years back) and the cycling FTP.
-    Both optional: "available" is False when Garmin does not give this key the predictions."""
+    """Garmin's race predictions (run, per day) from `start` (at most 6 years back) the cycling
+    FTP and the resting HR. All optional: "available" is False when Garmin does not give this key the predictions."""
     today = today or date.today()
     earliest = today - timedelta(days=PREDICTION_MAX_YEARS * 365)
     start = max(start or today - timedelta(days=PREDICTION_CHUNK_DAYS), earliest)
@@ -155,5 +155,14 @@ def fetch_predictions(client: GarminClient, *, start: date | None, today: date |
     except GarminError as exc:
         _LOGGER.warning("Garmin cycling FTP not read: %s", exc)
         ftp = None
+    # The resting HR in Garmin's zones can be years old; the measured one of the last four weeks isn't.
+    rest = None
+    if name:
+        try:
+            rest = client.get_resting_hr(name, today - timedelta(days=27), today)
+        except GarminRateLimited:
+            raise
+        except GarminError as exc:
+            _LOGGER.warning("Garmin resting heart rate not read: %s", exc)
     run.sort(key=lambda r: r["date"])
-    return {"available": available, "run": run, "ftp_bike": ftp}
+    return {"available": available, "run": run, "ftp_bike": ftp, "rest_hr": rest}
