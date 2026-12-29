@@ -4795,7 +4795,6 @@
     prognoseInput,
     get cmpRange() { return state.cmpRange ? state.cmpRange.slice() : null; },
     loadPredictions: () => loadPredictions(true),
-    get dateRamp() { return [theme.muted, theme.accent]; }, // sequential: old -> new
     trendInput: () => (state.bounds ? {
       sport: state.sport,
       info: SPORTS[state.sport],

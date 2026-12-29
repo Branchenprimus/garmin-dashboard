@@ -44,13 +44,8 @@ test("pairs and weeks: only runs in the HR band and window, one point per calend
   const w = Weight.weeks(list);
   assert.deepEqual(w.map((x) => x.n), [2, 1]);
   near(w[0].pace, 6.1);
+  near(w[1].smooth, 6); // all three runs lie within three weeks
   assert.deepEqual(Weight.pairs(runs, points, null, [T0, T0 + 30 * DAY]), []);
-});
-
-test("correlation: 1 on a line, null without spread or with too few weeks", () => {
-  near(Weight.correlation([{ kg: 90, pace: 6 }, { kg: 88, pace: 5.8 }, { kg: 86, pace: 5.6 }]), 1);
-  assert.equal(Weight.correlation([{ kg: 90, pace: 6 }, { kg: 88, pace: 5.8 }]), null);
-  assert.equal(Weight.correlation([{ kg: 90, pace: 6 }, { kg: 90, pace: 5.8 }, { kg: 90, pace: 5 }]), null);
 });
 
 test("split: weight and rest add up to the change, lighter is faster, small changes are not sure", () => {
@@ -71,4 +66,27 @@ test("paceAt: goal weight, both ends of the range", () => {
   const [small, large] = Weight.paceAt(6, 92, 87.4);
   near(large, 5.7);
   assert.ok(small > large && small < 6);
+});
+
+test("summary: says how much the weight explains, in every direction", () => {
+  const side = (pace, kg) => ({ pace, kg });
+  const make = (p0, p1, k0, k1, sure = true) => {
+    const weight = Weight.paceAt(p0, k0, k1).map((p) => p - p0);
+    return { first: side(p0, k0), last: side(p1, k1), total: p1 - p0, weight, sure };
+  };
+  const text = (...a) => Weight.summary(make(...a)).join(" ").replace(/\u00a0/g, " ");
+  assert.equal(text(8.65, 7.2333, 94.1, 92.1), "85 s/km schneller bei gleichem Puls. Davon kommen rechnerisch nur 7 bis 11 s von 2,0 kg weniger Gewicht. Der Rest kommt von Training und anderem.");
+  assert.match(text(6, 5.75, 100, 95), /ganz erklären/);
+  assert.match(text(6, 5.95, 100, 90), /^3 s\/km schneller.*Das passt zu 10,0 kg weniger Gewicht/);
+  assert.match(text(6, 5.5, 90, 92), /^30 s\/km schneller.*obwohl 2,0 kg mehr Gewicht .* langsamer gemacht hätten/);
+  assert.match(text(6, 6.5, 92, 90), /^30 s\/km langsamer.*obwohl 2,0 kg weniger Gewicht .* schneller gemacht hätten/);
+  assert.match(text(6, 5.5, 92, 92.2), /fast gleich und erklärt davon nichts/);
+  assert.match(text(6, 5.98, 97, 93, false), /^Keine klare Veränderung.*4,0 kg weniger Gewicht hätten/);
+  assert.match(text(6, 5.5, 100, 95), /Davon kommen rechnerisch 11 bis 18 s/);
+});
+
+test("weightOnly: starts at the first third's pace, lighter is faster", () => {
+  const s = { first: { pace: 6, kg: 95 } };
+  near(Weight.weightOnly(s, 95), 6);
+  assert.ok(Weight.weightOnly(s, 90) < 6);
 });

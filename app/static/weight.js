@@ -1,5 +1,5 @@
-// Body weight against running: the smoothed weight curve for the run plot, weekly pairs of weight and
-// pace at the same heart rate, and how much of a pace change the weight alone explains.
+// Body weight against running: the smoothed weight curve for the run plot, pace at the same heart
+// rate per week, and how much of a pace change the weight alone explains.
 // No DOM here, so the Node tests can check it. Used by app.js and weight-view.js.
 (function (root) {
   "use strict";
@@ -7,6 +7,7 @@
   const Trends = typeof module === "object" && module.exports ? require("./trends.js") : root.Trends;
 
   const DAY = 24 * 60 * 60 * 1000;
+  const WEEK = 7 * DAY;
   const SMOOTH = 3.5 * DAY; // mean of the readings up to 3 days before and after: water swings go
   const MAX_GAP = 21 * DAY; // between two readings further apart the weight of a run is unknown
   const EDGE = 7 * DAY; // before the first and after the last reading
@@ -72,7 +73,8 @@
       .sort((x, y) => x.t - y.t);
   }
 
-  // One point per calendar week: {t (Monday), pace, kg, n}.
+  // One point per calendar week with runs: {t (Monday), pace, kg, n, smooth}; smooth: mean pace of
+  // the runs within three weeks before and after, the line through the scatter.
   function weeks(list) {
     const by = new Map();
     for (const r of list) {
@@ -80,23 +82,8 @@
       if (!by.has(w)) by.set(w, []);
       by.get(w).push(r);
     }
-    return [...by].map(([t, rs]) => ({ t, n: rs.length, pace: mean(rs.map((r) => r.pace)), kg: mean(rs.map((r) => r.kg)) }));
-  }
-
-  // Pearson's r; null for fewer than 3 points or without any spread.
-  function correlation(points) {
-    if (points.length < 3) return null;
-    const mx = mean(points.map((p) => p.kg));
-    const my = mean(points.map((p) => p.pace));
-    let sxy = 0;
-    let sxx = 0;
-    let syy = 0;
-    for (const p of points) {
-      sxy += (p.kg - mx) * (p.pace - my);
-      sxx += (p.kg - mx) ** 2;
-      syy += (p.pace - my) ** 2;
-    }
-    return sxx > 1e-9 && syy > 1e-9 ? sxy / Math.sqrt(sxx * syy) : null;
+    return [...by].map(([t, rs]) => ({ t, n: rs.length, pace: mean(rs.map((r) => r.pace)), kg: mean(rs.map((r) => r.kg)) }))
+      .map((w) => Object.assign(w, { smooth: mean(list.filter((r) => Math.abs(r.t - w.t - WEEK / 2) <= 3 * WEEK).map((r) => r.pace)) }));
   }
 
   // Pace (min/km) at another weight, the rest unchanged: [small effect, large effect].
@@ -126,7 +113,36 @@
     };
   }
 
-  const api = { trend, at, range, pairs, weeks, correlation, paceAt, split, EFFECT, MIN_PART };
+  // Pace if only the weight had changed since the first third (middle of the EFFECT range).
+  function weightOnly(s, kg) {
+    return mean(paceAt(s.first.pace, s.first.kg, kg));
+  }
+
+  // The result in words: [headline, explanation]. Amounts without a sign, the words say the direction.
+  function summary(s) {
+    const n1 = (v) => v.toFixed(1).replace(".", ",");
+    const sec = (v) => Math.round(Math.abs(v) * 60);
+    const [a, b] = s.weight.map(sec).sort((x, y) => x - y);
+    const amount = a === b ? `${a}` : `${a} bis ${b}`;
+    const kg = s.last.kg - s.first.kg;
+    const less = kg < 0;
+    const steady = Math.abs(kg) < 0.5 || b === 0;
+    const kilos = `${n1(Math.abs(kg))}\u00a0kg ${less ? "weniger" : "mehr"} Gewicht`;
+    if (!s.sure || !sec(s.total)) {
+      return ["Keine klare Veränderung bei gleichem Puls.", steady ? "Auch dein Gewicht blieb fast gleich."
+        : `${kilos} hätten dich rechnerisch ${amount} s/km ${less ? "schneller" : "langsamer"} gemacht.`];
+    }
+    const faster = s.total < 0;
+    const head = `${sec(s.total)} s/km ${faster ? "schneller" : "langsamer"} bei gleichem Puls.`;
+    if (steady) return [head, "Dein Gewicht blieb fast gleich und erklärt davon nichts."];
+    if (faster !== less) return [head, `Und das, obwohl ${kilos} dich rechnerisch ${amount} s/km ${less ? "schneller" : "langsamer"} gemacht hätten.`];
+    if (a >= sec(s.total)) return [head, `Das passt zu ${kilos}: Rechnerisch macht das allein ${amount} s/km aus.`];
+    if (b >= sec(s.total)) return [head, `${kilos} machen rechnerisch ${amount} s/km aus und können das ganz erklären.`];
+    const only = b / sec(s.total) <= 0.5 ? "nur " : "";
+    return [head, `Davon kommen rechnerisch ${only}${amount} s von ${kilos}. Der Rest kommt von Training und anderem.`];
+  }
+
+  const api = { trend, at, range, pairs, weeks, paceAt, split, weightOnly, summary, EFFECT, MIN_PART };
   if (typeof module === "object" && module.exports) {
     module.exports = api;
   } else {

@@ -64,9 +64,10 @@ getestet in `tests/js/weight.test.cjs`):
 
 - **Gewicht** (Analyse, Taste B): Gewichtsverlauf (Ø über 7 Tage) über den Läufen, kg-Achse rechts.
   Nur mit einer einzelnen Kennzahl im Diagramm.
-- **Gewicht und Pace** (Entwicklung): ein Punkt je Woche, Pace im Z2-Bereich gegen Gewicht, nach Datum
-  eingefärbt, mit Wochenzahl und ab 8 Wochen r. Darunter erstes gegen letztes Drittel der Läufe,
-  aufgeteilt in Gewicht und Rest: 1 % Gewicht = 0,6 % Pace (Cureton 1978, Läufe mit Zusatzgewicht) bis
+- **Gewicht und Pace** (Entwicklung): Ergebnis als Satz, darunter die Pace im Z2-Bereich über die Zeit
+  (Punkte je Woche, geglättete Linie) und gestrichelt die Pace, wenn sich nur das Gewicht geändert hätte.
+  Verglichen wird erstes gegen letztes Drittel der Läufe. Modell: 1 % Gewicht = 0,6 % Pace (Cureton 1978,
+  Läufe mit Zusatzgewicht) bis
   1 % (Energiebedarf proportional zum Gewicht). Mit Zielgewicht dieselbe Rechnung nach vorn.
 
 ## Diagramm
