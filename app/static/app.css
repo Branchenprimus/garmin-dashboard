@@ -1557,8 +1557,6 @@ kbd { display: inline-block; min-width: 1.5em; padding: 1px 6px; border: 1px sol
 .api-spec table { width: 100%; margin: 4px 0 6px; border-collapse: collapse; }
 .api-spec th { text-align: left; font-weight: 600; color: var(--text-primary); }
 .api-spec th, .api-spec td { padding: 2px 8px 2px 0; border-bottom: 1px solid var(--border); }
-.analysis__btn[data-ana="weight"] { font-size: 0.56rem; letter-spacing: -0.01em; }
-@media (max-width: 640px) { .analysis__btn[data-ana="weight"] { font-size: 0.46rem; letter-spacing: -0.03em; } }
 .analysis__btn:disabled { opacity: 0.4; cursor: default; }
 
 /* ---- Ziele (goals-view.js): tab with cards, questions and form; lines in Entwicklung ---- */

@@ -1,4 +1,4 @@
-// Body weight against running: the smoothed weight curve for the run plot, pace at the same heart
+// Body weight against running: the smoothed weight curve, pace at the same heart
 // rate per week, and how much of a pace change the weight alone explains.
 // No DOM here, so the Node tests can check it. Used by app.js and weight-view.js.
 (function (root) {
@@ -49,18 +49,6 @@
     const [a, b] = [points[lo], points[hi]];
     if (b[0] - a[0] > MAX_GAP) return null;
     return a[1] + ((b[1] - a[1]) * (t - a[0])) / (b[0] - a[0]);
-  }
-
-  // y range [lo, hi] for the curve in the visible part, at least minSpan kg high.
-  function range(points, [a, b], minSpan = 4) {
-    const seen = points.filter((p) => p[0] >= a && p[0] <= b);
-    const vals = (seen.length ? seen : points).map((p) => p[1]);
-    if (!vals.length) return null;
-    const lo = Math.min(...vals);
-    const hi = Math.max(...vals);
-    const span = Math.max(minSpan, (hi - lo) * 1.2);
-    const mid = (lo + hi) / 2;
-    return [mid - span / 2, mid + span / 2];
   }
 
   // Runs in the HR band and the window that have a weight, oldest first.
@@ -142,7 +130,7 @@
     return [head, `Davon kommen rechnerisch ${only}${amount} s von ${kilos}. Der Rest kommt von Training und anderem.`];
   }
 
-  const api = { trend, at, range, pairs, weeks, paceAt, split, weightOnly, summary, EFFECT, MIN_PART };
+  const api = { trend, at, pairs, weeks, paceAt, split, weightOnly, summary, EFFECT, MIN_PART };
   if (typeof module === "object" && module.exports) {
     module.exports = api;
   } else {

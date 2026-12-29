@@ -140,7 +140,7 @@
   const HR_WIDTHS = [1, 2, 3, 5, 8, 13, 21]; // Fibonacci, bpm
   function normalizeAnalysis(raw) {
     const a = raw && typeof raw === "object" ? raw : {};
-    return { lines: a.lines !== false, hr: a.hr === true, hrWidth: HR_WIDTHS.includes(a.hrWidth) ? a.hrWidth : 5, trend: Boolean(a.trend), weight: a.weight === true };
+    return { lines: a.lines !== false, hr: a.hr === true, hrWidth: HR_WIDTHS.includes(a.hrWidth) ? a.hrWidth : 5, trend: Boolean(a.trend) };
   }
 
   const api = { HR_WIDTHS, normalizeAnalysis, LEVELS, nearestLevel, panWindow, zoomWindow, normalizeHr, encodeWindow, decodeWindow, encodeView, decodeView };

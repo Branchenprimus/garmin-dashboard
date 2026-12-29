@@ -27,14 +27,6 @@ test("weight of a run: between two readings, nothing across long gaps or far out
   assert.equal(Weight.at([], T0), null);
 });
 
-test("range: visible readings, at least 4 kg high, all readings when none is visible", () => {
-  const p = [[0, 90], [10, 89], [20, 80]];
-  assert.deepEqual(Weight.range(p, [0, 10]), [87.5, 91.5]);
-  assert.deepEqual(Weight.range(p, [0, 20]), [79, 91]);
-  assert.deepEqual(Weight.range(p, [100, 200]), [79, 91]);
-  assert.equal(Weight.range([], [0, 1]), null);
-});
-
 test("pairs and weeks: only runs in the HR band and window, one point per calendar week", () => {
   const points = [[T0, 90], [T0 + 14 * DAY, 88]];
   const run = (d, hr, pace) => ({ t: T0 + d * DAY, hr, pace });
