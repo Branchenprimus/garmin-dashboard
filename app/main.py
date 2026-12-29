@@ -257,7 +257,7 @@ def create_app(
 
     @app.post("/api/garmin/predictions")
     async def predictions(request: Request, body: PredictionsBody) -> JSONResponse:
-        """Garmin's race predictions (run) and cycling FTP for the Prognose chart; optional data."""
+        """Garmin's race predictions (run), cycling FTP and resting HR for the Prognose chart; optional data."""
 
         def run() -> dict:
             with client(request, body.key) as c:

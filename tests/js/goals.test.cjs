@@ -164,3 +164,32 @@ test("target weight: gap, trend and light in both directions", () => {
   assert.equal(G.weightStatus(g(88), null, NOW).gap, null);
   assert.equal(G.weightGapText(4.2), "4,2 kg fehlen");
 });
+
+test("course: checked per sport, own event with it, text", () => {
+  const c = (g) => G.normalizeGoal(g).course;
+  assert.deepEqual(c(run({ course: { run: 196.4, temp: 9, bike: 5, group: true } })), { run: 196, temp: 9 });
+  assert.deepEqual(c({ id: "r", event: "b100", target: 10800, course: { bike: 1170, group: true, temp: 20 } }), { bike: 1170, group: true });
+  assert.equal(c({ id: "s", event: "s2000", target: 2400, course: { run: 1 } }), undefined);
+  assert.equal(c(run({ course: { run: -1, temp: "x" } })), undefined);
+  const g = G.normalizeGoal(tri({ course: { bike: 1490, run: 118, temp: 24 } }));
+  assert.equal(G.courseText(g), "Rad 1.490\u00a0Hm · Laufen 118\u00a0Hm · 24\u00a0°C");
+  const ev = G.goalEvent(g);
+  assert.equal(ev.key, "goal-a");
+  assert.equal(ev.kind, "middle");
+  assert.equal(G.goalEvent(G.normalizeGoal(tri())).key, "t703");
+  assert.equal(G.goalEvent(G.normalizeGoal(run({ course: { run: 50 } }))).garmin, "10k");
+});
+
+test("light: no green while long sessions are missing, red stays red", () => {
+  const g = (t) => G.normalizeGoal(run({ target: t, date: "2027-03-09" }));
+  const data = (level) => ({ points: points(47, -0.1, { support: { level } }), races: [] });
+  assert.equal(G.status(g(2765), data("low"), NOW).light, "unsure");
+  assert.equal(G.status(g(2765), data("mid"), NOW).light, "good");
+  assert.equal(G.status(g(2700), data("low"), NOW).light, "close");
+  assert.equal(G.status(g(2400), data("low"), NOW).light, "bad");
+});
+
+test("project: a change of the formula is no trend", () => {
+  const mixed = points(50, -1).map((p, i) => Object.assign(p, { model: i < 11 ? "hr" : "power" }));
+  assert.equal(G.project(mixed, NOW, NOW + 70 * DAY).slope, null);
+});

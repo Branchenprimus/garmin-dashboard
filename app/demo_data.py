@@ -257,4 +257,4 @@ def generate_predictions(*, today: date | None = None) -> dict:
         season = math.sin(2 * math.pi * (day.timetuple().tm_yday - 100) / 365)
         t5 = 25.5 * 60 - 90 * p - 25 * season + rng.gauss(0, 6)
         run.append({"date": day.isoformat(), "5k": round(t5), "10k": round(t5 * 2.1), "hm": round(t5 * 4.75), "m": round(t5 * 10.4)})
-    return {"available": True, "run": run, "ftp_bike": {"watts": 215, "date": (end - timedelta(days=20)).isoformat()}}
+    return {"available": True, "run": run, "ftp_bike": {"watts": 215, "date": (end - timedelta(days=20)).isoformat()}, "rest_hr": 50}
