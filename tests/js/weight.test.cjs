@@ -78,10 +78,10 @@ test("summary: says how much the weight explains, in every direction", () => {
   assert.equal(text(8.65, 7.2333, 94.1, 92.1), "85 s/km schneller bei gleichem Puls. Davon kommen rechnerisch nur 7 bis 11 s von 2,0 kg weniger Gewicht. Der Rest kommt von Training und anderem.");
   assert.match(text(6, 5.75, 100, 95), /ganz erklären/);
   assert.match(text(6, 5.95, 100, 90), /^3 s\/km schneller.*Das passt zu 10,0 kg weniger Gewicht/);
-  assert.match(text(6, 5.5, 90, 92), /^30 s\/km schneller.*obwohl 2,0 kg mehr .* langsamer gemacht hätten/);
-  assert.match(text(6, 6.5, 92, 90), /^30 s\/km langsamer.*obwohl 2,0 kg weniger .* schneller gemacht hätten/);
+  assert.match(text(6, 5.5, 90, 92), /^30 s\/km schneller.*obwohl 2,0 kg mehr Gewicht .* langsamer gemacht hätten/);
+  assert.match(text(6, 6.5, 92, 90), /^30 s\/km langsamer.*obwohl 2,0 kg weniger Gewicht .* schneller gemacht hätten/);
   assert.match(text(6, 5.5, 92, 92.2), /fast gleich und erklärt davon nichts/);
-  assert.match(text(6, 5.98, 97, 93, false), /^Keine klare Veränderung.*4,0 kg weniger hätten/);
+  assert.match(text(6, 5.98, 97, 93, false), /^Keine klare Veränderung.*4,0 kg weniger Gewicht hätten/);
   assert.match(text(6, 5.5, 100, 95), /Davon kommen rechnerisch 11 bis 18 s/);
 });
 
