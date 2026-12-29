@@ -11,12 +11,12 @@ test("zones from max HR follow Garmin's %HRmax floors", () => {
 });
 
 test("settings are validated with sensible defaults", () => {
-  assert.deepEqual(L.normalizeSettings(null), { autoSync: true, intervalMin: 30, garminZones: true, maxHr: null, gap: true, units: { week: true, month: true, quarter: true, year: true }, timeline: true, gridLines: false, prognose: "garmin" });
+  assert.deepEqual(L.normalizeSettings(null), { autoSync: true, intervalMin: 30, garminZones: true, maxHr: null, gap: true, units: { week: true, month: true, quarter: true, year: true }, timeline: true, gridLines: false, prognose: "garmin", goalWeight: null });
   assert.equal(L.normalizeSettings({ prognose: "own" }).prognose, "own");
   assert.equal(L.normalizeSettings({ prognose: "x" }).prognose, "garmin");
   assert.deepEqual(
     L.normalizeSettings({ autoSync: false, intervalMin: 60, garminZones: false, maxHr: 188 }),
-    { autoSync: false, intervalMin: 60, garminZones: false, maxHr: 188, gap: true, units: { week: true, month: true, quarter: true, year: true }, timeline: true, gridLines: false, prognose: "garmin" },
+    { autoSync: false, intervalMin: 60, garminZones: false, maxHr: 188, gap: true, units: { week: true, month: true, quarter: true, year: true }, timeline: true, gridLines: false, prognose: "garmin", goalWeight: null },
   );
   assert.equal(L.normalizeSettings({ intervalMin: 7 }).intervalMin, 30);
   assert.equal(L.normalizeSettings({ autoSync: "yes" }).autoSync, true);
@@ -68,6 +68,11 @@ test("stored data is validated", () => {
   assert.equal(L.keyHint(" abcdef123456 "), "…3456");
 });
 
+test("goal weight: kg with one decimal, nonsense means none", () => {
+  assert.equal(L.normalizeSettings({ goalWeight: "87.46" }).goalWeight, 87.5);
+  for (const v of [null, "", 5, 900, "x"]) assert.equal(L.normalizeSettings({ goalWeight: v }).goalWeight, null);
+});
+
 test("a new data format drops only the run copy, never key or settings", () => {
   const store = new Map([
     ["laufanalyse.key", JSON.stringify("abc-key-123")],
@@ -81,7 +86,7 @@ test("a new data format drops only the run copy, never key or settings", () => {
   };
   try {
     assert.equal(L.load("key"), "abc-key-123");
-    assert.deepEqual(L.normalizeSettings(L.load("settings")), { autoSync: false, intervalMin: 60, garminZones: false, maxHr: 188, gap: true, units: { week: true, month: true, quarter: true, year: true }, timeline: true, gridLines: false, prognose: "garmin" });
+    assert.deepEqual(L.normalizeSettings(L.load("settings")), { autoSync: false, intervalMin: 60, garminZones: false, maxHr: 188, gap: true, units: { week: true, month: true, quarter: true, year: true }, timeline: true, gridLines: false, prognose: "garmin", goalWeight: null });
     assert.deepEqual(L.normalizeData(L.load("data")), L.emptyData()); // unknown format -> resync
     assert.ok(store.has("laufanalyse.key") && store.has("laufanalyse.settings")); // loading never deletes
   } finally {
@@ -139,10 +144,10 @@ test("accounts: serialize keeps main's key out of the list", () => {
 
 test("accounts: settings = global plus the account's personal ones", () => {
   const L = require("../../app/static/local.js");
-  const global = { autoSync: false, intervalMin: 60, garminZones: true, maxHr: null, gap: true, units: { week: true, month: false, quarter: true, year: true }, timeline: true, gridLines: false, prognose: "garmin" };
+  const global = { autoSync: false, intervalMin: 60, garminZones: true, maxHr: null, gap: true, units: { week: true, month: false, quarter: true, year: true }, timeline: true, gridLines: false, prognose: "garmin", goalWeight: null };
   assert.deepEqual(L.accountSettings(global, { id: "main", personal: null }), global);
   const s = L.accountSettings(global, { id: "k1", personal: { garminZones: false, maxHr: 185, gap: false } });
-  assert.deepEqual(s, { autoSync: false, intervalMin: 60, garminZones: false, maxHr: 185, gap: false, units: global.units, timeline: true, gridLines: false, prognose: "garmin" });
+  assert.deepEqual(s, { autoSync: false, intervalMin: 60, garminZones: false, maxHr: 185, gap: false, units: global.units, timeline: true, gridLines: false, prognose: "garmin", goalWeight: null });
 });
 
 test("accounts: aliases are trimmed and capped, ids unique", () => {

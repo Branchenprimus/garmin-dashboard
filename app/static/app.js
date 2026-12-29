@@ -272,8 +272,9 @@
   function zoneLabelGraphic(l) {
     if (isLanes()) return [];
     const title = axisTitle(l);
-    if (!(state.legend || []).length) return [title, { id: "zone-label", type: "text", invisible: true, style: { text: "" } }];
-    return [title, {
+    const weight = weightTitle(l);
+    if (!(state.legend || []).length) return [title, weight, { id: "zone-label", type: "text", invisible: true, style: { text: "" } }];
+    return [title, weight, {
       id: "zone-label", type: "text", invisible: false, right: l.zoneLabel.right, top: l.zoneLabel.top,
       style: { text: "HF-Zone", fill: theme.text2, font: `13px ${FONT}` }, silent: true,
     }];
@@ -285,6 +286,15 @@
     return {
       id: "axis-title", type: "text", left: l.grid.left + 8, top: l.grid.top + 6, silent: true, z: 10,
       style: { text: sp().axis, fill: theme.sport[state.sport], font: `600 12px ${FONT}` },
+    };
+  }
+
+  // The same for the weight curve's axis on the right.
+  function weightTitle(l) {
+    const on = weightOn();
+    return {
+      id: "weight-title", type: "text", right: l.grid.right + 8, top: l.grid.top + 6, silent: true, z: 10, invisible: !on,
+      style: { text: on ? (isNarrow() ? "kg" : "Gewicht (kg)") : "", fill: theme.text, font: `600 12px ${FONT}` },
     };
   }
 
@@ -673,13 +683,18 @@
       return `<div class="tt"><strong>${escapeHtml(dayFormat.format(r.t))}</strong>`
         + `<span>${escapeHtml(r.name)}</span>${line}`
         + (metric === "hr" ? "" : `<span>Ø HF <b>${Math.round(r.hr)}</b> bpm</span>`) + zone + step
-        + `<span>${number1.format(r.distance)} km</span>${clickHint(1)}</div>`;
+        + `<span>${number1.format(r.distance)} km</span>${weightText(c.t)}${clickHint(1)}</div>`;
     }
     const many = lane ? SPORTS[lane.sport].many : s.many;
     return `<div class="tt"><strong>${c.n} ${many} · ${shortDate.format(c.tMin)} – ${shortDate.format(c.tMax)}</strong>`
       + `<span>Ø ${s.metric.replace(/^Ø /, "")} <b>${s.fmt(c.pace)}</b>${unit} (${s.fmt(c.paceMin)}–${s.fmt(c.paceMax)})</span>`
       + (metric === "hr" ? "" : `<span>Ø HF <b>${Math.round(c.hr)}</b> bpm (${Math.round(c.hrMin)}–${Math.round(c.hrMax)})</span>`) + zone + step
-      + `<span>Ø ${number1.format(c.distance)} km je ${s.one} · ${number1.format(c.totalDistance)} km gesamt</span>${clickHint(c.n)}</div>`;
+      + `<span>Ø ${number1.format(c.distance)} km je ${s.one} · ${number1.format(c.totalDistance)} km gesamt</span>${weightText(c.t)}${clickHint(c.n)}</div>`;
+  }
+
+  function weightText(t) {
+    const kg = weightOn() ? Weight.at(body.trend, t) : null;
+    return kg == null ? "" : `<span>Gewicht <b>${number1.format(kg)}</b> kg <span>(Ø 7 Tage)</span></span>`;
   }
 
   // Körper: the day with all its values, or a group of days with the plotted value's mean.
@@ -1612,7 +1627,7 @@
           formatter: timeLabel(xAxisNow),
         },
       },
-      yAxis: Object.assign({
+      yAxis: [Object.assign({
         type: "value",
         min: fittedY()[0],
         max: fittedY()[1],
@@ -1621,7 +1636,7 @@
         nameTextStyle: { color: theme.text2, fontSize: 13 },
         axisLine: { show: false },
         splitLine: gridLineStyle(),
-      }, yAxisSport()),
+      }, yAxisSport()), weightAxis()],
       dataZoom: [
         Object.assign({}, zoomStyle, l.xZoom, {
           id: "dzX",
@@ -1782,6 +1797,7 @@
     chart.setOption({ series, legend: { data: legendData(), selected: legendSelected() }, visualMap: { right: l.visualMap.right }, graphic: zoneLabelGraphic(l) }, { silent: true });
     anaKey = "";
     updateAnalysis();
+    updateWeight();
     fitY();
     updateStats();
   }
@@ -2690,7 +2706,7 @@
   // from the browser to the receiver, never through this app's server.
 
   const BODY_REFRESH_MS = 15 * 60 * 1000;
-  const body = { rows: [], demo: null, error: null, loading: false, at: null };
+  const body = { rows: [], trend: [], demo: null, error: null, loading: false, at: null };
 
   function bodySource() {
     return Body.normalizeSource(Local.load("bodySource"));
@@ -2705,6 +2721,7 @@
   }
 
   function redrawBody() {
+    body.trend = bodySource() ? Weight.trend(body.rows) : [];
     if (state.payload) applyData(state.payload);
     notify();
   }
@@ -2720,7 +2737,10 @@
     }
     if (!body.rows.length) {
       const cached = Local.load("bodyData");
-      if (cached) body.rows = Body.parse(cached);
+      if (cached) {
+        body.rows = Body.parse(cached);
+        body.trend = Weight.trend(body.rows);
+      }
     }
     body.loading = true;
     return fetch(src.url, { headers: { Authorization: `Bearer ${src.token}`, Accept: "application/json" }, cache: "no-store", credentials: "omit" })
@@ -2752,6 +2772,7 @@
     else Local.remove("bodySource");
     Local.remove("bodyData");
     body.rows = [];
+    body.trend = [];
     loadBody();
     return true;
   }
@@ -3509,6 +3530,11 @@
       hr: analysis.hr
         ? `Gleiche HF an: Linien und Cluster in Schritten von ${width}. Klick: zurück zu HF-Zonen (Taste H)`
         : "Gleiche HF: Linien und Cluster nach gleicher Ø Herzfrequenz statt nach HF-Zone (Taste H)",
+      weight: isLanes()
+        ? "Gewicht: nur mit einer einzelnen Kennzahl im Diagramm"
+        : analysis.weight
+          ? "Gewicht an: Ø über 7 Tage, Achse rechts in kg. Klick: aus (Taste B)"
+          : "Gewicht: Verlauf (Ø über 7 Tage) über den Läufen, Achse rechts in kg (Taste B)",
       trend: analysis.trend
         ? "Trend an: gerade Linie je HF-Zone durch den Entwicklungszeitraum, gestrichelt fortgeführt. Klick: aus (Taste A)"
         : "Trend: gerade Linie je HF-Zone durch den Entwicklungszeitraum (robuste Regression), gestrichelt fortgeführt (Taste A)",
@@ -3518,6 +3544,10 @@
       b.setAttribute("aria-pressed", String(analysis[k]));
       b.title = titles[k];
       if (k === "hr") b.hidden = isBody(); // body data has no heart rate
+      if (k === "weight") {
+        b.hidden = state.sport !== "run" || !hasWeight();
+        b.disabled = isLanes();
+      }
     }
     hrWidthBox.hidden = isBody() || !analysis.hr;
     hrWidthBox.querySelector("span").textContent = width;
@@ -3542,8 +3572,55 @@
     b.addEventListener("click", () => {
       const k = b.dataset.ana;
       analysis[k] = !analysis[k];
+      if (k === "weight") {
+        Local.save("analysis", analysis);
+        renderAnalysisButtons();
+        updateWeight();
+        fitY();
+        return;
+      }
       analysisChanged(k !== "trend");
     });
+  }
+
+  // ---- Weight curve over the runs ("Gewicht"): only with weight loaded from the person's own source
+  // (Einstellungen → Körperdaten), never demo days. Its kg axis stands inside the plot on the
+  // right, so switching it on or off moves nothing. ----
+
+  function hasWeight() {
+    return body.trend.length > 1;
+  }
+
+  function weightOn() {
+    return analysis.weight && state.sport === "run" && !isLanes() && hasWeight();
+  }
+
+  const WEIGHT_INFO = { axisFmt: (v) => String(+v.toFixed(1)).replace(".", ","), steps: [0.5, 1, 2, 5, 10, 20], inverse: false };
+
+  function weightAxis(t = shownT()) {
+    const range = weightOn() ? Weight.range(body.trend, t) : [0, 1];
+    const step = yStep(range, WEIGHT_INFO);
+    const ticks = roundTicks(range, step);
+    return {
+      type: "value", position: "right", z: 4, show: weightOn(), min: range[0], max: range[1],
+      interval: step, axisLine: { show: false }, axisTick: { show: false, customValues: ticks }, splitLine: { show: false },
+      axisLabel: { customValues: ticks, inside: true, margin: 6, color: theme.text, fontSize: 12, fontWeight: 600, backgroundColor: theme.surface, borderRadius: 3, padding: [1, 3], formatter: WEIGHT_INFO.axisFmt },
+    };
+  }
+
+  // In the text colour: the Körper amber would pass for a zone 4 line. Under the points (z 1), so they stay readable and clickable.
+  function weightSeries() {
+    return {
+      id: "weight-line", type: "line", xAxisIndex: 0, yAxisIndex: 1, z: 1, silent: true, symbol: "none", animation: false, emphasis: { disabled: true },
+      data: weightOn() ? body.trend : [], lineStyle: { color: theme.text, width: 3, opacity: 0.9, cap: "round", join: "round" },
+    };
+  }
+
+  function updateWeight() {
+    if (!chart || !state.bounds || isLanes()) return;
+    const exists = chart.getModel().getSeries().some((s) => s.id === "weight-line");
+    if (!exists && !weightOn()) return;
+    chart.setOption({ yAxis: [{}, weightAxis()], series: [weightSeries()], graphic: zoneLabelGraphic(layout()) }, { silent: true, lazyUpdate: true });
   }
 
   // The bands of the chart: [{key, color, runs, axis, lineId}] (triathlon: per lane and zone).
@@ -3613,7 +3690,7 @@
   }
 
   function setYAxes(ranges, final = true) {
-    const infos = isLanes() ? state.lanes.map((lane) => lane.info) : [sp()];
+    const infos = isLanes() ? state.lanes.map((lane) => lane.info) : [sp(), WEIGHT_INFO];
     chart.setOption({ yAxis: ranges.map((r, i) => {
       const step = yStep(fitTarget ? fitTarget[i] : r, infos[i]);
       // Lines and labels on round values (5:00, 5:30, 140, 145), not counted from the axis
@@ -3645,7 +3722,7 @@
     cancelAnimationFrame(fitFrame);
     fitFrame = 0;
     if (!chart || !state.bounds || !state.filtered) return;
-    const ranges = isLanes() ? fittedLanes() : [fittedY()];
+    const ranges = isLanes() ? fittedLanes() : [fittedY()].concat(weightOn() ? [Weight.range(body.trend, shownT())] : []);
     const key = JSON.stringify(ranges) + state.sig;
     if (key === fitKey) return;
     const sameShape = fitKey.endsWith(state.sig) && fitCur && fitCur.length === ranges.length;
@@ -4424,8 +4501,13 @@
     opt.xAxis.min = t[0];
     opt.xAxis.max = t[1];
     opt.xAxis.axisLabel = Object.assign({}, opt.xAxis.axisLabel, { formatter: timeLabel(() => ({ span: t[1] - t[0] })) });
-    Object.assign(opt.yAxis, { min: y[0], max: y[1], name: s.axis, nameGap: 54 });
-    opt.yAxis.axisLabel = Object.assign({}, opt.yAxis.axisLabel, { showMinLabel: true, showMaxLabel: true });
+    const [main, kg] = opt.yAxis;
+    Object.assign(main, { min: y[0], max: y[1], name: s.axis, nameGap: 54 });
+    main.axisLabel = Object.assign({}, main.axisLabel, { showMinLabel: true, showMaxLabel: true });
+    if (weightOn()) {
+      Object.assign(kg, weightAxis(t));
+      kg.axisLabel.backgroundColor = theme.bg;
+    }
     // Without handles the bar shows no numbers: put the HR extent into its end labels.
     Object.assign(opt.visualMap, {
       show: false, calculable: false, right, top: title ? 64 : 22, itemHeight: 240, range: hrRange().slice(),
@@ -4445,8 +4527,9 @@
     }
     const data = new Map(state.series.map((x) => [x.id, x.data]));
     for (const x of stripData()) data.set(x.id, x.data);
-    opt.series = opt.series.map((x) => Object.assign({}, x, { data: data.get(x.id) || [], silent: true })).concat(exportHrLines());
-    opt.graphic = state.volumeRef ? exportVolumeKeys(right) : [];
+    opt.series = opt.series.map((x) => Object.assign({}, x, { data: data.get(x.id) || [], silent: true })).concat(exportHrLines(), weightOn() ? [weightSeries()] : []);
+    opt.graphic = (state.volumeRef ? exportVolumeKeys(right) : [])
+      .concat(weightOn() ? [Object.assign(weightTitle({ grid: opt.grid }), { top: top + 6 })] : []);
     return opt;
   }
 
@@ -4534,8 +4617,10 @@
     // Körper tab: own source (URL shown, token never), state of the last fetch.
     get body() {
       const src = bodySource();
-      return { url: src ? src.url : "", configured: Boolean(src), days: body.rows.length, error: body.error, loading: body.loading, at: body.at };
+      return { url: src ? src.url : "", configured: Boolean(src), days: body.rows.length, weights: body.rows.filter((r) => r.weight != null).length, error: body.error, loading: body.loading, at: body.at };
     },
+    // Smoothed weight [[t, kg]] from the own source; null without weight (also with demo days).
+    get weightTrend() { return hasWeight() ? body.trend : null; },
     setBodySource,
     refreshBody: () => loadBody(),
     keyHint: () => Local.keyHint(store.key),
@@ -4601,6 +4686,7 @@
     prognoseInput,
     get cmpRange() { return state.cmpRange ? state.cmpRange.slice() : null; },
     loadPredictions: () => loadPredictions(true),
+    get dateRamp() { return [theme.muted, theme.accent]; }, // sequential: old -> new
     trendInput: () => (state.bounds ? {
       sport: state.sport,
       info: SPORTS[state.sport],

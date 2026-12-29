@@ -56,6 +56,18 @@ holt die Daten direkt (`GET`, `Authorization: Bearer <token>`), dieser Server si
 - Die Content Security Policy lässt nur Quellen aus `BODY_SOURCE_ORIGINS` zu
   (Leerzeichen- oder Komma-getrennt, z. B. `https://health.example.org`); ohne die Variable
   kann der Browser keine Körperdaten laden.
+- Das „i“ neben „Körperdaten“ in den Einstellungen beschreibt die Schnittstelle vollständig
+  (Anfrage, Antwort, Felder mit erlaubten Werten, CORS, Fehler). Ändert sich `Body.parse`, dort nachziehen.
+
+Mit Gewicht aus der eigenen Quelle (nie mit Demodaten) kommt beim Laufen dazu (`app/static/weight.js`,
+getestet in `tests/js/weight.test.cjs`):
+
+- **Gewicht** (Analyse, Taste B): Gewichtsverlauf (Ø über 7 Tage) über den Läufen, kg-Achse rechts.
+  Nur mit einer einzelnen Kennzahl im Diagramm.
+- **Gewicht und Pace** (Entwicklung): ein Punkt je Woche, Pace im Z2-Bereich gegen Gewicht, nach Datum
+  eingefärbt, mit Wochenzahl und ab 8 Wochen r. Darunter erstes gegen letztes Drittel der Läufe,
+  aufgeteilt in Gewicht und Rest: 1 % Gewicht = 0,6 % Pace (Cureton 1978, Läufe mit Zusatzgewicht) bis
+  1 % (Energiebedarf proportional zum Gewicht). Mit Zielgewicht dieselbe Rechnung nach vorn.
 
 ## Diagramm
 

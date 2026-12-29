@@ -186,7 +186,29 @@
   applyMode();
   panel.setAttribute("inert", "");
 
+  // "i" button with an explanation box: click toggles; a click outside or Esc closes.
+  function info(btn, box) {
+    const show = (on) => {
+      box.hidden = !on;
+      btn.setAttribute("aria-expanded", String(on));
+    };
+    show(false);
+    btn.addEventListener("click", () => show(box.hidden));
+    document.addEventListener("pointerdown", (e) => {
+      if (!box.hidden && !box.contains(e.target) && e.target !== btn) show(false);
+    });
+    for (const node of [btn, box]) {
+      node.addEventListener("keydown", (e) => {
+        if (e.key !== "Escape" || box.hidden) return;
+        e.stopPropagation();
+        show(false);
+        btn.focus();
+      });
+    }
+  }
+
   window.Panel = {
+    info,
     open,
     close,
     toggle,

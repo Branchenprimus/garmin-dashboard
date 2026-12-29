@@ -309,17 +309,7 @@
     const b = e.target.closest("[data-source]");
     if (b) app.saveSettings({ prognose: b.dataset.source });
   });
-  // "i" next to the switch: how the own model works. Click toggles; outside / Esc closes.
-  const showPrognoseInfo = (open) => {
-    s.prognoseInfo.hidden = !open;
-    s.prognoseInfoBtn.setAttribute("aria-expanded", String(open));
-  };
-  s.prognoseInfoBtn.addEventListener("click", () => showPrognoseInfo(s.prognoseInfo.hidden));
-  document.addEventListener("pointerdown", (e) => {
-    if (!s.prognoseInfo.hidden && !s.prognoseInfo.contains(e.target) && e.target !== s.prognoseInfoBtn) showPrognoseInfo(false);
-  });
-  s.prognoseInfo.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); showPrognoseInfo(false); s.prognoseInfoBtn.focus(); } });
-  s.prognoseInfoBtn.addEventListener("keydown", (e) => { if (e.key === "Escape" && !s.prognoseInfo.hidden) { e.stopPropagation(); showPrognoseInfo(false); } });
+  Panel.info(s.prognoseInfoBtn, s.prognoseInfo); // how the own model works
   app.onView(() => { if (Panel.isOpen("settings")) renderGap(); }); // sport switch
   s.autoSync.addEventListener("change", () => app.saveSettings({ autoSync: s.autoSync.checked }));
   s.interval.addEventListener("change", () => app.saveSettings({ intervalMin: Number(s.interval.value) }));
@@ -501,7 +491,7 @@
     } else if (st.error) {
       b.state.textContent = `Fehler: ${st.error}${st.days ? ` (zeige ${st.days} gespeicherte Tage)` : ""}`;
     } else {
-      b.state.textContent = `${st.days} ${st.days === 1 ? "Tag" : "Tage"} von ${new URL(st.url).host}${st.at ? `, geladen ${clock.format(st.at)}` : ""}`;
+      b.state.textContent = `${st.days} ${st.days === 1 ? "Tag" : "Tage"}, davon ${st.weights} mit Gewicht, von ${new URL(st.url).host}${st.at ? `, geladen ${clock.format(st.at)}` : ""}`;
     }
     b.state.classList.toggle("setting__msg--error", Boolean(st.configured && st.error));
   }
@@ -533,6 +523,8 @@
       b.url.value = "";
       renderBody();
     });
+    $("body-origin").textContent = location.origin;
+    Panel.info($("body-info-btn"), $("body-info"));
     app.onChange(renderBody);
     renderBody();
   }
