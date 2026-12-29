@@ -31,6 +31,8 @@
     { key: "b150", label: "150 km", sport: "bike", km: 150 },
     { key: "s1000", label: "1000 m", sport: "swim", km: 1 },
     { key: "s2000", label: "2000 m", sport: "swim", km: 2 },
+    { key: "tsprint", label: "Sprint", long: "Sprintdistanz", sport: "tri", legs: [0.75, 20, 5], kind: "short" },
+    { key: "toly", label: "Olympisch", long: "Olympische Distanz", sport: "tri", legs: [1.5, 40, 10], kind: "short" },
     { key: "t703", label: "70.3", long: "Mitteldistanz (70.3)", sport: "tri", legs: [1.9, 90, 21.0975], kind: "middle" },
     { key: "tld", label: "Langdistanz", long: "Langdistanz (Ironman)", sport: "tri", legs: [3.8, 180, 42.195], kind: "long" },
   ];
@@ -379,7 +381,8 @@
   function predictAt(ctx, rc, ev, t, cache) {
     if (ev.sport === "run") {
       if (ctx.useGarmin) {
-        const g = garminRun(ctx, t, ev.garmin);
+        // A distance Garmin has no prediction for (own goals): scaled from its nearest one.
+        const g = ev.garmin ? garminRun(ctx, t, ev.garmin) : garminRunKm(ctx, t, ev.km);
         if (g != null) return { real: g, opt: null, pess: null, src: "garmin" };
       }
       const raw = rawTime(ctx, "run", ev.km, t, cache);
@@ -425,7 +428,7 @@
   }
 
   // input: {runs, maxHr: {run, bike, swim}, restHr, source: "garmin"|"own", garmin: [{date, 5k, ...}],
-  //         ftpGarmin: {watts, date}, now}
+  //         ftpGarmin: {watts, date}, now, extra: further events (own distances, see goals.js)}
   // -> {events: {key: {points: [{t, real, opt, pess, src}], races: [{t, time, name}]}}}
   function compute(input) {
     const now = input.now || Date.now();
@@ -437,7 +440,8 @@
     const rc = races(ctx, cache);
     const times = samples(ctx, now);
     const events = {};
-    for (const ev of EVENTS) {
+    const list = EVENTS.concat(input.extra || []);
+    for (const ev of list) {
       const points = [];
       for (const t of times) {
         const p = predictAt(ctx, rc, ev, t, cache);
@@ -448,17 +452,18 @@
     // With Garmin as the source: the own model alongside (run), as a thin comparison line.
     if (ctx.useGarmin && ctx.garmin.length) {
       const own = Object.assign({}, ctx, { useGarmin: false });
-      for (const ev of EVENTS.filter((e) => e.sport === "run")) {
+      for (const ev of list.filter((e) => e.sport === "run")) {
         events[ev.key].own = times.map((t) => { const p = predictAt(own, rc, ev, t, cache); return p ? { t, real: p.real } : null; }).filter(Boolean);
       }
     }
     return { events, races: rc, maxHr: ctx.maxHr };
   }
 
-  // Own results that fit an event (±5 % distance, all legs for triathlons) as points in its chart.
+  // Own results that fit an event (±5 % distance; triathlons: same kind and about the same run, so
+  // a sprint is no result over the olympic distance) as points in its chart.
   function racesFor(ev, rc) {
     if (ev.sport === "tri") {
-      return rc.tri.filter((r) => r.kind === ev.kind && r.complete).map((r) => ({ t: r.t, time: r.actual, name: r.name }));
+      return rc.tri.filter((r) => r.kind === ev.kind && r.complete && Math.abs(r.legs.run.km / ev.legs[2] - 1) <= 0.25).map((r) => ({ t: r.t, time: r.actual, name: r.name }));
     }
     return rc.solo.filter((r) => r.sport === ev.sport && Math.abs(r.km / ev.km - 1) <= 0.05)
       .map((r) => ({ t: r.t, time: r.actual, name: r.name }));
@@ -489,7 +494,7 @@
   const eventsFor = (sport) => EVENTS.filter((e) => e.sport === sport);
 
   const api = {
-    EVENTS, TRI, eventsFor, compute, valueAt, timeText, deltaText,
+    EVENTS, TRI, triKind, eventsFor, compute, valueAt, timeText, deltaText,
     // for tests
     vdotOfRun, timeForVdot, tandaMarathon, speedForPower, raceShareOfFtp, calibrate, isRace, quantile,
   };

@@ -9,9 +9,9 @@
   <link rel="icon" href="/static/favicon-32.png" type="image/png" sizes="32x32">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
   <!--account-->
-  <script src="/static/account.js?v=1"></script>
+  <script src="/static/account.js?v=2"></script>
   <script src="/static/theme.js?v=2"></script>
-  <link rel="stylesheet" href="/static/app.css?v=78">
+  <link rel="stylesheet" href="/static/app.css?v=79">
 </head>
 <body>
   <header class="bar">
@@ -40,6 +40,10 @@
     </div>
     <div class="bar__tools">
       <div class="tools">
+      <button type="button" class="button tool tool--goals" id="open-goals" aria-label="Ziele" title="Ziele: Zielzeiten setzen und den Abstand zur Prognose sehen" aria-controls="panel" aria-expanded="false">
+        <span class="tool__label" aria-hidden="true"><span>Ziele</span></span>
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.5"/><circle class="ring" cx="12" cy="12" r="4.6"/><circle class="dot" cx="12" cy="12" r="1.3"/></svg>
+      </button>
       <button type="button" class="button tool tool--insights" id="open-insights" aria-label="Entwicklung" title="Entwicklung: Kennzahlen im Entwicklungszeitraum gegenüber davor" aria-controls="panel" aria-expanded="false">
         <span class="tool__label" aria-hidden="true"><span>Entwicklung</span></span>
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3.5" y="3.5" width="17" height="17" rx="2.5"/><path class="faint" d="M3.5 9h17M9.5 3.5V9"/><path class="trend" pathLength="1" d="M6.5 17.5l4-4 2.5 2.5 4.5-5"/><path class="trend-head" d="M13.5 11h4v4"/></svg>
@@ -108,6 +112,7 @@
             <div class="insights__top">
             <div class="dialog__head">
               <h2 id="insights-title">Entwicklung<span class="insights__sport" id="insights-sport"></span></h2>
+              <button type="button" class="compare-toggle compare-toggle--goals" id="goals-toggle" role="switch" aria-checked="true" hidden><span class="compare-toggle__switch" aria-hidden="true"></span><span class="compare-toggle__text">Ziele</span></button>
               <button type="button" class="compare-toggle" id="compare-toggle" role="switch" aria-checked="false"><span class="compare-toggle__switch" aria-hidden="true"></span><span class="compare-toggle__text">Vergleich</span></button>
               <button type="button" class="popover__close" data-close aria-label="Schließen">×</button>
             </div>
@@ -163,6 +168,14 @@
             <div id="insights-prognose" hidden></div>
             <div id="insights-weight" hidden></div>
             <div id="insights-groups"></div>
+          </section>
+          <section class="panel__view goals" id="goals" data-view="goals" aria-labelledby="goals-title" hidden>
+            <div class="dialog__head">
+              <h2 id="goals-title">Ziele</h2>
+              <button type="button" class="button button--primary goals__add" id="goals-add" hidden>Ziel setzen</button>
+              <button type="button" class="popover__close" data-close aria-label="Schließen">×</button>
+            </div>
+            <div class="goals__body" id="goals-body"></div>
           </section>
           <section class="panel__view export" id="export" data-view="export" aria-labelledby="export-title" hidden>
             <div class="dialog__head">
@@ -573,11 +586,13 @@ Access-Control-Allow-Headers: Authorization</pre>Beides auch auf die Vorabfrage 
         <h3>Panels und Schalter</h3>
         <dl>
           <dt><kbd>E</kbd></dt><dd>Entwicklung</dd>
+          <dt><kbd>O</kbd></dt><dd>Ziele</dd>
           <dt><kbd>X</kbd></dt><dd>Exportieren</dd>
           <dt><kbd>,</kbd></dt><dd>Einstellungen</dd>
           <dt><kbd>Esc</kbd></dt><dd>Panel schließen</dd>
           <dt><kbd>V</kbd></dt><dd>Vergleich (diese Sportart)</dd>
           <dt><kbd>Umschalt</kbd> <kbd>V</kbd></dt><dd>Vergleich alle</dd>
+          <dt><kbd>Umschalt</kbd> <kbd>O</kbd></dt><dd>Ziellinien an / aus</dd>
           <dt><kbd>N</kbd></dt><dd>Linien an / aus</dd>
           <dt><kbd>H</kbd></dt><dd>Gleiche Herzfrequenz statt HF-Zone</dd>
           <dt><kbd>A</kbd></dt><dd>Trend an / aus</dd>
@@ -648,14 +663,16 @@ Access-Control-Allow-Headers: Authorization</pre>Beides auch auf die Vorabfrage 
   <script src="/static/metrics.js?v=4"></script>
   <script src="/static/body.js?v=1"></script>
   <script src="/static/weight.js?v=2"></script>
-  <script src="/static/app.js?v=86"></script>
-  <script src="/static/panel.js?v=7"></script>
+  <script src="/static/prognose.js?v=2"></script>
+  <script src="/static/goals.js?v=1"></script>
+  <script src="/static/app.js?v=87"></script>
+  <script src="/static/panel.js?v=8"></script>
   <script src="/static/settings.js?v=18"></script>
   <script src="/static/export.js?v=3"></script>
-  <script src="/static/insights.js?v=42"></script>
-  <script src="/static/prognose.js?v=1"></script>
-  <script src="/static/prognose-view.js?v=3"></script>
+  <script src="/static/insights.js?v=43"></script>
+  <script src="/static/prognose-view.js?v=4"></script>
+  <script src="/static/goals-view.js?v=1"></script>
   <script src="/static/weight-view.js?v=2"></script>
-  <script src="/static/keys.js?v=7"></script>
+  <script src="/static/keys.js?v=8"></script>
 </body>
 </html>

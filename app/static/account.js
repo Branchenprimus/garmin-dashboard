@@ -11,7 +11,7 @@
   const KEY_ENTRIES = ["key", "accounts"]; // change together
   // Same list as ENTRIES in app/accounts.py. Panel sizes, zoom and the like stay per device.
   const ENTRIES = KEY_ENTRIES.concat(["settings", "bodySource", "favorites", "hidden", "compare", "compareOn", "metrics",
-    "analysis", "theme", "prognoseEvent", "wizardSkipped"]);
+    "analysis", "theme", "prognoseEvent", "goals", "wizardSkipped"]);
   const FLUSH_MS = 400;
 
   // id -> key of every Garmin account in a set of entries.

@@ -13,8 +13,6 @@
   const SRC_TEXT = { garmin: "Garmin", "garmin-ftp": "Eigenes Modell · FTP von Garmin", "garmin-run": "Eigenes Modell · Laufteil von Garmin", own: "Eigenes Modell" };
   let picked = {};
   try { picked = JSON.parse(localStorage.getItem("laufanalyse.prognoseEvent") || "{}") || {}; } catch (e) { picked = {}; }
-  let result = null;
-  let resultKey = "";
   let chart = null;
 
   function el(tag, cls, text) {
@@ -39,26 +37,34 @@
     ui.range = el("span", "prognose__range");
     row.append(ui.value, ui.delta, ui.range);
     ui.parts = el("p", "prognose__parts");
+    ui.goals = el("div", "prognose__goals");
     ui.chart = el("div", "prognose__chart");
     ui.hint = el("p", "setting__hint prognose__hint");
-    root.append(head, ui.chips, row, ui.parts, ui.chart, ui.hint);
+    root.append(head, ui.chips, row, ui.parts, ui.goals, ui.chart, ui.hint);
   }
 
   function token(name) {
     return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   }
 
+  // The standard events plus own distances of the goals shown.
+  function eventsFor(sport) {
+    const own = Goals.visible(Goals.state, sport, Date.now()).filter((g) => g.event === "custom").map(Goals.goalEvent);
+    return P.eventsFor(sport).concat(own);
+  }
+
   function eventKey(sport) {
-    const list = P.eventsFor(sport);
+    const list = eventsFor(sport);
     const k = picked[sport];
     return list.some((e) => e.key === k) ? k : DEFAULT[sport];
   }
 
   function renderChips(sport) {
     const key = eventKey(sport);
-    const list = P.eventsFor(sport);
-    if (ui.chips.dataset.sport !== sport) {
-      ui.chips.dataset.sport = sport;
+    const list = eventsFor(sport);
+    const sig = `${sport}|${list.map((e) => `${e.key}:${e.label}`).join("|")}`;
+    if (ui.chips.dataset.sig !== sig) {
+      ui.chips.dataset.sig = sig;
       ui.chips.replaceChildren(...list.map((e) => {
         const b = el("button", "chip", e.label);
         b.type = "button";
@@ -112,12 +118,9 @@
     if (!input || !trend || !P.eventsFor(sport).length) { root.hidden = true; return; }
     root.hidden = false;
     if (!ui.chips) { build(); ui.chips.addEventListener("click", ui.onChip); }
-    if (input.key !== resultKey) {
-      resultKey = input.key;
-      result = P.compute(input);
-    }
+    const result = Goals.predictions(input);
     renderChips(sport);
-    const ev = P.EVENTS.find((e) => e.key === eventKey(sport));
+    const ev = eventsFor(sport).find((e) => e.key === eventKey(sport));
     const data = result.events[ev.key];
     const [a, b] = trend.window;
     const end = Math.min(b, Date.now());
@@ -142,10 +145,27 @@
       const p = now.parts;
       ui.parts.textContent = `Schwimmen ${P.timeText(p.swim)} · Rad ${P.timeText(p.bike)} · Laufen ${P.timeText(p.run)} · Wechsel ${P.timeText(now.transitions)}`;
     }
+    // Goals over this distance: line, and what is still missing (not for the window's end in the past).
+    const goals = Goals.visible(Goals.state, sport, Date.now()).filter((g) => Goals.goalEvent(g).key === ev.key);
+    ui.goals.hidden = !goals.length;
+    ui.goals.replaceChildren(...goals.map((g) => goalRow(g, Goals.status(g, data, Date.now()))));
     const inWin = data.races.filter((r) => r.t >= a && r.t <= b);
     ui.hint.textContent = now ? basisText(ev, now, input, { races: inWin.length, own: Boolean(data.own && data.own.length) })
       : "Zu wenig Daten im Zeitraum für eine Prognose (Laufen: 3 geeignete Läufe in 6 Wochen; Rad, Schwimmen: einige Einheiten in 8–16 Wochen).";
-    drawChart(data, [a, b], cmp, ev);
+    drawChart(data, [a, b], cmp, ev, goals);
+  }
+
+  // "Mein 10er: Ziel 45:00, 2:36 min fehlen (Laufen …)"
+  function goalRow(g, st) {
+    const row = el("p", "prognose__goal");
+    const name = g.name || Goals.distanceText(g);
+    row.append(el("b", null, `Ziel ${Goals.clock(g.target)}`), ` ${name}${g.date ? ` · ${new Date(`${g.date}T12:00:00`).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" })}` : ""}`);
+    if (st.gap != null) row.append(el("span", "prognose__gap", `heute: ${Goals.gapText(st.gap, g.target)}`));
+    if (st.parts) {
+      const names = { swim: "Schwimmen", bike: "Rad", run: "Laufen", change: "Wechsel" };
+      row.append(el("span", "prognose__legs", st.parts.map((p) => `${names[p.key]} ${Goals.gapText(p.gap, p.target)}`).join(" · ")));
+    }
+    return row;
   }
 
   // German dates on the time axis: the year at its start, months, days in short windows.
@@ -155,7 +175,7 @@
     return d.getMonth() ? d.toLocaleDateString("de-DE", { month: "short" }) : String(d.getFullYear());
   }
 
-  function drawChart(data, win, cmp, ev) {
+  function drawChart(data, win, cmp, ev, goals) {
     if (!chart) {
       chart = echarts.init(ui.chart, null, { renderer: "canvas" });
       new ResizeObserver(() => chart && chart.resize()).observe(ui.chart);
@@ -169,7 +189,16 @@
     const text2 = token("--text-secondary");
     const grid = token("--grid") || token("--border");
     const sportColor = token(`--sport-${ev.sport === "tri" ? "run" : ev.sport}`) || accent;
-    const vals = pts.flatMap((p) => [p.real, p.opt, p.pess]).concat(races.map((r) => r.time), own.map((p) => p.real)).filter((v) => Number.isFinite(v));
+    // With a race to come and a window that reaches today the axis runs on to race day, at most as
+    // far as the window is long (12 weeks at least), so the past keeps half the width.
+    const now = Date.now();
+    const dates = goals.filter((g) => g.date).map((g) => Goals.raceTime(g.date));
+    const reach = win[1] + Math.max(win[1] - win[0], 84 * 864e5);
+    const ahead = dates.length && win[1] > now - 7 * 864e5 ? Math.min(reach, Math.max(...dates)) : null;
+    const end = ahead == null ? win[1] : Math.max(win[1], ahead);
+    const last = P.valueAt(data.points, now);
+    const race = ahead == null ? null : Goals.project(data.points, now, ahead);
+    const vals = pts.flatMap((p) => [p.real, p.opt, p.pess]).concat(races.map((r) => r.time), own.map((p) => p.real), goals.map((g) => g.target / 60), race ? [race.real] : []).filter((v) => Number.isFinite(v));
     const lo = vals.length ? Math.min(...vals) : 0;
     const hi = vals.length ? Math.max(...vals) : 1;
     const span = Math.max(hi - lo, hi * 0.02);
@@ -182,21 +211,24 @@
     ];
     if (own.length) series.push({ name: "Eigenes Modell", type: "line", data: own.map((p) => [p.t, p.real]), symbol: "none", lineStyle: { color: muted, width: 1.2, type: "dashed" }, z: 2 });
     series.push({ name: "Wettkampf", type: "scatter", data: races.map((r) => ({ value: [r.t, r.time], name: r.name })), symbolSize: 9, itemStyle: { color: token("--accent-2") || accent, borderColor: token("--surface-2"), borderWidth: 1.5 }, z: 4 });
+    if (race && last) series.push({ name: "Trend", type: "line", data: [[now, last.real], [ahead, race.real]], symbol: "none", lineStyle: { color: sportColor, width: 2, type: [5, 5] }, tooltip: { show: false }, z: 3 });
+    if (goals.length) series.push(goalLines(goals, reach));
     if (cmp) series[2].markArea = { silent: true, itemStyle: { color: muted, opacity: 0.12 }, data: [[{ xAxis: cmp[0] }, { xAxis: cmp[1] }]] };
     chart.setOption({
       animation: false,
       grid: { left: 52, right: 10, top: 8, bottom: 24 },
-      xAxis: { type: "time", min: win[0] - pad, max: win[1] + pad, axisLine: { lineStyle: { color: grid } }, axisLabel: { color: muted, fontSize: 10, hideOverlap: true, formatter: axisDate }, splitLine: { show: false } },
+      xAxis: { type: "time", min: win[0] - pad, max: end + pad, axisLine: { lineStyle: { color: grid } }, axisLabel: { color: muted, fontSize: 10, hideOverlap: true, formatter: axisDate }, splitLine: { show: false } },
       yAxis: { type: "value", inverse: true, min: lo - span * 0.12, max: hi + span * 0.12, splitNumber: 3, axisLabel: { color: muted, fontSize: 10, formatter: fmtAxis, showMinLabel: false, showMaxLabel: false }, splitLine: { lineStyle: { color: grid, opacity: 0.6 } } },
       tooltip: {
         trigger: "axis", backgroundColor: token("--surface-2"), borderColor: token("--border"), textStyle: { color: token("--text-primary"), fontSize: 12 },
         formatter: (items) => {
           const t = items[0] && items[0].value[0];
           const date = new Date(t).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
-          const p = P.valueAt(pts, t);
+          const p = t <= now + 864e5 ? P.valueAt(pts, t) : null;
           const rows = [`<b>${date}</b>`];
           if (p) rows.push(`Prognose ${P.timeText(p.real)}${p.opt ? ` <span style="color:${text2}">(${P.timeText(p.opt)} – ${P.timeText(p.pess)})</span>` : ""}`);
           for (const it of items) {
+            if (it.seriesName === "Trend" && t > now + 864e5) rows.push(`Hält der Trend: ${P.timeText(it.value[1])}`);
             if (it.seriesName === "Eigenes Modell") rows.push(`Eigenes Modell ${P.timeText(it.value[1])}`);
             if (it.seriesName === "Wettkampf") rows.push(`${it.name || "Wettkampf"}: ${P.timeText(it.value[1])}`);
           }
@@ -207,10 +239,26 @@
     }, true);
   }
 
+  // Target times as lines, race days as dotted uprights (also used by goals-view.js).
+  function goalLines(goals, reach = Infinity) {
+    const color = token("--accent-3");
+    const base = { color, fontSize: 10, fontWeight: 600 };
+    return {
+      name: "Ziele", type: "line", data: [], z: 4,
+      markLine: {
+        silent: true, symbol: "none", animation: false, precision: 6, lineStyle: { color, width: 1.8, type: "solid" },
+        data: goals.map((g) => ({ yAxis: g.target / 60, label: Object.assign({ position: "insideStartTop", formatter: g.label || `Ziel ${Goals.clock(g.target)}` }, base) }))
+          .concat(goals.filter((g) => g.date && Goals.raceTime(g.date) <= reach).map((g) => ({ xAxis: Goals.raceTime(g.date), lineStyle: { color: token("--text-muted"), width: 1, type: "dotted" }, label: { show: false } }))),
+      },
+    };
+  }
+  window.PrognoseView = { goalLines, axisDate, token };
+
   let frame = 0;
   const schedule = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; render(); }); };
   Panel.onOpen("insights", schedule);
   app.onView(schedule);
   app.onChange(schedule);
+  Goals.onChange(schedule);
   if (window.Theme && Theme.onChange) Theme.onChange(schedule);
 })();
