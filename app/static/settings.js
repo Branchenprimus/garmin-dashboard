@@ -45,7 +45,6 @@
     autoSync: $("auto-sync"),
     interval: $("interval"),
     intervalRow: $("interval-row"),
-    syncNowRow: $("sync-now-row"),
     syncNow: $("sync-now"),
     syncState: $("sync-state"),
     garminZones: $("garmin-zones"),
@@ -138,7 +137,6 @@
     s.autoSync.checked = st.autoSync;
     s.interval.value = String(st.intervalMin);
     s.intervalRow.hidden = !st.autoSync;
-    s.syncNowRow.hidden = st.autoSync;
     s.syncNow.disabled = !hasKey || app.syncBusy || app.loading;
     s.syncNow.textContent = app.syncing ? "Synchronisiere …" : app.syncBusy ? "Anderes Konto synchronisiert …" : "Jetzt synchronisieren";
     const d = app.data;
