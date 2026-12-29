@@ -834,8 +834,17 @@
     return [s, s + len];
   }
 
+  // Finest of the time units (fine to coarse) whose periods are at least minGap px wide, else the
+  // coarsest one; null when even that would be a hatching (or without units).
+  const UNIT_DAYS = { week: 7, month: 28, quarter: 90, year: 365 };
+  function gridUnit(units, pxPerMs, minGap) {
+    const px = (u) => UNIT_DAYS[u] * DAY * pxPerMs;
+    const last = units[units.length - 1];
+    return units.find((u) => px(u) >= minGap) || (last && px(last) >= 6 ? last : null);
+  }
+
   const api = {
-    DAY, MONTHS, fmtPace, windowValues, pctOf, quantile, stripRef, yearRef, computeBounds, rebaseWindow,
+    DAY, gridUnit, MONTHS, fmtPace, windowValues, pctOf, quantile, stripRef, yearRef, computeBounds, rebaseWindow,
     pickPace, optionalNumber, parseRuns, outliers, stripRows, symbolSize, lineAt, hexToRgb, rampAt, hueRamp, zoneRamps, zonePos, volumeColor,
     shiftUnit, blockRange, presetEnd, canStep, quarterName, blockLabel, blockLabelShort,
     show, changeText, changeMark, binText, hoverText, lanes, sportHours, hoursText, monthTicks, pillLayout, rangeText, weeksText, spanText, viewRange, axisRange, FUTURE_PAD, followView, keepVisible, theilSen, rollingMedian, slopeText, median, fitRange, fitTrend, forecast, zoomBar, wholeBar, shiftBar,
