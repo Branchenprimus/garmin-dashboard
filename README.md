@@ -373,7 +373,7 @@ beim ersten Besuch den Einrichtungs-Assistenten.
 - Änderungen gehen kurz danach ans Konto. Klappt das nicht (offline), holt die Seite es später nach;
   andere offene Geräte sehen sie nach dem Neuladen.
 - Auto-Sync läuft nur, solange die Seite offen ist (geprüft jede Minute und beim
-  Zurückkehren in den Tab). Ist er aus, gibt es „Jetzt synchronisieren“.
+  Zurückkehren in den Tab). „Jetzt synchronisieren“ geht jederzeit, auch bei aktivem Auto-Sync.
 - Nach dem Löschen der Browserdaten lädt der erste Sync
   die gesamte Historie wieder von Garmin.
 - Updates und Redeploys behalten Schlüssel und Einstellungen: Sie liegen im Konto (Volume `/data`)
