@@ -11,12 +11,12 @@ test("zones from max HR follow Garmin's %HRmax floors", () => {
 });
 
 test("settings are validated with sensible defaults", () => {
-  assert.deepEqual(L.normalizeSettings(null), { autoSync: true, intervalMin: 30, garminZones: true, maxHr: null, gap: true, units: { week: true, month: true, quarter: true, year: true }, timeline: true, gridLines: false, prognose: "garmin", goalWeight: null });
+  assert.deepEqual(L.normalizeSettings(null), { autoSync: true, intervalMin: 30, garminZones: true, maxHr: null, gap: true, units: { week: true, month: true, quarter: true, year: true }, timeline: true, gridLines: false, gridLinesV: false, prognose: "garmin", goalWeight: null });
   assert.equal(L.normalizeSettings({ prognose: "own" }).prognose, "own");
   assert.equal(L.normalizeSettings({ prognose: "x" }).prognose, "garmin");
   assert.deepEqual(
     L.normalizeSettings({ autoSync: false, intervalMin: 60, garminZones: false, maxHr: 188 }),
-    { autoSync: false, intervalMin: 60, garminZones: false, maxHr: 188, gap: true, units: { week: true, month: true, quarter: true, year: true }, timeline: true, gridLines: false, prognose: "garmin", goalWeight: null },
+    { autoSync: false, intervalMin: 60, garminZones: false, maxHr: 188, gap: true, units: { week: true, month: true, quarter: true, year: true }, timeline: true, gridLines: false, gridLinesV: false, prognose: "garmin", goalWeight: null },
   );
   assert.equal(L.normalizeSettings({ intervalMin: 7 }).intervalMin, 30);
   assert.equal(L.normalizeSettings({ autoSync: "yes" }).autoSync, true);
@@ -86,7 +86,7 @@ test("a new data format drops only the run copy, never key or settings", () => {
   };
   try {
     assert.equal(L.load("key"), "abc-key-123");
-    assert.deepEqual(L.normalizeSettings(L.load("settings")), { autoSync: false, intervalMin: 60, garminZones: false, maxHr: 188, gap: true, units: { week: true, month: true, quarter: true, year: true }, timeline: true, gridLines: false, prognose: "garmin", goalWeight: null });
+    assert.deepEqual(L.normalizeSettings(L.load("settings")), { autoSync: false, intervalMin: 60, garminZones: false, maxHr: 188, gap: true, units: { week: true, month: true, quarter: true, year: true }, timeline: true, gridLines: false, gridLinesV: false, prognose: "garmin", goalWeight: null });
     assert.deepEqual(L.normalizeData(L.load("data")), L.emptyData()); // unknown format -> resync
     assert.ok(store.has("laufanalyse.key") && store.has("laufanalyse.settings")); // loading never deletes
   } finally {
@@ -144,10 +144,10 @@ test("accounts: serialize keeps main's key out of the list", () => {
 
 test("accounts: settings = global plus the account's personal ones", () => {
   const L = require("../../app/static/local.js");
-  const global = { autoSync: false, intervalMin: 60, garminZones: true, maxHr: null, gap: true, units: { week: true, month: false, quarter: true, year: true }, timeline: true, gridLines: false, prognose: "garmin", goalWeight: null };
+  const global = { autoSync: false, intervalMin: 60, garminZones: true, maxHr: null, gap: true, units: { week: true, month: false, quarter: true, year: true }, timeline: true, gridLines: false, gridLinesV: false, prognose: "garmin", goalWeight: null };
   assert.deepEqual(L.accountSettings(global, { id: "main", personal: null }), global);
   const s = L.accountSettings(global, { id: "k1", personal: { garminZones: false, maxHr: 185, gap: false } });
-  assert.deepEqual(s, { autoSync: false, intervalMin: 60, garminZones: false, maxHr: 185, gap: false, units: global.units, timeline: true, gridLines: false, prognose: "garmin", goalWeight: null });
+  assert.deepEqual(s, { autoSync: false, intervalMin: 60, garminZones: false, maxHr: 185, gap: false, units: global.units, timeline: true, gridLines: false, gridLinesV: false, prognose: "garmin", goalWeight: null });
 });
 
 test("accounts: aliases are trimmed and capped, ids unique", () => {
@@ -202,4 +202,9 @@ test("gridLines (horizontal lines at the axis values): off by default, can be sw
   assert.equal(L.normalizeSettings({}).gridLines, false);
   assert.equal(L.normalizeSettings({ gridLines: true }).gridLines, true);
   assert.equal(L.normalizeSettings({ gridLines: "yes" }).gridLines, false);
+});
+
+test("gridLinesV (vertical lines at period starts): off by default, can be switched on", () => {
+  assert.equal(L.normalizeSettings({}).gridLinesV, false);
+  assert.equal(L.normalizeSettings({ gridLinesV: true }).gridLinesV, true);
 });

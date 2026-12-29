@@ -13,7 +13,7 @@
   const ZONE_PCT = [0.5, 0.6, 0.7, 0.8, 0.9]; // Garmin's default %HRmax zone floors
   const MAX_HR_RANGE = [120, 230];
   const OVERLAP_DAYS = 3; // incremental syncs re-read a few days to catch edited runs
-  const DEFAULT_SETTINGS = { autoSync: true, intervalMin: 30, garminZones: true, maxHr: null, gap: true, timeline: true, gridLines: false, prognose: "garmin", goalWeight: null };
+  const DEFAULT_SETTINGS = { autoSync: true, intervalMin: 30, garminZones: true, maxHr: null, gap: true, timeline: true, gridLines: false, gridLinesV: false, prognose: "garmin", goalWeight: null };
   // Time units ("granularity"): zoom presets, volume strips and the "earlier" comparisons.
   const UNITS = ["week", "month", "quarter", "year"];
 
@@ -86,6 +86,8 @@
       timeline: typeof s.timeline === "boolean" ? s.timeline : DEFAULT_SETTINGS.timeline,
       // Clearly visible horizontal lines at the values of the y axis; added later, default off.
       gridLines: typeof s.gridLines === "boolean" ? s.gridLines : DEFAULT_SETTINGS.gridLines,
+      // The same for time: lines at the starts of weeks, months, quarters or years.
+      gridLinesV: typeof s.gridLinesV === "boolean" ? s.gridLinesV : DEFAULT_SETTINGS.gridLinesV,
       // Race prediction: Garmin's run predictions (falls back to the own model where Garmin has none)
       // or always the own model.
       prognose: s.prognose === "own" ? "own" : DEFAULT_SETTINGS.prognose,

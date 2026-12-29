@@ -11,13 +11,19 @@
   const add = document.getElementById("goals-add");
   if (!app || !G || !P || !body || !window.echarts) return;
 
-  const SPORT_NAMES = { tri: "Triathlon", run: "Laufen", bike: "Rad", swim: "Schwimmen" };
+  const SPORT_NAMES = { tri: "Triathlon", run: "Laufen", bike: "Rad", swim: "Schwimmen", weight: "Gewicht" };
   const PART_NAMES = { swim: "Schwimmen", t1: "T1", bike: "Rad", t2: "T2", run: "Laufen", change: "Wechsel" };
   const LIGHTS = {
     good: ["Auf Kurs", "Hält dein Trend, erreichst du das Ziel bis zum Wettkampftag."],
     close: ["Knapp", "Der Trend reicht noch nicht ganz, das Ziel liegt aber in der Prognose-Spanne."],
     bad: ["Außer Reichweite", "Das Ziel liegt außerhalb der Prognose-Spanne am Wettkampftag."],
     past: ["Vorbei", "Der Wettkampftag liegt in der Vergangenheit."],
+  };
+  const WEIGHT_LIGHTS = {
+    good: ["Auf Kurs", "Hält dein Trend, erreichst du das Zielgewicht bis zum Termin."],
+    close: ["Knapp", "Der Trend endet höchstens 1,5 % neben dem Zielgewicht."],
+    bad: ["Außer Reichweite", "Der Trend endet mehr als 1,5 % neben dem Zielgewicht."],
+    past: ["Vorbei", "Der Termin liegt in der Vergangenheit."],
   };
   const ICONS = {
     trash: ["M4.5 7h15M9.5 7V4.5h5V7M6.5 7l.9 12.5h9.2L17.5 7M10.3 10.5v5.5M13.7 10.5v5.5"],
@@ -62,13 +68,15 @@
   }
 
   function sportIcon(sport) {
-    const svg = document.querySelector(`#sports [data-sport="${sport}"] svg`);
+    const svg = document.querySelector(`#sports [data-sport="${sport === "weight" ? "body" : sport}"] svg`);
     return svg ? svg.cloneNode(true) : "";
   }
 
   const germanDate = (date) => new Date(`${date}T12:00:00`).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
   const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
-  const nameOf = (g) => g.name || G.distanceText(g);
+  const isWeight = (g) => g.sport === "weight"; // {id, sport, name, date, kg, active}, see goals.js
+  const nameOf = (g) => g.name || (isWeight(g) ? "Zielgewicht" : G.distanceText(g));
+  const weightGoal = () => G.weightGoal(G.state, app.settings.goalWeight);
   // Prediction times to the minute for long races: seconds would promise too much.
   const rough = (s) => (s >= 3600 ? G.clock(Math.round(s / 60) * 60).replace(/:00$/, "") : G.clock(s));
 
@@ -82,8 +90,8 @@
     return G.predictions(input, draft).events[G.goalEvent(g).key] || null;
   }
 
-  function lamp(light) {
-    const [text, tip] = LIGHTS[light];
+  function lamp(light, weight = false) {
+    const [text, tip] = weight && WEIGHT_LIGHTS[light] ? WEIGHT_LIGHTS[light] : LIGHTS[light];
     const node = el("span", `goal__lamp is-${light}`, text);
     node.title = tip;
     return node;
@@ -91,11 +99,23 @@
 
   // ---------------- cards ----------------
 
-  function save(g) { G.save(g); }
+  // The kilograms of an active weight goal go to settings.goalWeight, where "Gewicht und Pace"
+  // reads them; switched off they wait in the goal.
+  function save(g) {
+    if (!isWeight(g)) { G.save(g); return; }
+    G.setWeight({ name: g.name, date: g.date, off: g.active ? null : g.kg });
+    app.saveSettings({ goalWeight: g.active ? g.kg : null });
+  }
+
+  function remove(g) {
+    if (!isWeight(g)) { G.remove(g.id); return; }
+    G.setWeight(null);
+    app.saveSettings({ goalWeight: null });
+  }
 
   function footer(g) {
     if (asking === g.id) {
-      const yes = button("Löschen", "button--danger", () => { asking = null; G.remove(g.id); });
+      const yes = button("Löschen", "button--danger", () => { asking = null; remove(g); });
       const no = button("Abbrechen", "", () => { asking = null; render(); });
       const row = el("div", "goal__foot is-asking", el("span", "goal__ask", "Ziel wirklich löschen?"), no, yes);
       row.setAttribute("role", "alertdialog");
@@ -119,15 +139,17 @@
   function card(g) {
     const root = el("article", `goal${g.active ? "" : " is-off"}`);
     root.dataset.id = g.id;
-    const what = [g.name ? G.distanceText(g) : null, g.date ? germanDate(g.date) : "ohne Datum"].filter(Boolean).join(" · ");
+    const weight = isWeight(g);
+    const what = [g.name ? (weight ? "Zielgewicht" : G.distanceText(g)) : null, g.date ? germanDate(g.date) : "ohne Datum"].filter(Boolean).join(" · ");
     if (!g.active) {
       root.append(
         el("div", "goal__row", el("h3", null, nameOf(g)), el("span", "goal__side", what)),
-        el("div", "goal__row", el("span", "goal__time", G.clock(g.target))),
+        el("div", "goal__row", el("span", "goal__time", weight ? G.kgText(g.kg) : G.clock(g.target))),
         footer(g),
       );
       return root;
     }
+    if (weight) { weightCard(root, g, what); return root; }
     const data = dataOf(g);
     const st = G.status(g, data, Date.now());
     root.append(el("div", "goal__row", el("h3", null, nameOf(g)), st.light ? lamp(st.light) : ""));
@@ -169,6 +191,32 @@
     return root;
   }
 
+  function weightCard(root, g, what) {
+    const st = G.weightStatus(g, app.weightTrend, Date.now());
+    root.append(el("div", "goal__row", el("h3", null, nameOf(g)), st.light ? lamp(st.light, true) : ""));
+    const side = el("span", "goal__side", what);
+    if (st.days != null && st.days >= 0) side.append(el("br"), el("b", null, daysText(st.days)));
+    root.append(el("div", "goal__row", el("span", "goal__time", G.kgText(g.kg)), el("span", "goal__now", ...weightNow(st)), side));
+    if (st.race) {
+      const box = el("div", "goal__chart");
+      box.setAttribute("role", "img");
+      box.setAttribute("aria-label", `Gewicht der letzten Monate und Trend bis ${germanDate(g.date)}, Ziel ${G.kgText(g.kg)}`);
+      root.append(box, el("p", "goal__note", weightRaceText(st)));
+    }
+    root.append(footer(g));
+  }
+
+  function weightNow(st) {
+    if (st.today != null) return [`Heute ${G.kgText(st.today)}`, el("br"), G.weightGapText(st.gap)];
+    if (st.at != null) return ["Letzte Messung", el("br"), new Date(st.at).toLocaleDateString("de-DE")];
+    return ["Noch kein Gewicht:", el("br"), "Quelle unter Einstellungen → Körperdaten"];
+  }
+
+  function weightRaceText(st) {
+    if (st.race.slope == null) return "Für einen Trend fehlen noch Messungen, gerechnet ist mit dem Stand von heute.";
+    return `Hält dein Trend der letzten 6 Wochen, landest du bei etwa ${G.kgText(st.race.real)}.`;
+  }
+
   function raceText(g, st) {
     if (st.race.slope == null) return "Für einen Trend fehlen noch Wochen mit Prognose, gerechnet ist mit dem Stand von heute.";
     return `Hält dein Trend der letzten 12 Wochen, landest du bei etwa ${rough(st.race.real * 60)} (${rough(st.race.opt * 60)} bis ${rough(st.race.pess * 60)}).`;
@@ -177,11 +225,13 @@
   // Last 26 weeks, today, then the trend with its band to race day.
   function drawChart(g) {
     const box = body.querySelector(`.goal[data-id="${g.id}"] .goal__chart`);
-    const data = dataOf(g);
+    const weight = isWeight(g);
+    const data = weight ? { points: (app.weightTrend || []).map(([t, kg]) => ({ t, real: kg })) } : dataOf(g);
     if (!box || !data) return;
     const now = Date.now();
-    const st = G.status(g, data, now);
+    const st = weight ? G.weightStatus(g, app.weightTrend, now) : G.status(g, data, now);
     const last = P.valueAt(data.points, now);
+    const target = weight ? g.kg : g.target / 60;
     if (!st.race || !last) return;
     const { token, axisDate, goalLines } = window.PrognoseView;
     const chart = echarts.init(box, null, { renderer: "canvas" });
@@ -189,12 +239,12 @@
     const day = G.raceTime(g.date);
     const from = now - 182 * DAY;
     const pts = data.points.filter((p) => p.t >= from && p.t <= now);
-    const color = token(`--sport-${g.sport === "tri" ? "run" : g.sport}`);
+    const color = token(`--sport-${g.sport === "tri" ? "run" : weight ? "body" : g.sport}`);
     const muted = token("--text-muted");
     const grid = token("--grid");
     const band = pts.filter((p) => p.opt).map((p) => [p.t, p.opt, p.pess]);
     if (last.opt) band.push([day, st.race.opt, st.race.pess]);
-    const vals = pts.map((p) => p.real).concat(band.flatMap((b) => [b[1], b[2]]), g.target / 60, st.race.real);
+    const vals = pts.map((p) => p.real).concat(band.flatMap((b) => [b[1], b[2]]), target, st.race.real);
     const lo = Math.min(...vals);
     const hi = Math.max(...vals);
     const pad = Math.max(hi - lo, hi * 0.02) * 0.1;
@@ -203,13 +253,13 @@
       animation: false,
       grid: { left: 48, right: 8, top: 8, bottom: 22 },
       xAxis: { type: "time", min: from, max: Math.max(day, now + 7 * DAY) + 2 * DAY, axisLine: { lineStyle: { color: grid } }, axisLabel: { color: muted, fontSize: 10, hideOverlap: true, formatter: axisDate }, splitLine: { show: false } },
-      yAxis: { type: "value", inverse: true, min: lo - pad, max: hi + pad, splitNumber: 3, axisLabel: { color: muted, fontSize: 10, showMinLabel: false, showMaxLabel: false, formatter: (v) => { const s = G.clock(v * 60); return v >= 60 ? s.replace(/:\d\d$/, "") : s; } }, splitLine: { lineStyle: { color: grid, opacity: 0.6 } } },
+      yAxis: { type: "value", inverse: !weight, min: lo - pad, max: hi + pad, splitNumber: 3, axisLabel: { color: muted, fontSize: 10, showMinLabel: false, showMaxLabel: false, formatter: weight ? (v) => String(+v.toFixed(1)).replace(".", ",") : (v) => { const s = G.clock(v * 60); return v >= 60 ? s.replace(/:\d\d$/, "") : s; } }, splitLine: { lineStyle: { color: grid, opacity: 0.6 } } },
       series: [
         Object.assign({ data: band.map((b) => [b[0], b[1]]), stack: "band", lineStyle: { opacity: 0 }, z: 1 }, line),
         Object.assign({ data: band.map((b) => [b[0], b[2] - b[1]]), stack: "band", lineStyle: { opacity: 0 }, areaStyle: { color, opacity: 0.16 }, z: 1 }, line),
         Object.assign({ data: pts.map((p) => [p.t, p.real]), lineStyle: { color, width: 2 }, z: 3 }, line),
         Object.assign({ data: [[now, last.real], [day, st.race.real]], lineStyle: { color, width: 2, type: [5, 5] }, z: 3 }, line),
-        goalLines([g]),
+        goalLines([weight ? Object.assign({}, g, { target: target * 60, label: `Ziel ${G.kgText(target)}` }) : g]),
       ],
     });
   }
@@ -220,13 +270,13 @@
   }
 
   function renderCards() {
-    const { list } = G.state;
+    const list = G.state.list.concat(weightGoal() || []);
     const active = G.sorted(list.filter((g) => g.active), today());
     const off = list.filter((g) => !g.active);
     title.textContent = "Ziele";
     add.hidden = !list.length;
     add.textContent = active.length ? "Ziel hinzufügen +" : "Ziel setzen";
-    add.disabled = list.length >= G.MAX_GOALS;
+    add.disabled = G.state.list.length >= G.MAX_GOALS;
     add.title = add.disabled ? `Höchstens ${G.MAX_GOALS} Ziele` : "";
     if (!list.length) {
       const mark = document.querySelector("#open-goals svg").cloneNode(true);
@@ -282,6 +332,14 @@
 
   function pickSport(sport) {
     draft.sport = sport;
+    if (sport === "weight") {
+      // There is one target weight: an existing one is changed, not joined by a second.
+      const old = weightGoal();
+      draft.name = old ? old.name : draft.name;
+      draft.date = old ? old.date : draft.date;
+      draft.kg = old ? old.kg : null;
+      return;
+    }
     const first = { tri: "t703", run: "10k", bike: "b100", swim: "s2000" }[sport];
     delete draft.legs;
     delete draft.km;
@@ -313,7 +371,7 @@
   }
 
   // Slider from slow (left) to fast (right) with a mark at today's prediction. opts: {label, get,
-  // set, mark, base, sport}. Returns {root, sync}.
+  // set, mark, base, sport, step, range: [slow, fast], text}. Returns {root, sync}.
   function slider(o) {
     const input = el("input", "goal-slider__input");
     input.type = "range";
@@ -324,8 +382,9 @@
     // Range around the value it opened with and today's prediction; a time typed outside widens it.
     const base = o.mark || o.base;
     const grid = o.step || stepOf(base);
-    let slow = Math.ceil((base * 1.2) / grid) * grid;
-    let fast = Math.floor((base * 0.75) / grid) * grid;
+    const text = o.text || G.clock;
+    let slow = Math.ceil((base * (o.range ? o.range[0] : 1.2)) / grid) * grid;
+    let fast = Math.floor((base * (o.range ? o.range[1] : 0.75)) / grid) * grid;
     const sync = () => {
       const v = o.get();
       slow = Math.max(slow, Math.ceil(v / grid) * grid);
@@ -337,8 +396,8 @@
       const pct = (x) => ((slow - x) / (slow - fast)) * 100;
       root.style.setProperty("--at", String(pct(v) / 100));
       mark.hidden = !(o.mark && o.mark <= slow && o.mark >= fast);
-      if (!mark.hidden) { root.style.setProperty("--mark", String(pct(o.mark) / 100)); mark.title = `Prognose heute ${G.clock(o.mark)}`; }
-      input.setAttribute("aria-valuetext", G.clock(v));
+      if (!mark.hidden) { root.style.setProperty("--mark", String(pct(o.mark) / 100)); mark.title = `Heute ${text(o.mark)}`; }
+      input.setAttribute("aria-valuetext", text(v));
     };
     input.addEventListener("input", () => o.set(slow - Number(input.value)));
     sync();
@@ -403,6 +462,31 @@
     return { root: el("div", "goal", el("div", "goal__row", time.root, diff), sl.root, ends, hint), sync };
   }
 
+  // Target weight: like the target time, in tenths of a kilogram; lighter to the right.
+  function weightBox(onChange) {
+    const trend = app.weightTrend;
+    const kg = trend ? trend[trend.length - 1][1] : null;
+    if (!draft.kg) draft.kg = kg ? Math.round(kg) : 75;
+    const set = (v) => { draft.kg = G.validKg(v) || draft.kg; onChange(); };
+    const input = field({
+      label: "Zielgewicht", cls: "goal-field--big goal-field--kg", title: "Gewicht eintippen, z. B. 87,5", text: () => G.kgText(draft.kg),
+      parse: (t) => G.validKg(Number(t.trim().replace(/\s*kg$/i, "").replace(",", "."))), set,
+    });
+    const diff = el("span", "goal__side");
+    const sl = slider({ label: "Zielgewicht", get: () => Math.round(draft.kg * 10), set: (v) => set(v / 10), mark: kg ? Math.round(kg * 10) : null, base: draft.kg * 10, step: 1, range: [1.1, 0.8], text: (v) => G.kgText(v / 10), sport: "weight" });
+    const ends = el("div", "goal__row goal__note", el("span"), el("span", "goal__side"));
+    const hint = el("p", "goal__note", kg ? `Strich: dein Gewicht heute, ${G.kgText(kg)} (Ø 7 Tage)` : "Noch kein Gewicht vorhanden. Mit einer Quelle unter Einstellungen → Körperdaten siehst du später den Abstand.");
+    const sync = () => {
+      input.sync();
+      sl.sync();
+      sl.ends().forEach((v, i) => { ends.children[i].textContent = G.kgText(v / 10); });
+      const d = kg == null ? null : Math.round((draft.kg - kg) * 10) / 10;
+      diff.textContent = d == null ? "" : d === 0 ? "wie heute" : `${G.kgText(Math.abs(d))} ${d < 0 ? "leichter" : "schwerer"} als heute`;
+    };
+    sync();
+    return { root: el("div", "goal", el("div", "goal__row", input.root, diff), sl.root, ends, hint), sync };
+  }
+
   // Split of a triathlon: time, pace, slider and lock per part.
   function splitBox(onChange) {
     const p = point();
@@ -446,7 +530,7 @@
     name.type = "text";
     name.maxLength = G.NAME_MAX;
     name.autocomplete = "off";
-    name.placeholder = G.distanceText(draft);
+    name.placeholder = isWeight(draft) ? "Zielgewicht" : G.distanceText(draft);
     name.value = draft.name || "";
     name.addEventListener("input", () => { draft.name = G.cleanName(name.value); });
     const date = el("input", "input");
@@ -456,7 +540,7 @@
     const left = el("p", "goals__sub");
     const sync = () => {
       const days = draft.date ? G.daysUntil(draft.date, Date.now()) : null;
-      left.textContent = days == null ? "Ohne Datum siehst du die Lücke zum Ziel, aber keine Ampel und keine Ziellinie bis zum Wettkampftag."
+      left.textContent = days == null ? "Ohne Datum siehst du die Lücke zum Ziel, aber keine Ampel und keinen Trend bis zum Termin."
         : days < 0 ? "Dieser Tag ist schon vorbei." : `${daysText(days).replace(/^./, (c) => c.toUpperCase())}${days >= 14 ? `, das sind ${Math.round(days / 7)} Wochen` : ""}.`;
     };
     date.addEventListener("change", () => {
@@ -486,6 +570,7 @@
   }
 
   function valid() {
+    if (isWeight(draft)) return true;
     return draft.sport === "tri" ? Boolean(draft.legs && draft.legs.length === 3 && draft.legs.every((v) => v > 0 && v <= 1000)) : draft.km > 0 && draft.km <= 1000;
   }
 
@@ -514,7 +599,8 @@
 
   const QUESTIONS = {
     1() {
-      const kids = [el("div", "goals__grid is-four", ...G.SPORTS.map((s) => option(SPORT_NAMES[s], "", draft.sport === s, () => { if (draft.sport !== s) { pickSport(s); render(); } }, sportIcon(s))))];
+      const kids = [el("div", "goals__grid is-sports", ...G.SPORTS.concat("weight").map((s) => option(SPORT_NAMES[s], "", draft.sport === s, () => { if (draft.sport !== s) { pickSport(s); render(); } }, sportIcon(s))))];
+      if (isWeight(draft)) return ["Was ist dein Ziel?", ...kids, weightGoal() ? el("p", "goals__sub", "Du hast schon ein Zielgewicht, hier änderst du es.") : "", nav("Weiter", () => go(2), false)];
       const list = P.eventsFor(draft.sport);
       kids.push(el("p", "goals__sub", "Welche Distanz?"), el("div", "goals__grid", ...list.map((e) => option(e.long || e.label, e.legs ? `${e.legs.map((v) => num2(+v.toFixed(1) === v ? v : +v.toFixed(2))).join(" / ")} km` : e.long ? `${num2(e.km)} km` : "", draft.event === e.key, () => { pickEvent(e.key); render(); })),
         option(draft.sport === "tri" ? "Eigene Distanzen" : "Eigene Distanz", "", draft.event === "custom", () => { pickEvent("custom"); render(); const i = body.querySelector(".goals__own input"); if (i) i.select(); })));
@@ -528,6 +614,10 @@
       return ["Wann ist es so weit?", ...nameAndDate(), nav("Weiter", () => go(3))];
     },
     3() {
+      if (isWeight(draft)) {
+        const kg = weightBox(() => kg.sync());
+        return ["Welches Gewicht willst du erreichen?", kg.root, nav("Weiter", () => go(5))];
+      }
       ensureTarget();
       const data = dataOf(draft);
       const tips = G.suggestions(data && data.points, Date.now(), draft.date);
@@ -550,6 +640,16 @@
       return ["Wie teilst du die Zeit auf?", el("p", "goals__sub", "Vorbelegt nach deiner Prognose. Ein Slider verschiebt die übrigen Zeiten mit, ein Schloss hält eine Zeit fest."), box.root, el("div", "goal__row", el("span", "goals__sub", "Zielzeit"), el("span", "goal__side", sum)), nav("Weiter", () => go(5))];
     },
     5() {
+      if (isWeight(draft)) {
+        const st = G.weightStatus(draft, app.weightTrend, Date.now());
+        const facts = el("dl", "goals__facts", el("dt", null, "Zielgewicht"), el("dd", null, G.kgText(draft.kg)), el("dt", null, "Datum"), el("dd", null, draft.date ? germanDate(draft.date) : "offen"));
+        const view = el("div", "goal");
+        if (st.light) view.append(el("div", null, lamp(st.light, true)));
+        view.append(el("p", "goals__sub", st.today == null ? "Sobald Gewichtsdaten da sind, siehst du hier deinen Abstand zum Ziel."
+          : `Heute ${G.kgText(st.today)}, ${G.weightGapText(st.gap)}. ${st.race ? weightRaceText(st) : ""}`));
+        return ["Passt das so?", el("div", "goal", el("h3", null, nameOf(draft)), facts), view,
+          el("p", "goals__sub", "Der Wert gilt auch für die Schätzung unter „Gewicht und Pace“ in Entwicklung."), nav("Ziel speichern", finish)];
+      }
       const g = G.normalizeGoal(draft);
       const st = G.status(g, dataOf(draft), Date.now());
       const dl = el("dl", "goals__facts");
@@ -568,6 +668,10 @@
       return ["Passt das so?", el("div", "goal", el("h3", null, nameOf(g)), dl), view, nav("Ziel speichern", finish)];
     },
     edit() {
+      if (isWeight(draft)) {
+        const kg = weightBox(() => kg.sync());
+        return [nameOf(draft), ...nameAndDate(), kg.root, el("div", "goals__nav", button("Abbrechen", "", stop), button("Ziel speichern", "button--primary", finish))];
+      }
       const target = targetBox(() => sync());
       const split = draft.sport === "tri" ? splitBox(() => sync()) : null;
       const sync = () => { target.sync(); if (split) split.sync(); };
@@ -577,7 +681,7 @@
   };
 
   function finish() {
-    const g = G.normalizeGoal(draft);
+    const g = isWeight(draft) ? { id: "weight", sport: "weight", name: draft.name, date: draft.date, kg: draft.kg, active: draft.active } : G.normalizeGoal(draft);
     if (!g) return;
     draft = null;
     step = null;

@@ -18,7 +18,7 @@ test("normalize: keeps good goals, drops broken ones, fills defaults", () => {
   assert.equal(s.list[0].date, null);
   assert.equal(s.list[0].km, 10);
   assert.equal(s.list[1].target, 20400); // the sum of the parts
-  assert.deepEqual(G.normalize("x"), { show: true, list: [] });
+  assert.deepEqual(G.normalize("x"), { show: true, list: [], weight: null });
   assert.equal(G.normalize({ show: false }).show, false);
   assert.equal(G.normalizeGoal(run({ date: "2027-02-30" })).date, null);
   assert.deepEqual(G.normalize(JSON.parse(JSON.stringify(s))), s); // stable
@@ -138,4 +138,29 @@ test("own distances and short triathlons get a prediction", () => {
   const at = (k) => P.valueAt(res.events[k].points, NOW).real;
   assert.ok(at("10k") < at(ev.key) && at(ev.key) < at("hm"));
   assert.ok(at("tsprint") < at("toly") && at("toly") < at("t703"));
+});
+
+test("target weight: one value in the settings, date and name beside it", () => {
+  const st = G.normalize({ weight: { name: " Klagenfurt ", date: "2027-06-13", off: 88.04 } });
+  assert.deepEqual(G.weightGoal(st, 87.5), { id: "weight", sport: "weight", name: "Klagenfurt", date: "2027-06-13", kg: 87.5, active: true });
+  assert.equal(G.weightGoal(st, null).active, false);
+  assert.equal(G.weightGoal(st, null).kg, 88);
+  assert.equal(G.weightGoal(G.normalize({}), 87).kg, 87); // entered in "Gewicht und Pace" only
+  assert.equal(G.weightGoal(G.normalize({}), null), null);
+  assert.equal(G.normalize({ weight: { name: "", date: "x", off: 900 } }).weight, null);
+});
+
+test("target weight: gap, trend and light in both directions", () => {
+  const trend = (kg, perWeek, age = 0) => Array.from({ length: 60 }, (_, i) => [NOW - (59 - i + age) * DAY, kg - ((59 - i) * perWeek) / 7]);
+  const g = (kg, date = "2027-03-09") => ({ sport: "weight", kg, date }); // 10 weeks
+  const s = G.weightStatus(g(88), trend(92, -0.5), NOW); // 87 kg on the day
+  assert.ok(Math.abs(s.gap - 4) < 1e-9 && s.light === "good" && Math.abs(s.race.real - 87) < 0.01);
+  assert.equal(G.weightStatus(g(86), trend(92, -0.5), NOW).light, "close");
+  assert.equal(G.weightStatus(g(80), trend(92, -0.5), NOW).light, "bad");
+  assert.equal(G.weightStatus(g(94), trend(92, 0.3), NOW).light, "good"); // gaining
+  assert.ok(G.weightStatus(g(94), trend(92, 0.3), NOW).gap > 0);
+  assert.equal(G.weightStatus(g(88, null), trend(92, -0.5), NOW).light, null);
+  assert.equal(G.weightStatus(g(88), trend(92, -0.5, 40), NOW).today, null);
+  assert.equal(G.weightStatus(g(88), null, NOW).gap, null);
+  assert.equal(G.weightGapText(4.2), "4,2 kg fehlen");
 });

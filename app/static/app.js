@@ -1195,8 +1195,7 @@
         min: axisT()[0],
         max: axisT()[1],
         axisLine: { lineStyle: { color: theme.border } },
-        axisTick: { show: false },
-        splitLine: { show: false },
+        ...vLineOption(),
         // Dates only under the lowest lane (above the strips).
         axisLabel: i === lanes.length - 1
           ? { margin: stripBelow() + 8, color: theme.text2, fontSize: 13, hideOverlap: true, formatter: timeLabel(xAxisNow) }
@@ -1562,6 +1561,38 @@
     return { lineStyle: { color: store.settings.gridLines ? `rgba(${hexToRgb(theme.text2).join(", ")}, 0.45)` : theme.grid } };
   }
 
+  // Vertical lines (setting): starts of the finest switched-on time unit with room between them, so
+  // zooming goes years ... weeks. ECharts takes the lines' places from axisTick.
+  const V_GAP = 28; // px between two lines
+  const PERIODS = { week: RunCluster.weeklyVolume, month: RunCluster.monthlyVolume, quarter: RunCluster.quarterlyVolume, year: RunCluster.yearlyVolume };
+  let vLines = { unit: null, key: "" };
+  function vLineOption() {
+    const { unit } = vLines;
+    const on = Boolean(store.settings.gridLinesV && unit);
+    return {
+      axisTick: { show: false, customValues: on ? PERIODS[unit]([], axisT()).map((p) => p.start) : null },
+      splitLine: { show: on, lineStyle: { color: `rgba(${hexToRgb(theme.text2).join(", ")}, 0.32)` } },
+    };
+  }
+
+  // After zooming, resizing or a setting: only when another unit fits (or the axis is another one).
+  function updateVLines() {
+    if (!chart || !state.bounds) return;
+    const axis = store.settings.gridLinesV ? xAxisNow() : null;
+    const unit = axis ? Calc.gridUnit(STRIPS.map((x) => x.unit).filter(unitOn), (axis.right - axis.left) / axis.span, V_GAP) : null;
+    const key = `${unit}|${axisT()}`;
+    if (key === vLines.key) return;
+    vLines = { unit, key };
+    const axes = isLanes() ? state.lanes : [0];
+    chart.setOption({ xAxis: axes.map(() => vLineOption()) }, { silent: true });
+  }
+
+  // From chart events only a frame later: ECharts drops an option set while it is drawing.
+  let vFrame = 0;
+  function queueVLines() {
+    if (!vFrame) vFrame = requestAnimationFrame(() => { vFrame = 0; updateVLines(); });
+  }
+
   function applyGridLines() {
     if (!chart || !state.bounds) return;
     const axes = isLanes() ? state.lanes : [0];
@@ -1617,8 +1648,7 @@
         min: axisT()[0],
         max: axisT()[1],
         axisLine: { lineStyle: { color: theme.border } },
-        axisTick: { show: false },
-        splitLine: { show: false }, // week lines from the volume series replace the month grid
+        ...vLineOption(), // besides the faint week lines of the volume series
         axisLabel: {
           margin: stripBelow() + 8,
           color: theme.text2,
@@ -2452,7 +2482,9 @@
     if (before.garminZones !== store.settings.garminZones || before.maxHr !== store.settings.maxHr || before.gap !== store.settings.gap) showData();
     if (before.prognose !== store.settings.prognose) notify();
     if (Local.UNITS.some((u) => before.units[u] !== store.settings.units[u]) || before.timeline !== store.settings.timeline) applyUnits();
+    if (before.goalWeight !== store.settings.goalWeight) goalsChanged();
     if (before.gridLines !== store.settings.gridLines) applyGridLines();
+    queueVLines();
     notify();
     checkAutoSync();
   }
@@ -2805,6 +2837,8 @@
     };
     chart.setOption(baseOption());
     chart.on("datazoom", onDataZoom);
+    chart.on("datazoom", queueVLines);
+    chart.on("finished", queueVLines);
     chart.on("finished", positionGrip); // the plot's bottom moves with layout, strips and resizes
     chart.on("finished", () => { if (marked) drawMark(); drawRanges(); renderSlider(); });
     bindPlotHover();
@@ -3647,9 +3681,12 @@
   // as the line, a target nobody can see would be none. ----
 
   function goalLines(axis) {
-    if (isBody()) return [];
     const lane = isLanes() ? state.lanes[axis] : null;
     if ((lane ? lane.metric : (state.metricsShown || ["speed"])[0]) !== "speed") return [];
+    if (isBody()) { // "speed" is the weight there
+      const kg = store.settings.goalWeight;
+      return kg && Goals.state.show ? [{ pace: kg, label: `Zielgewicht · ${Goals.kgText(kg)}` }] : [];
+    }
     const sport = lane ? lane.sport : state.sport;
     return Goals.paceLines(Goals.state, state.sport, Date.now()).filter((l) => l.sport === sport);
   }
@@ -3687,12 +3724,13 @@
     chart.setOption({ series }, { silent: true, lazyUpdate: true });
   }
 
-  Goals.onChange(() => {
+  function goalsChanged() {
     if (!chart || !state.bounds || !state.filtered) return;
     updateGoals();
     fitY();
     for (const fn of viewListeners) fn(); // export preview
-  });
+  }
+  Goals.onChange(goalsChanged);
 
   // Single sport: [min, max] of the y axis.
   function fittedY() {

@@ -64,6 +64,7 @@
     units: $("units"),
     timeline: $("timeline"),
     gridLines: $("grid-lines"),
+    gridLinesV: $("grid-lines-v"),
   };
 
   s.interval.replaceChildren(...Local.INTERVALS.map((min) => {
@@ -288,6 +289,7 @@
   function renderUnits() {
     s.timeline.checked = app.settings.timeline !== false;
     s.gridLines.checked = app.settings.gridLines === true;
+    s.gridLinesV.checked = app.settings.gridLinesV === true;
     const units = app.settings.units;
     const onCount = Object.values(units).filter(Boolean).length;
     for (const input of s.units.querySelectorAll("[data-unit]")) {
@@ -304,6 +306,7 @@
   });
   s.timeline.addEventListener("change", () => app.saveSettings({ timeline: s.timeline.checked }));
   s.gridLines.addEventListener("change", () => app.saveSettings({ gridLines: s.gridLines.checked }));
+  s.gridLinesV.addEventListener("change", () => app.saveSettings({ gridLinesV: s.gridLinesV.checked }));
   s.gap.addEventListener("change", () => app.saveSettings({ gap: s.gap.checked }));
   s.prognose.addEventListener("click", (e) => {
     const b = e.target.closest("[data-source]");

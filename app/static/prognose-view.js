@@ -247,7 +247,7 @@
       name: "Ziele", type: "line", data: [], z: 4,
       markLine: {
         silent: true, symbol: "none", animation: false, precision: 6, lineStyle: { color, width: 1.8, type: "solid" },
-        data: goals.map((g) => ({ yAxis: g.target / 60, label: Object.assign({ position: "insideStartTop", formatter: `Ziel ${Goals.clock(g.target)}` }, base) }))
+        data: goals.map((g) => ({ yAxis: g.target / 60, label: Object.assign({ position: "insideStartTop", formatter: g.label || `Ziel ${Goals.clock(g.target)}` }, base) }))
           .concat(goals.filter((g) => g.date && Goals.raceTime(g.date) <= reach).map((g) => ({ xAxis: Goals.raceTime(g.date), lineStyle: { color: token("--text-muted"), width: 1, type: "dotted" }, label: { show: false } }))),
       },
     };

@@ -301,8 +301,8 @@
       tip.push(`Vergleich: ${Calc.spanText(a, b)} (${cmp.label}, ${cmp.count} ${cmp.count === 1 ? all.one : all.many})`);
       tip.push("Ein Pfeil erscheint nur, wenn die Änderung größer ist als die übliche Schwankung.");
     }
-    const goals = f.key === "longest" ? goalKm : [];
-    if (goals.length) tip.push(`Gelbe Linie: Distanz ${goals.length === 1 ? "deines Ziels" : "deiner Ziele"} (${goals.map((v) => show(f, v, info).filter(Boolean).join(" ")).join(", ")})`);
+    const goals = goalValues[f.key] || [];
+    if (goals.length) tip.push(`Gelbe Linie: ${f.key === "longest" ? "Zieldistanz" : "Zielgewicht"} (${goals.map((v) => show(f, v, info).filter(Boolean).join(" ")).join(", ")})`);
     if (f.approx) tip.push("≈ ungefähr: Der Vergleich ist anders lang als das Fenster, dieser Wert hängt von der Länge ab.");
     const title = tip.join("\n");
     if (t.root.title !== title) t.root.title = title;
@@ -538,7 +538,8 @@
     bodyFat: ["bodyFatAvg"], kcal: ["kcalAvg"], protein: ["proteinAvg"], carbs: ["carbsAvg"], fat: ["fatAvg"],
   };
   let plotMetrics = [];
-  let goalKm = []; // race distances of the shown goals (tile "Längste Einheit")
+  // Targets as lines in the tiles: race distances (Längste Einheit), target weight (Ø Gewicht).
+  let goalValues = {};
 
   function sections(groups, intensity, mix) {
     const all = new Map(groups.flatMap((g) => g.figures.map((f) => [f.key, f])));
@@ -621,7 +622,8 @@
     const { info } = input;
     sportInfo = input.sportInfo || null;
     plotMetrics = input.metrics || [];
-    goalKm = Goals.distances(Goals.state, input.sport, Date.now());
+    const kg = app.settings.goalWeight;
+    goalValues = { longest: Goals.distances(Goals.state, input.sport, Date.now()), weightAvg: kg && Goals.state.show ? [kg] : [] };
     const res = Trends.compute({ runs: input.runs, window: input.window, zones: input.zones, sport: input.sport, inverse: info.inverse, compare: choiceFor(input.sport), garminZones: input.garminZones !== false, units: input.units, laneZones: input.laneZones });
     const cmp = res.comparison;
     // "Vergleich" off: only the window; no chips, comparison band, changes or reference lines.
@@ -1146,12 +1148,13 @@
   const goalsToggle = $("goals-toggle");
   function renderGoalsToggle() {
     const { show: on, list } = Goals.state;
-    goalsToggle.hidden = !list.some((g) => g.active);
+    goalsToggle.hidden = !list.some((g) => g.active) && !app.settings.goalWeight;
     goalsToggle.setAttribute("aria-checked", String(on));
     goalsToggle.title = on ? "Ziele an: Ziellinien hier und im Diagramm, für alle Sportarten. Klick: aus (Umschalt+O)" : "Ziele aus. Klick: Ziellinien hier und im Diagramm zeigen (Umschalt+O)";
   }
   goalsToggle.addEventListener("click", () => Goals.setShow(!Goals.state.show));
   Goals.onChange(() => { renderGoalsToggle(); scheduleRender(); });
+  app.onChange(renderGoalsToggle);
   renderGoalsToggle();
 
   Panel.onOpen("insights", render);

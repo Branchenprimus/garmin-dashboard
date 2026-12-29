@@ -1611,7 +1611,7 @@ kbd { display: inline-block; min-width: 1.5em; padding: 1px 6px; border: 1px sol
 .goals__sub { color: var(--text-secondary); font-size: 0.92rem; line-height: 1.45; }
 .goals__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .goals__grid.is-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.goals__grid.is-four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.goals__grid.is-sports { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); }
 .goals__opt { display: grid; align-content: center; justify-items: center; gap: 4px; min-width: 0; min-height: 52px; padding: 10px 6px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); color: var(--text-secondary); font: inherit; font-size: 0.94rem; font-weight: 600; text-align: center; cursor: pointer; }
 .goals__opt small { color: var(--text-muted); font-size: 0.78rem; font-weight: 400; font-variant-numeric: tabular-nums; }
 .goals__opt svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
@@ -1629,12 +1629,13 @@ kbd { display: inline-block; min-width: 1.5em; padding: 1px 6px; border: 1px sol
 .goals__facts dd { margin: 0; font-weight: 600; text-align: right; }
 .panel .goal-field { width: 6.2em; min-height: 32px; padding: 3px 8px; font-size: 0.95rem; font-weight: 650; text-align: center; font-variant-numeric: tabular-nums; }
 .panel .goal-field--pace { width: 8em; }
-.panel .goal-field--big { width: 5.2em; min-height: 48px; padding: 2px 8px; font-size: 1.9rem; text-align: left; }
+.panel .goal-field--big { width: 5.2em; flex: none; min-height: 48px; padding: 2px 8px; font-size: 1.9rem; text-align: left; }
 /* Slider: native range input; track, filled part and the mark for today's prediction are drawn around it. */
 .goal-slider { --c: var(--accent); --thumb: 22px; position: relative; height: 26px; }
 .goal-slider[data-part="swim"], .goal-leg[data-part="swim"] { --c: var(--sport-swim); }
 .goal-slider[data-part="bike"], .goal-leg[data-part="bike"] { --c: var(--sport-bike); }
 .goal-slider[data-part="run"], .goal-leg[data-part="run"] { --c: var(--sport-run); }
+.goal-slider[data-part="weight"] { --c: var(--sport-body); }
 .goal-slider[data-part="change"], .goal-leg[data-part="change"] { --c: var(--text-muted); }
 .goal-slider::before, .goal-slider::after { content: ""; position: absolute; top: 10px; left: 0; height: 6px; border-radius: 3px; pointer-events: none; }
 .goal-slider::before { right: 0; background: var(--border); }
@@ -1655,7 +1656,7 @@ kbd { display: inline-block; min-width: 1.5em; padding: 1px 6px; border: 1px sol
 .goal-leg__lock { padding: 6px; border: 0; border-radius: 8px; background: none; cursor: pointer; }
 .goal-leg__lock[aria-pressed="true"] svg { stroke: var(--accent); }
 @media (pointer: coarse) { .goal-slider { --thumb: 28px; height: 36px; } .goal-slider::before, .goal-slider::after { top: 15px; } .goal-slider__mark { top: 9px; } .goal-slider__input::-webkit-slider-runnable-track { height: 36px; } .goal-slider__input::-webkit-slider-thumb { width: 28px; height: 28px; margin-top: 4px; } .goal-slider__input::-moz-range-thumb { width: 28px; height: 28px; } .panel .goal-field { min-height: 38px; font-size: 1rem; } .panel .goal-field--big { min-height: 48px; font-size: 1.9rem; } }
-@media (max-width: 420px) { .goals__grid.is-four { grid-template-columns: repeat(2, minmax(0, 1fr)); } .goals__opt { font-size: 0.86rem; } }
+@media (max-width: 420px) { .goals__opt { font-size: 0.86rem; } }
 @media (prefers-reduced-motion: reduce) { .tool--goals:hover .ring { animation: none; } }
 .compare-toggle--goals { margin-right: 0; }
 .compare-toggle--goals[hidden] { display: none; }

@@ -85,7 +85,7 @@
     return typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, NAME_MAX) : "";
   }
 
-  // {show, list}: show = the "Ziele" switch in Entwicklung (default on).
+  // {show, list, weight}: show = the "Ziele" switch in Entwicklung (default on); weight: see below.
   function normalize(raw) {
     const src = raw && typeof raw === "object" ? raw : {};
     const list = [];
@@ -97,7 +97,68 @@
       list.push(g);
       if (list.length >= MAX_GOALS) break;
     }
-    return { show: src.show !== false, list };
+    return { show: src.show !== false, list, weight: normalizeWeight(src.weight) };
+  }
+
+  // ---------------- target weight ----------------
+  // The kilograms in use are settings.goalWeight (also entered in the card "Gewicht und Pace"), the
+  // only place for them. Here is what belongs around it: name, date, and while the goal is switched
+  // off its kilograms, which then are in nobody's use.
+
+  const validKg = (v) => (finite(v) && v >= 30 && v <= 250 ? Math.round(v * 10) / 10 : null);
+
+  function normalizeWeight(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const w = { name: cleanName(raw.name), date: validDate(raw.date), off: validKg(raw.off) };
+    return w.name || w.date || w.off ? w : null;
+  }
+
+  // The weight goal as the tab shows it, null without one. kg: settings.goalWeight.
+  function weightGoal(state, kg) {
+    const w = state.weight || { name: "", date: null, off: null };
+    const value = kg || w.off;
+    return value ? { id: "weight", sport: "weight", name: w.name, date: w.date, kg: value, active: Boolean(kg) } : null;
+  }
+
+  const WEIGHT_TREND_DAYS = 42;
+  const WEIGHT_STALE_DAYS = 21; // older: no statement about today
+  const WEIGHT_WEEK = 0.01; // carried on, at most 1 % of the body weight per week
+  const WEIGHT_BAND = 0.015; // "close": within 1.5 % of the target
+
+  // trend: smoothed weight [[t, kg]] or null. Same shape as status() where it means the same;
+  // gap in kg, sign as for times: > 0 still to go, whichever direction the goal lies in.
+  function weightStatus(g, trend, now) {
+    const days = g.date ? daysUntil(g.date, now) : null;
+    const out = { today: null, at: null, gap: null, down: true, days, light: days != null && days < 0 ? "past" : null, race: null };
+    const list = (trend || []).filter((p) => p[0] <= now);
+    if (!list.length) return out;
+    const [t, kg] = list[list.length - 1];
+    out.at = t;
+    if (now - t > WEIGHT_STALE_DAYS * DAY) return out;
+    // Which way: from where the weight was at the start of the trend, so passing the target counts.
+    const recent = list.filter((p) => p[0] > t - WEIGHT_TREND_DAYS * DAY);
+    out.today = kg;
+    out.down = g.kg <= recent[0][1];
+    out.gap = out.down ? kg - g.kg : g.kg - kg;
+    if (days == null || days < 0) return out;
+    const mt = recent.reduce((s, p) => s + p[0], 0) / recent.length;
+    const mk = recent.reduce((s, p) => s + p[1], 0) / recent.length;
+    const long = recent.length >= 4 && t - recent[0][0] >= 14 * DAY;
+    const slope = long ? recent.reduce((s, p) => s + (p[0] - mt) * (p[1] - mk), 0) / recent.reduce((s, p) => s + (p[0] - mt) ** 2, 0) : null; // kg per ms
+    const ahead = Math.max(0, raceTime(g.date) - now);
+    const cap = (WEIGHT_WEEK * kg * ahead) / (7 * DAY);
+    const real = kg + clamp((slope || 0) * ahead, -cap, cap);
+    out.race = { slope, real };
+    const miss = out.down ? real - g.kg : g.kg - real;
+    out.light = miss <= 0.05 ? "good" : miss <= g.kg * WEIGHT_BAND ? "close" : "bad";
+    return out;
+  }
+
+  const kgText = (v) => `${v.toFixed(1).replace(".", ",")} kg`;
+
+  function weightGapText(gap) {
+    if (Math.abs(gap) < 0.05) return "im Ziel";
+    return gap > 0 ? `${kgText(gap)} fehlen` : `${kgText(-gap)} über das Ziel hinaus`;
   }
 
   function newId(list) {
@@ -372,14 +433,18 @@
     return cache.result;
   }
 
+  const put = (patch) => { const { show, list, weight } = load(); store(Object.assign({ show, list, weight }, patch)); };
+
   const api = {
+    weightGoal, weightStatus, kgText, weightGapText, validKg,
     PARTS, SPORTS, MAX_GOALS, NAME_MAX, TREND_DAYS, eventOf, goalEvent, distanceText, legsOf, normalize, normalizeGoal, cleanName, newId, sorted,
     sumParts, setTotal, setPart, startParts, startTime, paceOf, secondsForPace, paceText, clock, parseClock, parsePace,
     raceTime, project, status, daysUntil, suggestions, visible, paceLines, distances, gapText,
     get state() { return load(); },
-    save: (g) => { const s = load(); store({ show: s.show, list: s.list.some((x) => x.id === g.id) ? s.list.map((x) => (x.id === g.id ? g : x)) : s.list.concat(g) }); },
-    remove: (id) => { const s = load(); store({ show: s.show, list: s.list.filter((g) => g.id !== id) }); },
-    setShow: (show) => store({ show, list: load().list }),
+    save: (g) => { const { list } = load(); put({ list: list.some((x) => x.id === g.id) ? list.map((x) => (x.id === g.id ? g : x)) : list.concat(g) }); },
+    remove: (id) => put({ list: load().list.filter((g) => g.id !== id) }),
+    setWeight: (weight) => put({ weight }), // null: gone; the kilograms go through app.saveSettings
+    setShow: (show) => put({ show }),
     onChange: (fn) => listeners.add(fn),
     predictions,
   };
