@@ -39,13 +39,14 @@
   // Sparkline: higher always means better (pace-like figures are flipped). Weeks without a value
   // (no activity in that HR band, no VO2max) are bridged; sums are 0 there, not missing.
   // ref: the comparison's normal level, a dashed line underneath (same scale, so heights compare).
-  function sparkline(values, flip, ref) {
+  // goals: target values ("Ziele"), solid lines on the same scale.
+  function sparkline(values, flip, ref, goals = []) {
     const svg = document.createElementNS(SVG, "svg");
     svg.setAttribute("viewBox", "0 0 100 44");
     svg.setAttribute("preserveAspectRatio", "none");
     svg.setAttribute("class", "tile__spark");
     svg.setAttribute("aria-hidden", "true");
-    const nums = values.concat(ref == null ? [] : [ref]).filter((v) => v != null);
+    const nums = values.concat(ref == null ? [] : [ref], goals).filter((v) => v != null);
     let lo = Math.min(...nums);
     let hi = Math.max(...nums);
     svg.sparkRange = [lo, hi]; // for the axis labels
@@ -97,6 +98,15 @@
       line.setAttribute("y1", y(ref).toFixed(2));
       line.setAttribute("y2", y(ref).toFixed(2));
       line.setAttribute("class", "spark__prev");
+      svg.append(line);
+    }
+    for (const g of goals) {
+      const line = document.createElementNS(SVG, "line");
+      line.setAttribute("x1", "0");
+      line.setAttribute("x2", "100");
+      line.setAttribute("y1", y(g).toFixed(2));
+      line.setAttribute("y2", y(g).toFixed(2));
+      line.setAttribute("class", "spark__goal");
       svg.append(line);
     }
     draw(values);
@@ -291,6 +301,8 @@
       tip.push(`Vergleich: ${Calc.spanText(a, b)} (${cmp.label}, ${cmp.count} ${cmp.count === 1 ? all.one : all.many})`);
       tip.push("Ein Pfeil erscheint nur, wenn die Änderung größer ist als die übliche Schwankung.");
     }
+    const goals = goalValues[f.key] || [];
+    if (goals.length) tip.push(`Gelbe Linie: ${f.key === "longest" ? "Zieldistanz" : "Zielgewicht"} (${goals.map((v) => show(f, v, info).filter(Boolean).join(" ")).join(", ")})`);
     if (f.approx) tip.push("≈ ungefähr: Der Vergleich ist anders lang als das Fenster, dieser Wert hängt von der Länge ab.");
     const title = tip.join("\n");
     if (t.root.title !== title) t.root.title = title;
@@ -337,10 +349,10 @@
     }
 
     const sigOf = (list) => (list ? list.map((v) => (v == null ? "-" : v.toFixed(3))).join(",") : "");
-    const ssig = f.spark ? `${sigOf(f.spark)}|${f.sparkRef == null ? "-" : f.sparkRef.toFixed(3)}` : "";
+    const ssig = f.spark ? `${sigOf(f.spark)}|${f.sparkRef == null ? "-" : f.sparkRef.toFixed(3)}|${goals.join()}` : "";
     if (ssig !== t.sparkSig) {
       t.sparkSig = ssig;
-      const next = f.spark ? sparkline(f.spark, f.better === "down", f.sparkRef) : null;
+      const next = f.spark ? sparkline(f.spark, f.better === "down", f.sparkRef, goals) : null;
       if (t.spark && next) t.spark.replaceWith(next);
       else if (t.spark) { t.axes.root.remove(); t.axes = null; }
       else if (next) { t.axes = axisFrame(next); t.root.append(t.axes.root); }
@@ -526,6 +538,8 @@
     bodyFat: ["bodyFatAvg"], kcal: ["kcalAvg"], protein: ["proteinAvg"], carbs: ["carbsAvg"], fat: ["fatAvg"],
   };
   let plotMetrics = [];
+  // Targets as lines in the tiles: race distances (Längste Einheit), target weight (Ø Gewicht).
+  let goalValues = {};
 
   function sections(groups, intensity, mix) {
     const all = new Map(groups.flatMap((g) => g.figures.map((f) => [f.key, f])));
@@ -608,6 +622,8 @@
     const { info } = input;
     sportInfo = input.sportInfo || null;
     plotMetrics = input.metrics || [];
+    const kg = app.settings.goalWeight;
+    goalValues = { longest: Goals.distances(Goals.state, input.sport, Date.now()), weightAvg: kg && Goals.state.show ? [kg] : [] };
     const res = Trends.compute({ runs: input.runs, window: input.window, zones: input.zones, sport: input.sport, inverse: info.inverse, compare: choiceFor(input.sport), garminZones: input.garminZones !== false, units: input.units, laneZones: input.laneZones });
     const cmp = res.comparison;
     // "Vergleich" off: only the window; no chips, comparison band, changes or reference lines.
@@ -1126,6 +1142,20 @@
       if (c) setChoice(app.sport, c, final);
     },
   });
+
+  // Switch "Ziele" next to "Vergleich": the goals' lines here and in the main chart, all sports at
+  // once. Only there with an active goal.
+  const goalsToggle = $("goals-toggle");
+  function renderGoalsToggle() {
+    const { show: on, list } = Goals.state;
+    goalsToggle.hidden = !list.some((g) => g.active) && !app.settings.goalWeight;
+    goalsToggle.setAttribute("aria-checked", String(on));
+    goalsToggle.title = on ? "Ziele an: Ziellinien hier und im Diagramm, für alle Sportarten. Klick: aus (Umschalt+O)" : "Ziele aus. Klick: Ziellinien hier und im Diagramm zeigen (Umschalt+O)";
+  }
+  goalsToggle.addEventListener("click", () => Goals.setShow(!Goals.state.show));
+  Goals.onChange(() => { renderGoalsToggle(); scheduleRender(); });
+  app.onChange(renderGoalsToggle);
+  renderGoalsToggle();
 
   Panel.onOpen("insights", render);
   app.onView(scheduleRender);

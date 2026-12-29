@@ -29,7 +29,7 @@ KEY_ENTRIES = ("key", "accounts")  # belong together: the first account's key, a
 # What follows a person to every device (names as in the browser's localStorage, without prefix).
 ENTRIES = frozenset({
     *KEY_ENTRIES, "settings", "bodySource", "favorites", "hidden", "compare", "compareOn", "metrics",
-    "analysis", "theme", "prognoseEvent", "wizardSkipped",
+    "analysis", "theme", "prognoseEvent", "goals", "wizardSkipped",
 })
 
 

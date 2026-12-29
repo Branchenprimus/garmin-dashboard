@@ -97,7 +97,7 @@
 
   const PRESET_KEYS = { g: "all", j: "year", q: "quarter", m: "month", w: "week" };
   const SPORT_KEYS = { l: "run", r: "bike", s: "swim", t: "tri", k: "body" };
-  const PANEL_KEYS = { e: "open-insights", x: "open-export", ",": "open-settings" };
+  const PANEL_KEYS = { o: "open-goals", e: "open-insights", x: "open-export", ",": "open-settings" };
 
   function presetStep(dir) {
     return press(document.querySelector(`#presets .preset.is-active [data-step="${dir}"]`));
@@ -191,6 +191,7 @@
     else if (key === "n" && !e.shiftKey) done = app.hasChart && press(document.querySelector('#analysis [data-ana="lines"]'));
     else if (key === "h" && !e.shiftKey) done = app.hasChart && press(document.querySelector('#analysis [data-ana="hr"]'));
     else if (key === "b" && !e.shiftKey) done = app.hasChart && press(document.querySelector('#analysis [data-ana="weight"]'));
+    else if (key === "o" && e.shiftKey) done = press($("goals-toggle"), false);
     else if (PRESET_KEYS[key] && !e.shiftKey) done = press(document.querySelector(`#presets .preset[data-unit="${PRESET_KEYS[key]}"] .preset__main`));
     else if (SPORT_KEYS[key] && !e.shiftKey) done = press(document.querySelector(`#sports [data-sport="${SPORT_KEYS[key]}"]`));
     else if (PANEL_KEYS[key] && !e.shiftKey) done = press($(PANEL_KEYS[key]));
