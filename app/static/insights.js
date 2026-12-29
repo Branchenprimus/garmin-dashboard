@@ -1143,16 +1143,19 @@
     },
   });
 
-  // Switch "Ziele" next to "Vergleich": the goals' lines here and in the main chart, all sports at
-  // once. Only there with an active goal.
+  // Switch "Ziele" next to "Vergleich" and the same one under Analyse beside the chart: the goals'
+  // lines here and in the main chart, all sports at once. Only there with an active goal.
   const goalsToggle = $("goals-toggle");
+  const goalsButton = $("ana-goals");
   function renderGoalsToggle() {
     const { show: on, list } = Goals.state;
-    goalsToggle.hidden = !list.some((g) => g.active) && !app.settings.goalWeight;
+    const hidden = !list.some((g) => g.active) && !app.settings.goalWeight;
+    const title = on ? "Ziele an: Ziellinien im Diagramm und in Entwicklung, für alle Sportarten. Klick: aus (Umschalt+O)" : "Ziele aus. Klick: Ziellinien im Diagramm und in Entwicklung zeigen (Umschalt+O)";
     goalsToggle.setAttribute("aria-checked", String(on));
-    goalsToggle.title = on ? "Ziele an: Ziellinien hier und im Diagramm, für alle Sportarten. Klick: aus (Umschalt+O)" : "Ziele aus. Klick: Ziellinien hier und im Diagramm zeigen (Umschalt+O)";
+    goalsButton.setAttribute("aria-pressed", String(on));
+    for (const b of [goalsToggle, goalsButton]) { b.hidden = hidden; b.title = title; }
   }
-  goalsToggle.addEventListener("click", () => Goals.setShow(!Goals.state.show));
+  for (const b of [goalsToggle, goalsButton]) b.addEventListener("click", () => Goals.setShow(!Goals.state.show));
   Goals.onChange(() => { renderGoalsToggle(); scheduleRender(); });
   app.onChange(renderGoalsToggle);
   renderGoalsToggle();

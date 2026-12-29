@@ -190,7 +190,6 @@
     else if (key === "a") done = app.hasChart && press(document.querySelector('#analysis [data-ana="trend"]'));
     else if (key === "n" && !e.shiftKey) done = app.hasChart && press(document.querySelector('#analysis [data-ana="lines"]'));
     else if (key === "h" && !e.shiftKey) done = app.hasChart && press(document.querySelector('#analysis [data-ana="hr"]'));
-    else if (key === "b" && !e.shiftKey) done = app.hasChart && press(document.querySelector('#analysis [data-ana="weight"]'));
     else if (key === "o" && e.shiftKey) done = press($("goals-toggle"), false);
     else if (PRESET_KEYS[key] && !e.shiftKey) done = press(document.querySelector(`#presets .preset[data-unit="${PRESET_KEYS[key]}"] .preset__main`));
     else if (SPORT_KEYS[key] && !e.shiftKey) done = press(document.querySelector(`#sports [data-sport="${SPORT_KEYS[key]}"]`));

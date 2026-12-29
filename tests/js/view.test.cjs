@@ -116,9 +116,8 @@ test("triathlon view: kept as a sport, with the zones filtered out", () => {
 });
 
 test("analysis buttons: lines on and per zone by default, stored choices survive, bad widths fall back", () => {
-  assert.deepEqual(normalizeAnalysis(null), { lines: true, hr: false, hrWidth: 5, trend: false, weight: false });
-  assert.deepEqual(normalizeAnalysis({ trend: true }), { lines: true, hr: false, hrWidth: 5, trend: true, weight: false });
-  assert.deepEqual(normalizeAnalysis({ lines: false, hr: true, hrWidth: 21 }), { lines: false, hr: true, hrWidth: 21, trend: false, weight: false });
+  assert.deepEqual(normalizeAnalysis(null), { lines: true, hr: false, hrWidth: 5, trend: false });
+  assert.deepEqual(normalizeAnalysis({ trend: true }), { lines: true, hr: false, hrWidth: 5, trend: true });
+  assert.deepEqual(normalizeAnalysis({ lines: false, hr: true, hrWidth: 21 }), { lines: false, hr: true, hrWidth: 21, trend: false });
   assert.equal(normalizeAnalysis({ hrWidth: 7 }).hrWidth, 5);
-  assert.equal(normalizeAnalysis({ weight: true }).weight, true);
 });

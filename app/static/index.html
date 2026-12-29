@@ -11,7 +11,7 @@
   <!--account-->
   <script src="/static/account.js?v=2"></script>
   <script src="/static/theme.js?v=2"></script>
-  <link rel="stylesheet" href="/static/app.css?v=79">
+  <link rel="stylesheet" href="/static/app.css?v=80">
 </head>
 <body>
   <header class="bar">
@@ -101,7 +101,7 @@
         <button type="button" class="analysis__btn" data-ana="hr" aria-label="Gleiche Herzfrequenz" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 20 4.6 12.6a4.6 4.6 0 0 1 6.5-6.5l.9.9.9-.9a4.6 4.6 0 0 1 6.5 6.5Z" class="stroke"/><path d="M8.7 11h6.6M8.7 14h6.6" class="stroke"/></svg><span>= HF</span></button>
         <label class="analysis__width" id="hr-width" title="Breite einer HF-Gruppe: so weit darf die Ø Herzfrequenz auseinanderliegen" hidden><span aria-hidden="true">5 bpm</span><select aria-label="Breite einer Herzfrequenz-Gruppe"></select></label>
         <button type="button" class="analysis__btn" data-ana="trend" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="4.5" cy="17" r="1.5"/><circle cx="8.5" cy="13" r="1.5"/><circle cx="12" cy="14.5" r="1.5"/><path d="M3 18.5 14 11.5" class="stroke"/><path d="M14 11.5 21 7" class="stroke dash"/></svg><span>Trend</span></button>
-        <button type="button" class="analysis__btn" data-ana="weight" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3.5" y="4.5" width="17" height="15" rx="3.5" class="stroke"/><path d="M8 11.5a4 4 0 0 1 8 0" class="stroke"/><path d="M12 11.5l1.6-2" class="stroke"/></svg><span>Gewicht</span></button>
+        <button type="button" class="analysis__btn" id="ana-goals" aria-label="Ziele" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8" class="stroke"/><circle cx="12" cy="12" r="4.2" class="stroke"/><circle cx="12" cy="12" r="1.2"/></svg><span>Ziele</span></button>
         <button type="button" class="analysis__btn analysis__help" id="help-keys" title="Tastenkürzel und Bedienung (?)" aria-haspopup="dialog"><span class="analysis__q" aria-hidden="true">?</span><span>Hilfe</span></button>
       </div>
     </aside>
@@ -313,7 +313,7 @@ Content-Type: application/json
                       Fehlende Werte weglassen oder <code>null</code>. Werte außerhalb des Bereichs zählen als fehlend. Ein Tag braucht mindestens Gewicht, Körperfett oder Kalorien. Die Reihenfolge ist egal.
                     </dd>
                     <dt>Gewicht beim Laufen</dt>
-                    <dd>Die Gewichtslinie im Lauf-Diagramm und „Gewicht und Pace“ in Entwicklung erscheinen erst, wenn mindestens zwei Tage <code>weight_kg</code> haben.</dd>
+                    <dd>„Gewicht und Pace“ in Entwicklung erscheint erst, wenn mindestens zwei Tage <code>weight_kg</code> haben.</dd>
                     <dt>Freigabe für den Browser (CORS)</dt>
                     <dd><pre>Access-Control-Allow-Origin: <span id="body-origin">https://diese-seite</span>
 Access-Control-Allow-Headers: Authorization</pre>Beides auch auf die Vorabfrage <code>OPTIONS</code> antworten, die ohne Token kommt.</dd>
@@ -597,7 +597,6 @@ Access-Control-Allow-Headers: Authorization</pre>Beides auch auf die Vorabfrage 
           <dt><kbd>N</kbd></dt><dd>Linien an / aus</dd>
           <dt><kbd>H</kbd></dt><dd>Gleiche Herzfrequenz statt HF-Zone</dd>
           <dt><kbd>A</kbd></dt><dd>Trend an / aus</dd>
-          <dt><kbd>B</kbd></dt><dd>Gewicht über den Läufen an / aus</dd>
           <dt><kbd>?</kbd></dt><dd>Diese Übersicht</dd>
         </dl>
       </section>
@@ -656,24 +655,24 @@ Access-Control-Allow-Headers: Authorization</pre>Beides auch auf die Vorabfrage 
   <noscript><p class="noscript">Für die Diagramme wird JavaScript benötigt.</p></noscript>
   <script src="/static/vendor/echarts.min.js?v=5.6.0"></script>
   <script src="/static/cluster.js?v=12"></script>
-  <script src="/static/view.js?v=5"></script>
+  <script src="/static/view.js?v=6"></script>
   <script src="/static/local.js?v=21"></script>
   <script src="/static/datastore.js?v=2"></script>
   <script src="/static/trends.js?v=19"></script>
   <script src="/static/calc.js?v=28"></script>
   <script src="/static/metrics.js?v=4"></script>
   <script src="/static/body.js?v=1"></script>
-  <script src="/static/weight.js?v=2"></script>
-  <script src="/static/prognose.js?v=2"></script>
-  <script src="/static/goals.js?v=1"></script>
-  <script src="/static/app.js?v=87"></script>
+  <script src="/static/weight.js?v=3"></script>
+  <script src="/static/prognose.js?v=3"></script>
+  <script src="/static/goals.js?v=2"></script>
+  <script src="/static/app.js?v=88"></script>
   <script src="/static/panel.js?v=8"></script>
   <script src="/static/settings.js?v=18"></script>
   <script src="/static/export.js?v=3"></script>
-  <script src="/static/insights.js?v=43"></script>
-  <script src="/static/prognose-view.js?v=4"></script>
-  <script src="/static/goals-view.js?v=1"></script>
+  <script src="/static/insights.js?v=44"></script>
+  <script src="/static/prognose-view.js?v=5"></script>
+  <script src="/static/goals-view.js?v=2"></script>
   <script src="/static/weight-view.js?v=2"></script>
-  <script src="/static/keys.js?v=8"></script>
+  <script src="/static/keys.js?v=9"></script>
 </body>
 </html>
