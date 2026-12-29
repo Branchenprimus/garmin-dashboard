@@ -12,7 +12,7 @@
   const stage = panel.parentElement;
   const views = {};
   for (const v of panel.querySelectorAll("[data-view]")) views[v.dataset.view] = v;
-  const buttons = { insights: $("open-insights"), export: $("open-export"), settings: $("open-settings") };
+  const buttons = { goals: $("open-goals"), insights: $("open-insights"), export: $("open-export"), settings: $("open-settings") };
 
   const DEFAULT_W = 440;
   const MIN_W = 320;

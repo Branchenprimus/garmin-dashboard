@@ -1542,6 +1542,7 @@
     chart.setOption({ series }, { silent: true });
     anaKey = "";
     updateAnalysis();
+    updateGoals();
     fitY();
   }
 
@@ -1797,6 +1798,7 @@
     chart.setOption({ series, legend: { data: legendData(), selected: legendSelected() }, visualMap: { right: l.visualMap.right }, graphic: zoneLabelGraphic(l) }, { silent: true });
     anaKey = "";
     updateAnalysis();
+    updateGoals();
     updateWeight();
     fitY();
     updateStats();
@@ -3640,6 +3642,58 @@
     return view || targetView();
   }
 
+  // ---- Goals ("Ziele", goals.js): the target pace as a line in the plot of pace or speed, in the
+  // triathlon one per lane. The switch in Entwicklung shows and hides them; the axis reaches as far
+  // as the line, a target nobody can see would be none. ----
+
+  function goalLines(axis) {
+    if (isBody()) return [];
+    const lane = isLanes() ? state.lanes[axis] : null;
+    if ((lane ? lane.metric : (state.metricsShown || ["speed"])[0]) !== "speed") return [];
+    const sport = lane ? lane.sport : state.sport;
+    return Goals.paceLines(Goals.state, state.sport, Date.now()).filter((l) => l.sport === sport);
+  }
+
+  // The sport's bounds, widened to the goals.
+  function withGoals(bounds, goals) {
+    if (!goals.length) return bounds;
+    const pad = (bounds[1] - bounds[0]) * 0.05;
+    return [Math.min(bounds[0], ...goals.map((v) => v - pad)), Math.max(bounds[1], ...goals.map((v) => v + pad))];
+  }
+
+  // Labels take turns right and left, so two close targets stay readable.
+  function goalSeries() {
+    return (isLanes() ? state.lanes : [0]).map((_, axis) => ({
+      id: `goals-${axis}`, type: "line", xAxisIndex: axis, yAxisIndex: axis, data: [], silent: true, symbol: "none", z: 5, animation: false,
+      markLine: {
+        silent: true, symbol: "none", animation: false, precision: 6,
+        lineStyle: { color: theme.accent3, width: 2, type: "solid", opacity: 1 },
+        data: goalLines(axis).map((l, i) => ({
+          yAxis: l.pace,
+          label: { position: i % 2 ? "insideStartTop" : "insideEndTop", formatter: l.label.replace(/[{}|]/g, " "), color: theme.accent3, fontSize: 12, fontWeight: 600, backgroundColor: theme.surface, borderRadius: 4, padding: [2, 6] },
+        })),
+      },
+    }));
+  }
+
+  // Only once there was a goal: without one the chart stays as it is.
+  let goalsDrawn = false;
+  function updateGoals() {
+    if (!chart || !state.bounds) return;
+    const series = goalSeries();
+    const any = series.some((x) => x.markLine.data.length);
+    if (!any && !goalsDrawn) return;
+    goalsDrawn = any;
+    chart.setOption({ series }, { silent: true, lazyUpdate: true });
+  }
+
+  Goals.onChange(() => {
+    if (!chart || !state.bounds || !state.filtered) return;
+    updateGoals();
+    fitY();
+    for (const fn of viewListeners) fn(); // export preview
+  });
+
   // Single sport: [min, max] of the y axis.
   function fittedY() {
     const b = state.bounds;
@@ -3647,16 +3701,18 @@
       const i = RunCluster.bandIndex(r.hr, state.bands);
       return !(state.bands[i] && state.hiddenBands.has(state.bands[i].key));
     });
-    return Calc.fitRange(fitValues(runs, shownT()), sp().inverse, b.pace, sp().minSpan);
+    const goals = goalLines(0).map((l) => l.pace);
+    return Calc.fitRange(fitValues(runs, shownT()).concat(goals), sp().inverse, withGoals(b.pace, goals), sp().minSpan);
   }
 
   function fittedLanes() {
     const t = shownT();
-    return state.lanes.map((lane) => {
+    return state.lanes.map((lane, i) => {
       const k = lane.key;
       const bands = state.laneBands[k] || [];
       const runs = state.filtered.filter((r) => r.lane === k && !state.zonesOff.has(RunCluster.bandIndex(r.hr, bands)));
-      return Calc.fitRange(fitValues(runs, t), lane.info.inverse, state.bounds.lanes[k], lane.info.minSpan || 0);
+      const goals = goalLines(i).map((l) => l.pace);
+      return Calc.fitRange(fitValues(runs, t).concat(goals), lane.info.inverse, withGoals(state.bounds.lanes[k], goals), lane.info.minSpan || 0);
     });
   }
 
@@ -4542,7 +4598,7 @@
     }
     const data = new Map(state.series.map((x) => [x.id, x.data]));
     for (const x of stripData()) data.set(x.id, x.data);
-    opt.series = opt.series.map((x) => Object.assign({}, x, { data: data.get(x.id) || [], silent: true })).concat(exportHrLines(), weightOn() ? [weightSeries()] : []);
+    opt.series = opt.series.map((x) => Object.assign({}, x, { data: data.get(x.id) || [], silent: true })).concat(exportHrLines(), goalSeries(), weightOn() ? [weightSeries()] : []);
     opt.graphic = (state.volumeRef ? exportVolumeKeys(right) : [])
       .concat(weightOn() ? [Object.assign(weightTitle({ grid: opt.grid }), { top: top + 6 })] : []);
     return opt;
@@ -4596,7 +4652,7 @@
     }
     const data = new Map(state.series.map((x) => [x.id, x.data]));
     for (const x of stripData()) data.set(x.id, x.data);
-    opt.series = opt.series.map((x) => Object.assign({}, x, { data: data.get(x.id) || [], silent: true })).concat(exportHrLines());
+    opt.series = opt.series.map((x) => Object.assign({}, x, { data: data.get(x.id) || [], silent: true })).concat(exportHrLines(), goalSeries());
     // Metric lanes: the km keys as in one plot; triathlon: a sport key (strip colours) bottom right.
     if (!isTri()) {
       opt.graphic = graphic.concat(state.volumeRef ? exportVolumeKeys(right) : []);
