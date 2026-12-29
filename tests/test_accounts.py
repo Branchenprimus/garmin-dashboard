@@ -131,6 +131,12 @@ def test_without_login_nothing_is_reachable(client):
         assert client.get(path).status_code == 200
 
 
+def test_old_invite_links_lead_to_the_plain_address(client):
+    r = client.get("/?invite=alt&x=1", headers=as_user(), follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/"
+    assert client.get("/?x=1", headers=as_user(), follow_redirects=False).status_code == 200
+
+
 def test_api_refuses_other_sites(client):
     body = {"set": {"theme": "nord"}}
     assert client.patch("/api/account", json=body, headers=as_user(**{"sec-fetch-site": "cross-site"})).status_code == 403

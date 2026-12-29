@@ -10,7 +10,7 @@ from typing import Any
 
 import httpx
 from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -179,8 +179,11 @@ def create_app(
             response.headers["Cache-Control"] = "no-store"
         return response
 
-    @app.get("/")
-    def index(request: Request) -> HTMLResponse:
+    @app.get("/", response_model=None)
+    def index(request: Request) -> Response:
+        if "invite" in request.query_params:
+            # Bookmarks from the time of the invite links: the plain address instead.
+            return RedirectResponse("/", 303)
         block = ""
         if verifier:
             rev, data = accounts.load(request.state.owner)
