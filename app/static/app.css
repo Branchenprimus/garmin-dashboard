@@ -552,6 +552,10 @@ body {
 .chart-cursor__band { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--text-primary) 8%, transparent); }
 .chart-cursor__line { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--text-secondary); }
 .chart-cursor__label { position: absolute; top: -20px; padding: 1px 6px; border-radius: 6px; background: var(--surface-2); border: 1px solid var(--border); color: var(--text-primary); font-size: 0.72rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Level under the pointer, its value over the axis labels on the left. */
+.chart-cursor__hline { position: absolute; left: 0; right: 0; border-top: 1px solid var(--text-secondary); }
+.chart-cursor__value { position: absolute; padding: 1px 5px; border-radius: 6px; background: var(--surface-2); border: 1px solid var(--border); color: var(--text-primary); font-size: 0.78rem; font-variant-numeric: tabular-nums; white-space: nowrap; transform: translateY(-50%); }
+.chart-cursor__hline[hidden], .chart-cursor__value[hidden] { display: none; }
 .empty {
   position: absolute;
   inset: 0;
