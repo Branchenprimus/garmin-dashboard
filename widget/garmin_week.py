@@ -1,6 +1,6 @@
 """Weekly bike / run / swim totals for the iPhone widget (read-only Garmin access).
 
-Runs on the Pi from a timer: reads the last two calendar weeks (Monday to Sunday) from Garmin
+Runs on the Pi from a timer: reads the last eight calendar weeks (Monday to Sunday) from Garmin
 and writes only the totals, no single activities, to a JSON file:
     python garmin_week.py --tokens ~/projects/garmin-connect/tokens --out ~/health-data/training-week.json
 """
@@ -14,6 +14,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 SPORTS = ("bike", "run", "swim")
+WEEKS = 8
 
 
 def sport_of_type(key: str | None) -> str | None:
@@ -60,11 +61,12 @@ def expand_multisport(items: list[dict], details) -> list[dict]:
 
 
 def weekly(items: list[dict], today: date, now: datetime) -> dict:
-    """Totals of last week and the current one, oldest first."""
+    """Totals of the last WEEKS weeks including the current one, oldest first."""
     this = monday(today)
-    weeks = {this - timedelta(days=7): None, this: None}
-    for start in weeks:
-        weeks[start] = {s: {"min": 0.0, "km": 0.0, "count": 0} for s in SPORTS}
+    weeks = {
+        this - timedelta(weeks=back): {s: {"min": 0.0, "km": 0.0, "count": 0} for s in SPORTS}
+        for back in reversed(range(WEEKS))
+    }
     seen = set()
     for item in items:
         sport = sport_of_type(type_key(item))
@@ -110,7 +112,7 @@ def main() -> None:
     client = Garmin()
     client.login(str(args.tokens.expanduser()))
     today = date.today()
-    items = client.get_activities_by_date((monday(today) - timedelta(days=7)).isoformat(), today.isoformat())
+    items = client.get_activities_by_date((monday(today) - timedelta(weeks=WEEKS - 1)).isoformat(), today.isoformat())
     items = expand_multisport(items, client.get_activity)
     write_atomic(args.out.expanduser(), weekly(items, today, datetime.now(timezone.utc)))
 

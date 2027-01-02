@@ -18,9 +18,11 @@ def test_weeks_run_monday_to_sunday():
         act(4, "lap_swimming", "2026-12-30", 2.05, 45),
         act(4, "lap_swimming", "2026-12-30", 2.05, 45),  # listed twice
         act(5, "strength_training", "2026-12-30", 0, 30),
-        act(6, "running", "2026-12-20", 5, 30),  # older than last week
+        act(6, "running", "2026-11-08", 5, 30),  # older than eight weeks
     ]
-    last, this = weekly(items, date(2027, 1, 2), NOW)["weeks"]
+    weeks = weekly(items, date(2027, 1, 2), NOW)["weeks"]
+    assert len(weeks) == 8 and weeks[0]["start"] == "2026-11-09"
+    last, this = weeks[-2:]
     assert (last["start"], this["start"]) == ("2026-12-21", "2026-12-28")
     assert last["run"] == {"min": 60, "km": 10.0, "count": 1}
     assert this["bike"] == {"min": 130, "km": 60.0, "count": 2}
@@ -35,7 +37,7 @@ def test_race_counts_as_its_legs():
         11: {"activityTypeDTO": {"typeKey": "transition_v2"}, "summaryDTO": {"distance": 200, "duration": 300}},
     }
     items = expand_multisport([act(9, "multi_sport", "2026-12-29", 113, 330)], legs.get)
-    this = weekly(items, date(2027, 1, 2), NOW)["weeks"][1]
+    this = weekly(items, date(2027, 1, 2), NOW)["weeks"][-1]
     assert this["swim"] == {"min": 40, "km": 1.9, "count": 1}
     assert this["run"]["count"] == this["bike"]["count"] == 0
 
